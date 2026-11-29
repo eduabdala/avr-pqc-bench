@@ -2,11 +2,12 @@
 # Snakefile — avr-pqc-bench: Pipeline Reprodutível (CMP223)
 # =============================================================================
 # Uso (dentro do ambiente declarativo `nix develop`):
-#   snakemake -j1                # Compila firmwares + design + catálogo + análise (Quarto/R) + slides
+#   snakemake -j1                # Compila firmwares + design + catálogo + análise (Quarto/R)
 #   snakemake -n                 # Dry-run: inspeciona o DAG sem executar
 #   snakemake -j1 firmware       # Compila apenas os 12 firmwares bare-metal do ATmega4809
-#   snakemake -j1 sut_figures    # Regenera as figuras do SUT (esquemático, bancada e fluxo v3)
-#   snakemake -j1 artigo         # Compila artigo/main.pdf (template ACM)
+#   snakemake -j1 slides         # Delega para make -C docs slides (docs/build/slides/)
+#   snakemake -j1 sut_figures    # Delega para make -C docs sut-figures (docs/slides/assets/)
+#   snakemake -j1 paper          # Delega para make -C docs paper (docs/build/paper/main.pdf)
 #   snakemake -j1 bench          # Apenas coleta física na bancada (ATmega4809 + LA)
 #   snakemake -j1 experiment     # Coleta física na bancada + atualiza todo o pipeline
 #   snakemake -j1 experiment_O0  # Campanha complementar -O0 vs. controles -O3
@@ -93,24 +94,24 @@ FIGURES = [
 ]
 
 SLIDE_FIGURES = [
-    "slides/figures/historico_todos_experimentos.png",
-    "slides/figures/slide_oscillogram.png",
-    "slides/figures/slide_bancada_setup.png",
-    "slides/figures/slide_flash.png",
-    "slides/figures/slide_histogram_latency.png",
-    "slides/figures/slide_bimodality.png",
-    "slides/figures/slide_tradeoff.png",
+    "results/figures/slides/historico_todos_experimentos.png",
+    "results/figures/slides/slide_oscillogram.png",
+    "results/figures/slides/slide_bancada_setup.png",
+    "results/figures/slides/slide_flash.png",
+    "results/figures/slides/slide_histogram_latency.png",
+    "results/figures/slides/slide_bimodality.png",
+    "results/figures/slides/slide_tradeoff.png",
 ]
 
 SLIDE_DECKS = [
-    "results/slides/01-proposta.pdf",
-    "results/slides/02-parcial.pdf",
-    "results/slides/01-proposta.html",
-    "results/slides/02-parcial.html",
+    "docs/build/slides/01-proposal.pdf",
+    "docs/build/slides/02-partial.pdf",
+    "docs/build/slides/01-proposal.html",
+    "docs/build/slides/02-partial.html",
 ]
 
 
-# ---- Meta padrão (sem hardware): firmwares + design + catálogo + análise + slides ----
+# ---- Meta padrão (sem hardware): firmwares + design + catálogo + análise ----
 rule all:
     input:
         FIRMWARE_HEX,
@@ -120,7 +121,6 @@ rule all:
         LATEX_TABLES,
         FIGURES,
         SLIDE_FIGURES,
-        SLIDE_DECKS,
 
 
 # ---- 0. Compilação bare-metal dos 12 firmwares AVR (ATmega4809 @ 20 MHz) ----
@@ -197,7 +197,6 @@ rule analysis:
         csvs=PREPARE_CSVS,
         qmd="src/analysis/analise.qmd",
         tema="src/analysis/R/tema.R",
-        photo="slides/figures/bancada.jpg",
     output:
         ANALYSIS_CSVS,
         LATEX_TABLES,
@@ -208,56 +207,47 @@ rule analysis:
         "quarto render {input.qmd}"
 
 
-# ---- 4. Apresentações Marp (PDF e HTML) ----
+# ---- 4. Apresentações Marp (independentes, delegadas para docs/Makefile) ----
 rule slides:
     input:
-        md1="slides/01-proposta.md",
-        md2="slides/02-parcial.md",
-        figs=SLIDE_FIGURES,
+        "docs/Makefile",
+        "docs/marp.config.mjs",
+        "docs/package.json",
+        "docs/slides/01-proposal.md",
+        "docs/slides/02-partial.md",
     output:
         SLIDE_DECKS,
     shell:
-        r"""
-        if [ ! -d "node_modules" ]; then npm ci --no-audit --no-fund; fi
-        npm run pdf
-        npm run html
-        """
+        "make -C docs slides"
 
 
-# ---- 4b. Figuras vetoriais e fluxo animado do SUT (esquemático e bancada v3) ----
+# ---- 4b. Figuras vetoriais e fluxo animado do SUT (delegado para docs/Makefile) ----
 rule sut_figures:
     input:
-        "slides/figures/src/gerar_figuras_sut.py",
+        "docs/slides/scripts/generate_sut_figures.py",
     output:
-        "slides/figures/sut_bancada_v3.svg",
-        "slides/figures/sut_bancada_v3.pdf",
-        "slides/figures/sut_esquematico_v3.svg",
-        "slides/figures/sut_esquematico_v3.pdf",
-        "slides/figures/sut_fluxo_v3.gif",
+        "docs/slides/assets/sut_bench_v3.svg",
+        "docs/slides/assets/sut_bench_v3.pdf",
+        "docs/slides/assets/sut_schematic_v3.svg",
+        "docs/slides/assets/sut_schematic_v3.pdf",
+        "docs/slides/assets/sut_flow_v3.gif",
     shell:
-        "python3 {input}"
+        "make -C docs sut-figures"
 
 
-# ---- 5. Artigo final em LaTeX (template ACM, compilado sob demanda) ----
-rule artigo:
+# ---- 5. Paper em LaTeX (ACM, delegado para docs/Makefile lendo results/) ----
+rule paper:
     input:
-        tex="artigo/main.tex",
-        bib="artigo/referencias.bib",
+        "docs/Makefile",
+        tex="docs/paper/main.tex",
+        sections=sorted(glob.glob("docs/paper/sections/*.tex")),
+        bib="docs/paper/references.bib",
         tables=LATEX_TABLES,
         figures=FIGURES,
     output:
-        "artigo/main.pdf",
+        "docs/build/paper/main.pdf",
     shell:
-        r"""
-        mkdir -p artigo/tables artigo/figures
-        cp -f results/tables/*.tex artigo/tables/
-        cp -f results/figures/*.tex results/figures/*.pdf results/figures/*.png artigo/figures/
-        cd artigo
-        pdflatex -interaction=nonstopmode -halt-on-error main.tex
-        bibtex main
-        pdflatex -interaction=nonstopmode -halt-on-error main.tex
-        pdflatex -interaction=nonstopmode -halt-on-error main.tex
-        """
+        "make -C docs paper RESULTS_DIR=../results"
 
 
 # ---- 6. Coleta física na bancada (ATmega4809 + LA) ----
@@ -299,9 +289,6 @@ rule experiment:
         python3 src/analysis/catalog.py
         python3 src/analysis/prepare.py
         quarto render src/analysis/analise.qmd
-        if [ ! -d "node_modules" ]; then npm ci --no-audit --no-fund; fi
-        npm run pdf
-        npm run html
         """
 
 
@@ -333,7 +320,9 @@ rule clean:
             "src/firmware/atmega4809/build",
             "results/.cache",
             "results/figures/diagnostico",
+            "results/figures/slides",
             "src/analysis/analise_files",
+            "docs/build",
             ".quarto",
         ]:
             shutil.rmtree(d, ignore_errors=True)
@@ -344,26 +333,20 @@ rule clean:
             "results/figures/*.tex",
             "results/figures/*.png",
             "results/figures/*.pdf",
-            "results/slides/*",
-            "slides/figures/*.png",
             "src/analysis/analise.html",
             "src/analysis/*.knit.md",
             "src/analysis/*.rmarkdown",
-            "artigo/figures/*.tex",
-            "artigo/figures/*.pdf",
-            "artigo/figures/*.png",
-            "artigo/tables/*.tex",
-            "artigo/main.pdf",
-            "artigo/*.aux",
-            "artigo/*.log",
-            "artigo/*.out",
-            "artigo/*.toc",
-            "artigo/*.fls",
-            "artigo/*.fdb_latexmk",
-            "artigo/*.synctex.gz",
-            "artigo/*.bbl",
-            "artigo/*.blg",
-            "artigo/*.cut",
+            "docs/paper/main.pdf",
+            "docs/paper/*.aux",
+            "docs/paper/*.log",
+            "docs/paper/*.out",
+            "docs/paper/*.toc",
+            "docs/paper/*.fls",
+            "docs/paper/*.fdb_latexmk",
+            "docs/paper/*.synctex.gz",
+            "docs/paper/*.bbl",
+            "docs/paper/*.blg",
+            "docs/paper/*.cut",
         ]
         for pattern in patterns:
             for f in glob.glob(pattern):

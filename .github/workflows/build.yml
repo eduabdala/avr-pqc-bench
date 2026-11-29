@@ -22,11 +22,12 @@ jobs:
       - name: Cache da Nix store
         uses: DeterminateSystems/magic-nix-cache-action@main
 
-      - name: Executar pipeline completo (firmwares, análise, slides e artigo)
+      - name: Executar pipeline completo (firmwares, análise, slides e paper)
         run: |
           nix develop --command bash -euo pipefail -c '
             snakemake -j1
-            snakemake -j1 artigo
+            make -C docs slides
+            make -C docs paper
           '
 
       - name: Publicar relatório de análise (HTML)
@@ -41,15 +42,15 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: slides-pdf
-          path: results/slides/*.pdf
+          path: docs/build/slides/*.pdf
           if-no-files-found: error
           retention-days: 90
 
-      - name: Publicar artigo (PDF)
+      - name: Publicar paper (PDF)
         uses: actions/upload-artifact@v4
         with:
-          name: artigo-pdf
-          path: artigo/main.pdf
+          name: paper-pdf
+          path: docs/build/paper/main.pdf
           if-no-files-found: error
           retention-days: 90
 

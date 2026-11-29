@@ -1,0 +1,105 @@
+\section{Results}
+\label{sec:res}
+A total of 2,160 KEM bench observations were collected at 20~MHz across ten
+campaigns, all with valid status. The most recent campaign is the first to
+cover all 12 configurations, including ECDH. In 707 of 720 \textsf{Decaps}
+runs, the host confirmed that the recovered secret matched the encapsulated
+secret; validation was not recorded in the remaining 13 runs, and no mismatches
+occurred. Peak stack usage is constant within each configuration, as expected
+for code without dynamic allocation, so all variability lies in latency.
+Table~\ref{tab:res} summarizes the results.
+
+\begin{table*}[t]
+  \caption{Latency per operation (mean $\pm$ 95\% Student-$t$ CI), peak stack,
+  and Flash footprint at 20~MHz. $N$ is the number of repetitions per
+  operation.}
+  \label{tab:res}
+  \small
+  \input{tables/results.tex}
+\end{table*}
+
+\subsection{Latency}
+Figure~\ref{fig:lat} shows per-operation latency across implementation and
+optimization combinations on a logarithmic scale. The most striking result is
+the position of ECDH: its operations take 3.3 to 14.9~s, compared to 91 to
+642~ms for the post-quantum KEMs. The coefficient of variation stays below 1\%
+in almost every cell, and confidence intervals are too narrow to appear on the
+plot.
+
+\begin{figure}[t]
+  \centering
+  \input{figures/latency.tex}
+  \caption{Mean latency by operation and configuration (log scale); 95\% CI
+  error bars are smaller than the markers.}
+  \Description{Four side-by-side panels (asm -O3, asm -Os, ref -O3, ref -Os)
+  showing mean latency on a logarithmic scale for KeyGen, Encaps, and Decaps
+  across Kyber-512, CTRU-Light, and ECDH. ECDH sits an order of magnitude above
+  both post-quantum schemes in every panel, and CTRU-Light sits below
+  Kyber-512.}
+  \label{fig:lat}
+\end{figure}
+
+To separate the contribution of each factor, we fit the linear model
+\begin{equation}
+  \log T = \mu + \alpha_a + \beta_v + \gamma_o + \delta_p
+           + (\text{interactions}) + \varepsilon ,
+  \label{eq:model}
+\end{equation}
+where $a$, $v$, $o$, and $p$ index algorithm, implementation, optimization, and
+operation. The logarithm turns multiplicative speedups into additive effects
+and stabilizes variance across cells with widely different latencies. The model
+ANOVA (Table~\ref{tab:anova}) shows that the algorithm accounts for 86.7\% of
+the sum of squares and implementation accounts for 9.9\%. Compiler optimization
+explains less than 0.1\%. The full model achieves $R^2 > 0.999$. The algorithm
+share is large because ECDH is an order of magnitude slower; excluding ECDH,
+algorithm explains 63\% and implementation 29\%.
+
+\begin{table}[t]
+  \caption{Type-II ANOVA on $\log T$: top six terms by $\eta^2$.}
+  \label{tab:anova}
+  \small
+  \input{tables/anova.tex}
+\end{table}
+
+Comparing alternatives pairwise (ratio of geometric means, Welch test on
+$\log T$), AVR assembly is 1.5 to 2.3$\times$ faster than reference C across
+all cells. Optimization $-$Os is 0.6\% to 7\% slower than $-$O3. CTRU-Light is
+2.1 to 4.5$\times$ faster than Kyber-512, with the largest gain on
+\textsf{Encaps}. ECDH is 10 to 23$\times$ slower than Kyber-512 and 21 to
+102$\times$ slower than CTRU-Light; the worst case is \textsf{Encaps}, which
+performs two elliptic-curve scalar multiplications (generating the ephemeral
+key pair and deriving the shared secret). All differences have $p < 0.05$.
+
+\subsection{Memory}
+Figure~\ref{fig:trade} contrasts peak stack usage with latency. ECDH uses 620
+to 893~B of stack (86\% to 90\% SRAM free per Eq.~\ref{eq:stack}), Kyber-512
+about 1~KB (83\% to 86\% free), and CTRU-Light 2.3 to 3.2~KB (48\% to 62\%
+free). Figure~\ref{fig:flash} shows Flash usage: reference variants under $-$O3
+for Kyber-512 and CTRU-Light occupy roughly 46~KB of the 48~KB available, while
+combining assembly with $-$Os reduces them to 15~KB and 23~KB. Assembly ECDH
+with $-$Os takes 9.4~KB.
+
+\begin{figure}[t]
+  \centering
+  \input{figures/tradeoff.tex}
+  \caption{Peak stack vs.\ mean latency per operation (95\% CI); the top axis
+  indicates share of the ATmega4809's total 6~KB SRAM.}
+  \Description{Scatter plot of peak stack (bottom axis in bytes, top axis as a
+  fraction of 6 KB SRAM) against mean latency on a logarithmic scale. ECDH
+  points cluster between 620 and 900 B of stack with 3 to 15 s latency;
+  Kyber-512 near 1 KB with 260 to 640 ms; CTRU-Light between 2.3 and 3.2 KB
+  with 90 to 280 ms.}
+  \label{fig:trade}
+\end{figure}
+
+\begin{figure}[t]
+  \centering
+  \input{figures/flash.tex}
+  \caption{Flash usage per configuration; the dashed line marks the 48~KB limit
+  of the ATmega4809.}
+  \Description{Bar chart of Flash occupancy for each algorithm and
+  implementation under -O3 and -Os, with a dashed line at 48 KB. Reference C
+  variants under -O3 for Kyber-512 and CTRU-Light approach the limit; assembly
+  with -Os occupies less than half, and ECDH asm -Os uses under 10 KB.}
+  \label{fig:flash}
+\end{figure}

@@ -1,0 +1,11 @@
+\section{Conclusion}
+\label{sec:concl}
+% TODO(author): revisit recommendations after energy and clock-scaling runs.
+On an 8-bit MCU with 6~KB of SRAM and 48~KB of Flash, both Kyber-512 and
+CTRU-Light are feasible: they run in hundreds of milliseconds per operation---an
+order of magnitude faster than classical ECDH---and leave sufficient memory
+headroom for application code when built with AVR assembly and $-$Os. The cost
+of transitioning to PQC in this setting is memory rather than time, and
+choosing between the two schemes trades execution time (CTRU-Light) against
+SRAM headroom (Kyber-512). Next steps are measuring energy per operation,
+collecting the 10 and 5~MHz clock levels, and balancing ECDH repetitions.

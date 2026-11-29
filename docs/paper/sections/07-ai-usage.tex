@@ -1,0 +1,31 @@
+\section{Use of AI Tools}
+\label{sec:ia}
+This section addresses requirement 5.3 of the course specification.
+
+\paragraph{Agents and usage conditions} Kiro (agentic IDE, Claude Opus model)
+and Antigravity (Google DeepMind), used in assisted pair-programming mode on
+the repository for author-directed tasks.
+
+\paragraph{Provided context} The full repository (firmware, scripts, and raw
+data under \texttt{data/experiments/}) and the course requirement document.
+
+\paragraph{Workflow} Author request $\rightarrow$ agent proposal and
+implementation $\rightarrow$ human review of changes and re-execution
+$\rightarrow$ repository integration.
+
+\paragraph{Human verification}
+Manual cross-checking of means and confidence intervals from the analysis
+notebook against raw JSON telemetry files in \texttt{data/experiments/}; visual
+inspection of every distribution and residual plot; verification of stack and
+Flash footprints against ELF memory maps; on-board bench validation of shared
+secret agreement in KEM runs; and critical review of all prose, equations, and
+technical interpretations in this report.
+
+\paragraph{AI-assisted artifacts} Design review; separation of simulated and
+bench data in \texttt{run\_experiment.py}; debugging of test scripts
+(\texttt{trigger.py}) and resolving the reference C ECDH timeout; diagnosing
+the CTRU-Light Flash overflow; \texttt{catalog.py} and \texttt{prepare.py};
+the \texttt{analise.qmd} notebook (R code and draft interpretation); TikZ
+figure export for the ACM template; formatting this paper in the ACM template
+and drafting Sections~\ref{sec:intro} to~\ref{sec:concl}; and preparing the
+midterm and final slide decks.

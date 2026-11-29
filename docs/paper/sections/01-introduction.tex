@@ -1,0 +1,33 @@
+\section{Introduction}
+\label{sec:intro}
+% TODO(author): expand context (NIST timeline, "harvest now, decrypt later"
+% threat, and replacement cost of legacy embedded hardware).
+The standardization of ML-KEM by NIST~\citep{fips203} marks the beginning of
+the migration of key-exchange protocols to quantum-resistant primitives. On
+servers and personal computers, the added computation and key-size overhead is
+modest. On constrained embedded systems, such as sensor nodes built around
+8-bit microcontrollers (MCUs), the picture is very different: only a few
+kilobytes of memory, no floating-point unit or hardware divider, and often
+legacy hardware that is expensive to replace.
+
+This paper investigates the applicability limit of post-quantum key
+encapsulation mechanisms (KEMs) on an 8-bit MCU. We measure the execution time
+of each KEM operation and the remaining application memory headroom for two
+schemes: Kyber-512, the basis of the ML-KEM standard, and
+CTRU-Light~\citep{ctrulight2026}, a KEM designed specifically for AVR sensor
+nodes. Our contributions are:
+\begin{itemize}
+  \item a full factorial design over algorithm, implementation, and compiler
+        optimization executed on real bench hardware;
+  \item a comparison against classical ECDH showing that post-quantum KEMs are
+        an order of magnitude faster on this MCU;
+  \item a linear-model quantification of how much variance in latency each
+        factor explains;
+  \item a reproducible pipeline in which raw data, experimental design,
+        statistical analysis, and this paper are versioned together.
+\end{itemize}
+
+Section~\ref{sec:fund} summarizes the algorithms; Section~\ref{sec:met}
+describes the testbed and methodology; Sections~\ref{sec:res}
+and~\ref{sec:disc} present and discuss the results; Section~\ref{sec:concl}
+concludes.

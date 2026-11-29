@@ -1,0 +1,16 @@
+\begin{abstract}
+Post-quantum cryptography (PQC) was standardized with resource-rich platforms
+in mind, while many legacy embedded systems rely on 8-bit microcontrollers.
+We measure latency, peak stack, and Flash usage of Kyber-512 (ML-KEM) and
+CTRU-Light, with classical ECDH as a baseline, on an ATmega4809 (48~KB Flash,
+6~KB SRAM, 20~MHz) in a factorial design over algorithm, implementation
+(reference C vs.\ AVR assembly), and compiler optimization ($-$Os vs.\ $-$O3).
+Across 2,160 bench observations, the algorithm explains 87\% of the variance in
+log-latency and the implementation explains 10\%. Counter-intuitively, both
+post-quantum KEMs are \emph{faster} than ECDH on this MCU: by 10--23$\times$
+(Kyber-512) and 21--102$\times$ (CTRU-Light). The cost of PQC lies in memory:
+CTRU-Light uses up to 3.2~KB of stack, compared to at most 0.9~KB for ECDH. AVR
+assembly reduces latency by 1.5--2.3$\times$, and $-$Os costs at most 7\% in
+latency while saving up to 28~KB of Flash. Energy measurement is pending
+installation of the shunt resistor.
+\end{abstract}

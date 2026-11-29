@@ -11,7 +11,7 @@
   --text-main: #222222;
 }
 
-/* Configuração Base */
+/* Base Configuration */
 section {
   font-family: 'Inter', sans-serif;
   background-color: #FFFFFF;
@@ -20,7 +20,7 @@ section {
   font-size: 25px;
 }
 
-/* Tipografia Padrão (Slides Claras) */
+/* Default Typography (Light Slides) */
 h1, h2, h3 { margin: 0; padding: 0; }
 
 h1 {
@@ -58,10 +58,10 @@ footer {
 }
 
 /* --------------------------------------------------
-   REGRAS PARA ELEMENTOS E SLIDES DE FUNDO ESCURO
+   RULES FOR DARK ELEMENTS AND DARK SLIDES
    -------------------------------------------------- */
 
-/* 1. Capa (Lead) - Fundo Escuro Inteiro */
+/* 1. Title Slide (Lead) - Full Dark Background */
 section.lead {
   background-color: var(--inf-black);
   color: #FFFFFF;
@@ -69,9 +69,9 @@ section.lead {
   flex-direction: column;
   justify-content: center;
 }
-/* Força textos e títulos brancos na capa */
-section.lead h1, 
-section.lead h2, 
+/* Force white headings on title slide */
+section.lead h1,
+section.lead h2,
 section.lead h3 {
   color: #FFFFFF;
 }
@@ -87,18 +87,18 @@ section.lead p {
 }
 section.lead strong { color: var(--inf-red); }
 
-/* 2. Slide 100% Escuro (caso crie slides com a classe .dark) */
+/* 2. Full Dark Slide (.dark) */
 section.dark {
   background-color: var(--inf-black);
   color: #E0E0E0;
 }
-section.dark h1, 
-section.dark h2, 
+section.dark h1,
+section.dark h2,
 section.dark h3 {
   color: #FFFFFF;
 }
 
-/* 3. Duas Colunas (.split) */
+/* 3. Two Columns (.split) */
 section.split {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -112,7 +112,7 @@ section.split .col {
   border-top: 4px solid var(--inf-black);
 }
 
-/* 4. Cartões Escuros (.cards) */
+/* 4. Dark Cards (.cards) */
 section.cards { display: grid; grid-template-rows: auto 1fr; }
 section.cards .card-container {
   display: grid;
@@ -125,15 +125,15 @@ section.cards .card {
   padding: 25px;
   border-top: 4px solid var(--inf-red);
 }
-/* Força títulos brancos dentro do cartão escuro */
+/* Force white headings inside dark cards */
 section.cards .card h1,
 section.cards .card h2,
-section.cards .card h3 { 
-  color: #FFFFFF; 
+section.cards .card h3 {
+  color: #FFFFFF;
 }
 section.cards .card p { font-size: 0.85em; color: #CCCCCC; }
 
-/* 5. Destaque de Métrica (.stat-highlight) */
+/* 5. Metric Highlight (.stat-highlight) */
 section.stat-highlight {
   display: grid;
   grid-template-columns: 1fr 2fr;
@@ -149,9 +149,9 @@ section.stat-highlight .big-number {
   border-left: 6px solid var(--inf-red);
 }
 section.stat-highlight .big-number h3 { font-size: 3.5em; color: #FFFFFF; }
-section.stat-highlight .big-number p { margin: 5px 0 0 0; color: #AAAAAA; font-size: 0.8em; text-transform: uppercase; letter-spacing: 1px;}
+section.stat-highlight .big-number p { margin: 5px 0 0 0; color: #AAAAAA; font-size: 0.8em; text-transform: uppercase; letter-spacing: 1px; }
 
-/* 6. Tabelas com Alto Contraste */
+/* 6. High-Contrast Tables */
 table {
   width: 100%;
   border-collapse: collapse;
@@ -173,7 +173,7 @@ td {
   color: var(--text-main);
 }
 
-/* 7. Logo institucional inserido via markdown: ![logo](logo_inf.png) */
+/* 7. Institutional logo inserted via markdown: ![logo](assets/logo_inf.png) */
 section img[alt~='logo'] {
   position: absolute;
   right: 60px;
@@ -181,7 +181,7 @@ section img[alt~='logo'] {
   width: 170px;
   height: auto;
 }
-/* Em fundo escuro o logo preto é invertido para branco */
+/* Invert dark logo to white on dark backgrounds */
 section.lead img[alt~='logo'],
 section.dark img[alt~='logo'] {
   filter: invert(1) grayscale(1) brightness(1.6);

@@ -141,7 +141,7 @@ theme_artigo <- function(base_size = 8, base_family = "") {
 #   nome         nome base dos arquivos (sem extensão)
 #   larg, alt    tamanho no artigo, em polegadas
 #   ajuste       theme() aplicado depois do tema base (posição de legenda etc.)
-#   slide        nome do PNG em slides/figures/ (NULL = sem versão de slide)
+#   slide        nome do PNG em results/figures/slides/ (NULL = sem versão de slide)
 #   slide_larg, slide_alt, slide_corpo   tamanho e corpo da versão de slide
 #   tikz         FALSE para figuras sem versão LaTeX (só PNG/PDF via ragg/cairo)
 salvar <- function(fazer, nome, larg = TEXTW_IN, alt = 2.5, ajuste = theme(),
@@ -184,11 +184,6 @@ salvar <- function(fazer, nome, larg = TEXTW_IN, alt = 2.5, ajuste = theme(),
     ragg::agg_png(file.path(dirs$slide, slide), width = slide_larg, height = slide_alt,
                   units = "in", res = 200)
     desenhar(FALSE, slide_corpo, fonte_slide)
-  }
-  art_fig <- file.path(dirs$root, "artigo", "figures")
-  if (dir.exists(art_fig)) {
-    exts <- if (tikz) c(".tex", ".pdf", ".png") else c(".pdf", ".png")
-    file.copy(paste0(base, exts), art_fig, overwrite = TRUE)
   }
   invisible(paste0(base, ".png"))
 }

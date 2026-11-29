@@ -1,0 +1,11 @@
+\section{Reproducibility}
+\label{app:repro}
+All artifacts (firmware, collection scripts, raw data, Quarto notebook, and
+this paper) are available at
+\url{https://github.com/eduabdala/avr-pqc-bench}. To regenerate the firmware,
+tables, figures, and this paper from the raw data:
+\begin{verbatim}
+nix develop --extra-experimental-features "nix-command flakes"
+snakemake -j1
+make -C docs paper
+\end{verbatim}

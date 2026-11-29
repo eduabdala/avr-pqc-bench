@@ -1,0 +1,103 @@
+% ============================================================
+% CMP223 - Computer System Performance Analysis
+% Final Paper - INF/UFRGS
+% Template (requirement 5.1): ACM Primary Article Template - LaTeX 2.14.
+%   acmart.cls v2.14 [2025/05/30] and ACM-Reference-Format.bst are vendored
+%   in this directory (commit e95a605018 from github.com/borisveytsman/acmart)
+%   so builds do not depend on the system acmart version.
+% Build:  make -C docs paper [RESULTS_DIR=../results]
+% Result tables and figures are read via TEXINPUTS from RESULTS_DIR
+% (tables/*.tex and figures/*.tex). Do not edit generated artifacts by hand.
+% ============================================================
+%% Standard ACM small format with nonacm option for an unpublished academic
+%% paper (preserves acmsmall layout while omitting fabricated DOI/ACM metadata).
+\documentclass[acmsmall,nonacm]{acmart}
+
+%% \BibTeX command to typeset BibTeX logo in the docs
+\AtBeginDocument{%
+  \providecommand\BibTeX{{%
+    Bib\TeX}}}
+
+%% Rights management information (no ACM copyright form).
+\setcopyright{none}
+\copyrightyear{2026}
+\acmYear{2026}
+
+\usepackage{booktabs}
+\usepackage{tikz}
+
+% Figures resolved from RESULTS_DIR via TEXINPUTS (see docs/Makefile).
+\graphicspath{{figures/}}
+
+\citestyle{acmauthoryear}
+
+\begin{document}
+
+\title{Performance Evaluation of Post-Quantum Cryptography on Constrained
+       Embedded Systems}
+
+\author{Eduardo Silva Abdala}
+\email{[email]}  % TODO(author): institutional email
+\affiliation{%
+  \institution{Institute of Informatics, Federal University of Rio Grande do Sul (UFRGS)}
+  \city{Porto Alegre}
+  \state{RS}
+  \country{Brazil}}
+
+\renewcommand{\shortauthors}{Abdala}
+
+\input{sections/00-abstract}
+
+%% CCS concepts generated at https://dl.acm.org/ccs.
+%% TODO(author): verify concepts in the official generator before final submission.
+\begin{CCSXML}
+<ccs2012>
+ <concept>
+  <concept_id>10002978.10002979</concept_id>
+  <concept_desc>Security and privacy~Cryptography</concept_desc>
+  <concept_significance>500</concept_significance>
+ </concept>
+ <concept>
+  <concept_id>10010520.10010553</concept_id>
+  <concept_desc>Computer systems organization~Embedded and cyber-physical systems</concept_desc>
+  <concept_significance>500</concept_significance>
+ </concept>
+ <concept>
+  <concept_id>10002944.10011123.10011674</concept_id>
+  <concept_desc>General and reference~Performance</concept_desc>
+  <concept_significance>300</concept_significance>
+ </concept>
+</ccs2012>
+\end{CCSXML}
+
+\ccsdesc[500]{Security and privacy~Cryptography}
+\ccsdesc[500]{Computer systems organization~Embedded and cyber-physical systems}
+\ccsdesc[300]{General and reference~Performance}
+
+\keywords{post-quantum cryptography, Kyber, ML-KEM, CTRU-Light, AVR,
+embedded systems, performance analysis}
+
+\maketitle
+
+\input{sections/01-introduction}
+\input{sections/02-background}
+\input{sections/03-methodology}
+\input{sections/04-results}
+\input{sections/05-discussion}
+\input{sections/06-conclusion}
+\input{sections/07-ai-usage}
+
+%% Acknowledgments: acks environment per acmart sample.
+\begin{acks}
+% TODO(author): additional acknowledgments (advising, lab, etc.), if any.
+To Prof. Lucas Mello Schnorr, for the CMP223 course.
+\end{acks}
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{references}
+
+%% Appendices after the bibliography, per acmart sample.
+\appendix
+\input{sections/08-appendix}
+
+\end{document}

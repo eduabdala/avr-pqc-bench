@@ -1,12 +1,12 @@
-"""Gera as figuras do SUT e da bancada de medição (CMP223).
+"""Generate SUT and measurement testbed figures (CMP223).
 
-Saídas (em slides/figures/):
-  sut_esquematico_v3.{svg,pdf,png}  esquemático elétrico
-  sut_bancada_v3.{svg,pdf,png}      diagrama de ligações da bancada
-  sut_fluxo_v3.gif                  fluxo animado das 4 fases do experimento
+Outputs (in docs/slides/assets/):
+  sut_schematic_v3.{svg,pdf,png}  electrical schematic
+  sut_bench_v3.{svg,pdf,png}      testbed wiring diagram
+  sut_flow_v3.gif                 animated 4-phase experiment flow
 
-Uso:  python slides/figures/src/gerar_figuras_sut.py
-Requer: matplotlib, numpy, pillow.
+Usage: python3 docs/slides/scripts/generate_sut_figures.py
+Requires: matplotlib, numpy, pillow.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ import numpy as np  # noqa: E402
 from matplotlib.patches import Circle, FancyBboxPatch, Polygon, Rectangle  # noqa: E402
 from PIL import Image  # noqa: E402
 
-OUT = Path(__file__).resolve().parent.parent
+OUT = Path(__file__).resolve().parent.parent / "assets"
 
 plt.rcParams.update(
     {
@@ -34,7 +34,7 @@ plt.rcParams.update(
     }
 )
 
-# ---------------------------------------------------------------- paleta
+# ---------------------------------------------------------------- palette
 INK = "#0f172a"
 MUTED = "#64748b"
 FAINT = "#94a3b8"
@@ -47,9 +47,9 @@ ORANGE = "#c2410c"
 FILL_IC = "#fffbeb"
 FILL_MOD = "#f8fafc"
 
-W_UNITS, H_UNITS = 320, 180  # sistema de coordenadas (16:9), y para cima
+W_UNITS, H_UNITS = 320, 180  # 16:9 coordinate system, y pointing up
 
-A = None  # eixo corrente
+A = None  # current axes
 
 
 def new_canvas(w_in=16, h_in=9):
@@ -64,7 +64,7 @@ def new_canvas(w_in=16, h_in=9):
     return fig
 
 
-# ---------------------------------------------------------------- primitivas
+# ---------------------------------------------------------------- primitives
 def T(x, y, s, size=7, c=INK, ha="left", va="center", w="normal", **kw):
     A.text(x, y, s, fontsize=size, color=c, ha=ha, va=va, fontweight=w, zorder=8, **kw)
 
@@ -212,36 +212,36 @@ def sheet_frame():
                 W([(xx[0], 175 - rh * j), (xx[1], 175 - rh * j)], MUTED, lw=0.6)
 
 
-# ================================================================ ESQUEMÁTICO
-def esquematico():
+# ================================================================ SCHEMATIC
+def schematic():
     fig = new_canvas()
     sheet_frame()
-    R = 128  # trilho principal
+    R = 128  # main rail
 
-    T(10, 168, "Esquemático elétrico — alimentação limpa, shunt de medição e SUT", 11, w="bold")
-    T(10, 162.5, "Arduino Nano Every (ATmega4809 @ 20 MHz) alimentado por bateria isolada do USB; "
-                 "medição de corrente high-side com sense Kelvin no shunt", 7, MUTED)
+    T(10, 168, "Electrical schematic — isolated power rail, shunt sensing, and SUT", 11, w="bold")
+    T(10, 162.5, "Arduino Nano Every (ATmega4809 @ 20 MHz) powered by a USB-isolated battery; "
+                 "high-side current measurement with Kelvin sense across the shunt", 7, MUTED)
 
-    # ---- J1 USB-C (recarga)
+    # ---- J1 USB-C (charging)
     BOX(10, 112, 14, 22, fc=FILL_IC)
     T(17, 136.8, "J1  USB-C", 6.5, w="bold", ha="center")
     T(22.6, 128, "VBUS", 5.4, ha="right")
     T(22.6, 116, "GND", 5.4, ha="right")
-    T(17, 108.5, "só recarga\n(desligado na\nmedição)", 5.2, MUTED, ha="center", va="top")
+    T(17, 108.5, "charging only\n(disconnected\nwhen measuring)", 5.2, MUTED, ha="center", va="top")
     W([(24, 128), (40, 128)], PWR, lw=1.6)
     W([(24, 116), (40, 116)])
 
     # ---- U1 TP4056 + DW01A
     BOX(40, 106, 30, 32, fc=FILL_IC, lw=1.3)
-    T(55, 141.2, "U1  módulo TP4056 + DW01A", 6.5, w="bold", ha="center")
+    T(55, 141.2, "U1  TP4056 + DW01A module", 6.5, w="bold", ha="center")
     T(41.3, 128, "IN+", 5.4)
     T(41.3, 116, "IN−", 5.4)
     T(68.7, 128, "OUT+", 5.4, ha="right")
     T(68.7, 116, "OUT−", 5.4, ha="right")
     T(48, 108.2, "B+", 5.4, ha="center")
     T(62, 108.2, "B−", 5.4, ha="center")
-    T(55, 124.2, "carga CC/CV", 6, ORANGE, ha="center", w="bold")
-    T(55, 120.6, "proteção BMS", 5.4, MUTED, ha="center")
+    T(55, 124.2, "CC/CV charge", 6, ORANGE, ha="center", w="bold")
+    T(55, 120.6, "BMS protection", 5.4, MUTED, ha="center")
 
     # ---- BT1
     W([(48, 106), (48, 99)], PWR, lw=1.6)
@@ -250,7 +250,7 @@ def esquematico():
     BOX(43.3, 85.3, 9.4, 15.4, fc="none", ec=MUTED, lw=0.8, ls=(0, (3, 2)))
     T(41.5, 96, "BT1", 6.5, w="bold", ha="right")
     T(41.5, 92.5, "Li-ion 18650", 5.6, ha="right")
-    T(41.5, 89.3, "3,7 V (4,2 V)", 5.4, MUTED, ha="right")
+    T(41.5, 89.3, "3.7 V (4.2 V)", 5.4, MUTED, ha="right")
 
     W([(70, 128), (85.1, 128)], PWR, lw=1.6)
     W([(70, 116), (76, 116)])
@@ -267,9 +267,9 @@ def esquematico():
     T(91, 137, "SW1", 6.5, w="bold", ha="center")
     T(91, 120.5, "SPDT", 5.4, MUTED, ha="center")
 
-    # ---- U2 módulo MT3608
+    # ---- U2 MT3608 step-up module
     BOX(106, 76, 96, 70, fc=FILL_MOD, ec=MUTED, lw=0.9, ls=(0, (4, 2)))
-    T(108.5, 142.5, "U2  módulo step-up MT3608", 6.8, w="bold")
+    T(108.5, 142.5, "U2  MT3608 step-up module", 6.8, w="bold")
     PAD(106, R, PWR)
     PAD(202, R, PWR)
     T(108, 131, "VIN+", 5, MUTED)
@@ -311,16 +311,16 @@ def esquematico():
     T(165, 119.5, "RV1", 5.8, w="bold", ha="right")
     T(165, 116.2, "100 kΩ", 5.2, ha="right")
     T(165, 97.5, "R2", 5.8, w="bold", ha="right")
-    T(165, 94.2, "2,2 kΩ", 5.2, ha="right")
+    T(165, 94.2, "2.2 kΩ", 5.2, ha="right")
     W([(170, R), (202, R)], PWR, lw=1.6)
     J(186, R, PWR)
     CAP_V(186, R, 110, lead_top=PWR, plus=False, polar=False)
     GND(186, 110)
     T(189, 120, "C3", 5.8, w="bold")
     T(189, 116.6, "22 µF", 5.2)
-    T(108.5, 80, "V_OUT = 0,6 V · (1 + RV1/R2)  →  RV1 ajustado para 5,00 V", 5.6, MUTED)
+    T(108.5, 80, "V_OUT = 0.6 V · (1 + RV1/R2)  →  RV1 tuned to 5.00 V", 5.6, MUTED)
 
-    # ---- trilho +5V_REG, C1, shunt
+    # ---- +5V_REG rail, C1, shunt
     W([(202, R), (226, R)], PWR, lw=1.8)
     J(207, R, PWR)
     TP(207, R, "TP1", "DMM1", MUTED)
@@ -334,7 +334,7 @@ def esquematico():
     TP(224, R, "TP2", "S+", SENSE)
     RES_H(224, 244, R, body=10, lead_c=PWR)
     T(234, 123.6, "R_shunt", 6.2, w="bold", ha="center")
-    T(234, 120.2, "1–10 Ω · 0,1 %", 5.2, ha="center")
+    T(234, 120.2, "1–10 Ω · 0.1%", 5.2, ha="center")
     J(244, R, SENSE)
     TP(244, R, "TP3", "S−", SENSE)
     W([(244, R), (260, R)], PWR, lw=1.8)
@@ -349,7 +349,7 @@ def esquematico():
     W([(260, R), (264, R)], PWR)
     T(265.2, R, "VDD", 5)
     T(279, 137.4, "ATmega4809", 6.2, SENSE, ha="center", w="bold")
-    T(278, 132.6, "AVRxt, 8 bits", 5, ha="center")
+    T(278, 132.6, "AVRxt, 8-bit", 5, ha="center")
     T(278, 129.0, "20 MHz", 5, ha="center")
     T(278, 125.4, "48 KB Flash", 5, MUTED, ha="center")
     T(278, 121.8, "6 KB SRAM", 5, MUTED, ha="center")
@@ -360,7 +360,7 @@ def esquematico():
     W([(284, 104), (284, 100)])
     GND(284, 100)
     T(284, 105.7, "GND", 4.6, ha="center")
-    # pinos USART1 (rota alternativa) usados pelo cabo TTL: D0 = PC5 (RX1), D1 = PC4 (TX1)
+    # USART1 pins (alternate route) used by TTL cable: D0 = PC5 (RX1), D1 = PC4 (TX1)
     for y, pin, name in ((114, "D0", "PC5 RX1"), (109.5, "D1", "PC4 TX1")):
         W([(256, y), (264, y)], SERIAL, lw=1.3)
         PAD(256, y, SERIAL)
@@ -368,9 +368,9 @@ def esquematico():
     T(257.6, 116.6, "D0", 4.6, MUTED)
     T(257.6, 106.9, "D1", 4.6, MUTED)
 
-    # ---- J3 cabo USB-TTL (host)
+    # ---- J3 USB-TTL cable (host)
     BOX(226, 80, 18, 21, fc="#f5f3ff", ec=SERIAL, lw=1.3)
-    T(235, 104, "J3  cabo USB-TTL", 6.2, SERIAL, w="bold", ha="center")
+    T(235, 104, "J3  USB-TTL cable", 6.2, SERIAL, w="bold", ha="center")
     T(235, 76.8, "→ host · 5 V · 115200 bps", 4.8, MUTED, ha="center")
     for y, name in ((97, "TXD"), (92, "RXD"), (87, "GND"), (82.5, "VCC")):
         T(242.8, y, name, 4.8, ha="right")
@@ -391,8 +391,8 @@ def esquematico():
     BOX(264, 58, 30, 26, fc=FILL_IC, lw=1.3)
     T(278, 77.5, "ATSAMD11D14A", 5.6, w="bold", ha="center")
     T(278, 73.6, "USB ↔ UART/UPDI", 5, ha="center")
-    T(278, 70.0, "(consumo no", 4.6, MUTED, ha="center")
-    T(278, 67.2, "baseline)", 4.6, MUTED, ha="center")
+    T(278, 70.0, "(baseline", 4.6, MUTED, ha="center")
+    T(278, 67.2, "draw only)", 4.6, MUTED, ha="center")
     for y, name in ((78, "UPDI"), (72, "TX"), (66, "RX")):
         W([(294, y), (298, y)])
         T(292.9, y, name, 4.9, ha="right")
@@ -411,24 +411,24 @@ def esquematico():
         T(x, 59.7, name, 4.6, ha="center")
     BOX(266, 41, 22, 8, fc="#e2e8f0", lw=1.2)
     T(277, 45, "J2  µUSB", 5.6, w="bold", ha="center")
-    T(277, 37.6, "→ host: só gravação UPDI", 4.8, MUTED, ha="center")
+    T(277, 37.6, "→ host: UPDI flashing only", 4.8, MUTED, ha="center")
 
-    # ---- instrumentação
+    # ---- external instrumentation
     BOX(10, 34, 240, 38, fc="white", ec=SENSE, lw=0.9, ls=(0, (4, 2)))
-    T(13, 68, "INSTRUMENTAÇÃO EXTERNA (pontas de prova nos pontos de teste)", 6.8, SENSE, w="bold")
+    T(13, 68, "EXTERNAL INSTRUMENTATION (probes attached to test points)", 6.8, SENSE, w="bold")
     cols = [
-        (13, "OSC1  osciloscópio (2 canais + EXT TRIG)", SENSE,
+        (13, "OSC1  oscilloscope (2 ch + EXT TRIG)", SENSE,
          ["CH1 → TP2 (S+)        CH2 → TP3 (S−)",
           "MATH = CH1 − CH2 = v_shunt",
-          "EXT TRIG → TP4 (D2/PA0)   ·   terra → GND"]),
-        (95, "LA1  analisador lógico (24 MHz)", TRIG,
+          "EXT TRIG → TP4 (D2/PA0)   ·   ground → GND"]),
+        (95, "LA1  logic analyzer (24 MHz)", TRIG,
          ["CH0 → TP4 (D2/PA0)   ·   GND → GND",
-          "T_exec = t1 − t0 (bordas de D2)",
-          "resolução ≈ 42 ns"]),
-        (177, "DMM1  multímetro", ORANGE,
+          "T_exec = t1 − t0 (D2 edges)",
+          "resolution ≈ 42 ns"]),
+        (177, "DMM1  multimeter", ORANGE,
          ["V+ → TP1 (+5V_REG)  ·  COM → GND",
-          "ajuste de RV1 até 5,00 V",
-          "antes de conectar o SUT"]),
+          "tune RV1 to 5.00 V",
+          "before connecting the SUT"]),
     ]
     for x, title, c, lines in cols:
         BOX(x, 37, 70 if x == 177 else 78, 26, fc=FILL_MOD, ec=c, lw=1.0, r=1.2)
@@ -436,42 +436,42 @@ def esquematico():
         for k, s in enumerate(lines):
             T(x + 3.5, 53.2 - k * 5.2, s, 5.6)
 
-    # ---- notas e carimbo
+    # ---- notes and title block
     BOX(10, 8, 190, 23, fc="white", ec=INK, lw=1.0)
-    T(13, 27.6, "NOTAS", 6.2, w="bold")
-    notas = [
-        "1. Todos os símbolos GND são a mesma malha; a referência do sistema é OUT− de U1.",
-        "2. Medição high-side: v_shunt = V(TP2) − V(TP3);  I_SUT(t) = v_shunt(t) / R_shunt.",
-        "3. P_SUT(t) = V(TP3) · I_SUT(t);  E_op = ∫ P_SUT dt na janela marcada por D2/PA0.",
-        "4. J1 e J2 desconectados na captura; o host fica ligado só por J3 (TXD, RXD, GND; VCC n.c.).",
+    T(13, 27.6, "NOTES", 6.2, w="bold")
+    notes = [
+        "1. All GND symbols share a common net; system reference is OUT− of U1.",
+        "2. High-side sensing: v_shunt = V(TP2) − V(TP3);  I_SUT(t) = v_shunt(t) / R_shunt.",
+        "3. P_SUT(t) = V(TP3) · I_SUT(t);  E_op = ∫ P_SUT dt over the D2/PA0 window.",
+        "4. J1 and J2 disconnected during capture; host connects only via J3 (TXD, RXD, GND; VCC n.c.).",
     ]
-    for k, s in enumerate(notas):
+    for k, s in enumerate(notes):
         T(13, 23.4 - k * 4.1, s, 5.5)
     BOX(204, 8, 109, 23, fc=FILL_MOD, ec=INK, lw=1.0)
     W([(204, 23.5), (313, 23.5)], lw=0.7)
     W([(204, 15.5), (313, 15.5)], lw=0.7)
     W([(278, 8), (278, 23.5)], lw=0.7)
-    T(206.5, 27.2, "SUT & ALIMENTAÇÃO LIMPA — ESQUEMÁTICO", 6.6, w="bold")
-    T(206.5, 19.5, "CMP223 · PQC em sistemas embarcados", 5.4)
+    T(206.5, 27.2, "SUT & CLEAN POWER RAIL — SCHEMATIC", 6.6, w="bold")
+    T(206.5, 19.5, "CMP223 · PQC on embedded systems", 5.4)
     T(206.5, 11.7, "Eduardo S. Abdala (INF-UFRGS)", 5.4)
     T(280.5, 19.5, "IEC 60617", 5.4, MUTED)
-    T(280.5, 11.7, "Rev. 3.0 · Folha 1/1", 5.4, w="bold")
+    T(280.5, 11.7, "Rev. 3.0 · Sheet 1/1", 5.4, w="bold")
 
-    save(fig, "sut_esquematico_v3")
+    save(fig, "sut_schematic_v3")
 
 
-# ================================================================ BANCADA / FLUXO
+# ================================================================ TESTBED / FLOW
 BLOCKS = {
-    #        x    y    w   h   título                     linhas                                         cor
-    "B1":  (8, 112, 50, 24, "Bateria 18650", ["BT1 Li-ion 3,7 V (4,2 V)", "TP4056 + BMS (DW01A)"], ORANGE),
+    #        x    y    w   h   title                      lines                                          color
+    "B1":  (8, 112, 50, 24, "18650 Battery", ["BT1 Li-ion 3.7 V (4.2 V)", "TP4056 + BMS (DW01A)"], ORANGE),
     "SW":  (66, 114, 20, 20, "SW1", [], ORANGE),
-    "U2":  (94, 112, 46, 24, "MT3608 step-up", ["3,7 V → 5,00 V", "trimpot RV1"], ORANGE),
-    "SH":  (158, 114, 30, 20, "R_shunt", ["1–10 Ω · 0,1 %"], PWR),
+    "U2":  (94, 112, 46, 24, "MT3608 step-up", ["3.7 V → 5.00 V", "trimpot RV1"], ORANGE),
+    "SH":  (158, 114, 30, 20, "R_shunt", ["1–10 Ω · 0.1%"], PWR),
     "SUT": (198, 108, 52, 32, "Arduino Nano Every", ["ATmega4809 @ 20 MHz", "D0/D1: UART (TTL)", "D2 (PA0): trigger"], SENSE),
-    "OSC": (262, 104, 50, 42, "Osciloscópio", ["CH1 S+ · CH2 S− · EXT D2"], SENSE),
-    "LA":  (262, 56, 50, 40, "Analisador lógico", ["CH0 = D2 · 24 MHz"], TRIG),
-    "DMM": (91, 60, 40, 30, "Multímetro (DMM1)", [], ORANGE),
-    "HOST": (206, 48, 44, 22, "Host (PC)", ["TTL: comandos/resultados", "µUSB: gravação UPDI"], "#334155"),
+    "OSC": (262, 104, 50, 42, "Oscilloscope", ["CH1 S+ · CH2 S− · EXT D2"], SENSE),
+    "LA":  (262, 56, 50, 40, "Logic analyzer", ["CH0 = D2 · 24 MHz"], TRIG),
+    "DMM": (91, 60, 40, 30, "Multimeter (DMM1)", [], ORANGE),
+    "HOST": (206, 48, 44, 22, "Host (PC)", ["TTL: commands/results", "µUSB: UPDI flashing"], "#334155"),
     "TTL": (206, 80, 24, 14, "USB-TTL", [], SERIAL),
 }
 
@@ -493,22 +493,22 @@ BIDIR = {"usb", "ttl1", "ttl2"}
 CLS_COLOR = {"pwr": PWR, "sense": SENSE, "trig": TRIG, "temp": MUTED, "serial": SERIAL}
 
 PHASES = [
-    dict(title="Fase 1/4 — Calibração da alimentação",
-         desc="SW1 ligada: a bateria alimenta o MT3608 e o DMM1 mede a saída enquanto o trimpot RV1 "
-              "é ajustado para 5,00 V, ainda sem o SUT.",
+    dict(title="Phase 1/4 — Power rail calibration",
+         desc="SW1 closed: battery feeds MT3608 and DMM1 reads the output while trimpot RV1 "
+              "is tuned to 5.00 V, with the SUT still disconnected.",
          color=ORANGE, blocks={"B1", "SW", "U2", "DMM"}, paths={"pw1", "pw2", "dmm"}, sw=True),
-    dict(title="Fase 2/4 — Gravação do firmware (UPDI)",
-         desc="SW1 desligada: o host alimenta o SUT pelo µUSB apenas para gravar o firmware via UPDI; "
-              "depois o cabo µUSB é removido.",
+    dict(title="Phase 2/4 — Firmware flashing (UPDI)",
+         desc="SW1 open: host powers the SUT via µUSB only to flash the firmware over UPDI; "
+              "the µUSB cable is then disconnected.",
          color=SENSE, blocks={"SUT", "HOST"}, paths={"usb"}, sw=False),
-    dict(title="Fase 3/4 — Execução com alimentação isolada",
-         desc="A bateria alimenta o SUT por MT3608 → C1 → R_shunt; o host envia comandos e recebe "
-              "resultados e stack watermark pelo cabo USB-TTL (TXD, RXD, GND).",
+    dict(title="Phase 3/4 — Execution on isolated power",
+         desc="Battery powers the SUT via MT3608 → C1 → R_shunt; host sends commands and reads "
+              "results and stack watermark over the USB-TTL cable (TXD, RXD, GND).",
          color=PWR, blocks={"B1", "SW", "U2", "SH", "SUT", "TTL", "HOST"},
          paths={"pw1", "pw2", "pw3", "pw4", "ttl1", "ttl2"}, sw=True),
-    dict(title="Fase 4/4 — Captura sincronizada",
-         desc="D2/PA0 marca cada operação: dispara o EXT TRIG do osciloscópio e o analisador lógico, "
-              "enquanto CH1 − CH2 registra v_shunt(t). A UART fica em silêncio na janela.",
+    dict(title="Phase 4/4 — Synchronized capture",
+         desc="D2/PA0 frames each operation: triggers oscilloscope EXT TRIG and logic analyzer, "
+              "while CH1 − CH2 records v_shunt(t). UART stays silent inside the window.",
          color=TRIG, blocks={"B1", "SW", "U2", "SH", "SUT", "OSC", "LA", "TTL", "HOST"},
          paths={"pw1", "pw2", "pw3", "pw4", "sp", "sn", "tosc", "tla", "ttl1", "ttl2"},
          still={"ttl1", "ttl2"}, sw=True),
@@ -607,26 +607,26 @@ def sw_glyph(active, closed, color):
         A.add_patch(Circle((cx, 124), 0.9, fc="white", ec=c, lw=1.3, zorder=5))
     if closed:
         W([(71.6, 124.3), (80.4, 124.6)], c, lw=2.0, z=4)
-        T(76, 118.0, "ligada", 7.5, c, ha="center")
+        T(76, 118.0, "ON", 7.5, c, ha="center")
     else:
         W([(71.6, 124.4), (79.6, 126.7)], c, lw=2.0, z=4)
-        T(76, 118.0, "desligada", 7.5, c, ha="center")
+        T(76, 118.0, "OFF", 7.5, c, ha="center")
 
 
 def legend():
     BOX(8, 5, 304, 22, fc="#f8fafc", ec="#e2e8f0", lw=1.0, r=1.5)
-    items = [(PWR, "-", "Alimentação (bateria → +5 V)"), (INK, "-", "GND comum"),
-             (SENSE, "-", "Sense Kelvin (S+, S−)"), (TRIG, "-", "Trigger D2/PA0"),
-             (SERIAL, "-", "Serial TTL (TX, RX, GND)"), (MUTED, "--", "Ligação temporária (DMM1, µUSB)")]
+    items = [(PWR, "-", "Power (battery → +5 V)"), (INK, "-", "Common GND"),
+             (SENSE, "-", "Kelvin sense (S+, S−)"), (TRIG, "-", "Trigger D2/PA0"),
+             (SERIAL, "-", "TTL serial (TX, RX, GND)"), (MUTED, "--", "Temporary link (DMM1, µUSB)")]
     for x, (c, ls, s) in zip((13, 64, 97, 141, 175, 223), items):
         W([(x, 20.5), (x + 9, 20.5)], c, lw=2.2, ls=ls)
         T(x + 11, 20.5, s, 8.2)
-    T(13, 11.5, "Montagem em protoboard (400/830 pts) com jumpers M-M / M-F.   "
-                "I_SUT = v_shunt / R_shunt;   E_op = ∫ V_SUT · I_SUT dt na janela de D2.", 8.2, MUTED)
+    T(13, 11.5, "Breadboard setup (400/830 pts) with M-M / M-F jumpers.   "
+                "I_SUT = v_shunt / R_shunt;   E_op = ∫ V_SUT · I_SUT dt over the D2 window.", 8.2, MUTED)
 
 
-def bancada(phase=None, t=1.0):
-    """phase=None: diagrama estático completo; phase=0..3: quadro do GIF."""
+def bench(phase=None, t=1.0):
+    """phase=None: full static diagram; phase=0..3: animated GIF frame."""
     fig = new_canvas()
     static = phase is None
     ph = PHASES[phase] if not static else None
@@ -634,11 +634,11 @@ def bancada(phase=None, t=1.0):
     act_p = set(PATHS) if static else ph["paths"]
     accent = None if static else ph["color"]
 
-    # cabeçalho
+    # header
     if static:
-        T(10, 170, "Bancada de medição do SUT — ligações físicas", 15, w="bold")
-        T(10, 163.5, "Bateria isolada do USB → step-up 5,00 V → shunt de precisão → Arduino Nano Every; "
-                     "osciloscópio e analisador lógico sincronizados por D2/PA0", 9.5, MUTED)
+        T(10, 170, "SUT measurement testbed — physical wiring", 15, w="bold")
+        T(10, 163.5, "USB-isolated battery → 5.00 V step-up → precision shunt → Arduino Nano Every; "
+                     "oscilloscope and logic analyzer synchronized by D2/PA0", 9.5, MUTED)
     else:
         BOX(8, 156, 304, 20, fc="white", ec=accent, lw=2.0, r=2.0)
         T(12, 170.2, ph["title"], 14, accent, w="bold")
@@ -648,7 +648,7 @@ def bancada(phase=None, t=1.0):
             A.add_patch(Circle((286 + k * 7, 170.2), 2.1 if on else 1.4,
                                fc=PHASES[k]["color"] if on else "#cbd5e1", ec="none", zorder=5))
 
-    # GND comum
+    # common GND
     gnd_drops = [(33, 112), (136, 112), (201, 108)]
     W([(33, 38), (316, 38)], INK, lw=1.6)
     for x, ytop in gnd_drops:
@@ -658,9 +658,9 @@ def bancada(phase=None, t=1.0):
     W([(312, 80), (316, 80)], INK, lw=1.3)
     J(316, 80)
     GND(170, 38)
-    T(174, 33.8, "GND comum", 8.2, INK, w="bold")
+    T(174, 33.8, "Common GND", 8.2, INK, w="bold")
 
-    # C1 no trilho de +5 V
+    # C1 on the +5 V rail
     c1_on = static or "pw3" in act_p
     W([(149, 124), (149, 104)], PWR if c1_on else LINE_OFF, lw=1.6)
     W([(146.4, 103.2), (151.6, 103.2)], INK if c1_on else FAINT, lw=1.8)
@@ -671,9 +671,9 @@ def bancada(phase=None, t=1.0):
     J(149, 124, PWR if c1_on else FAINT)
     T(152.5, 103, "C1", 8.2, INK if c1_on else FAINT, w="bold")
     T(152.5, 99.0, "10–100 µF", 7.5, INK if c1_on else FAINT)
-    T(149, 127.3, "+5,00 V", 7.5, PWR if c1_on else FAINT, ha="center", w="bold")
+    T(149, 127.3, "+5.00 V", 7.5, PWR if c1_on else FAINT, ha="center", w="bold")
 
-    # ligações
+    # connections
     for key, (pts, cls) in PATHS.items():
         on = key in act_p
         c = CLS_COLOR[cls]
@@ -703,32 +703,32 @@ def bancada(phase=None, t=1.0):
     sense_on = static or "sp" in act_p
     T(161.5, 141.5, "S+", 7.5, SENSE if sense_on else FAINT, ha="right", w="bold")
     T(184.5, 141.5, "S−", 7.5, SENSE if sense_on else FAINT, w="bold")
-    # µUSB desconectado
+    # µUSB disconnected
     if not static and phase != 1:
         x, y = 243, 89
         W([(x - 1.8, y - 1.8), (x + 1.8, y + 1.8)], PWR, lw=2.0, z=8)
         W([(x - 1.8, y + 1.8), (x + 1.8, y - 1.8)], PWR, lw=2.0, z=8)
-        T(245.5, 89, "µUSB\nremovido", 6.5, PWR, linespacing=1.0)
+        T(245.5, 89, "µUSB\nremoved", 6.5, PWR, linespacing=1.0)
     elif static:
         T(245.5, 89, "µUSB\nUPDI", 6.5, MUTED, linespacing=1.0)
     if static:
-        T(113.5, 99, "calibração", 7.5, MUTED)
+        T(113.5, 99, "calibration", 7.5, MUTED)
 
-    # blocos
+    # blocks
     for key in BLOCKS:
         draw_block(key, key in act_b)
     sw_glyph("SW" in act_b, True if static else ph["sw"], ORANGE)
     osc_screen(static or (phase == 3), t, static)
     la_screen(static or (phase == 3), t, static)
     if static:
-        dmm_display(True, "5,00 V")
+        dmm_display(True, "5.00 V")
     elif phase == 0:
         v = 3.70 + 1.30 * min(1.0, t / 0.75)
-        dmm_display(True, f"{v:.2f} V".replace(".", ","))
+        dmm_display(True, f"{v:.2f} V")
     else:
         dmm_display(False, "")
     if not static and phase in (2, 3):
-        T(224, 111.5, "▶ executando KEM", 8, PWR if phase == 2 else TRIG, ha="center", w="bold")
+        T(224, 111.5, "▶ running KEM", 8, PWR if phase == 2 else TRIG, ha="center", w="bold")
 
     legend()
     return fig
@@ -755,7 +755,7 @@ def gif(frames_per_phase=28, frame_ms=70, hold_ms=1400):
     for p in range(4):
         for i in range(frames_per_phase):
             t = i / (frames_per_phase - 1)
-            frames.append(fig_to_image(bancada(p, t)))
+            frames.append(fig_to_image(bench(p, t)))
             durations.append(hold_ms if i == frames_per_phase - 1 else frame_ms)
     w, h = frames[0].size
     sample = Image.new("RGB", (w, h * 4))
@@ -763,12 +763,12 @@ def gif(frames_per_phase=28, frame_ms=70, hold_ms=1400):
         sample.paste(frames[(p + 1) * frames_per_phase - 1], (0, h * p))
     pal = sample.quantize(colors=128, method=Image.Quantize.MEDIANCUT)
     q = [f.quantize(palette=pal, dither=Image.Dither.NONE) for f in frames]
-    q[0].save(OUT / "sut_fluxo_v3.gif", save_all=True, append_images=q[1:],
+    q[0].save(OUT / "sut_flow_v3.gif", save_all=True, append_images=q[1:],
               duration=durations, loop=0, optimize=True, disposal=1)
-    print("ok: sut_fluxo_v3.gif", f"{w}x{h}", len(q), "quadros")
+    print("ok: sut_flow_v3.gif", f"{w}x{h}", len(q), "frames")
 
 
 if __name__ == "__main__":
-    esquematico()
-    save(bancada(None), "sut_bancada_v3")
+    schematic()
+    save(bench(None), "sut_bench_v3")
     gif()

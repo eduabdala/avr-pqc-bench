@@ -31,7 +31,7 @@ O fluxo tem duas etapas:
 2. Este caderno lê essas bases e o CSV bruto do analisador lógico, e gera a
    estatística, as tabelas LaTeX (`results/tables/`), as figuras do artigo
    (`results/figures/`, em `.tex`/TikZ, `.pdf` e `.png`) e as figuras dos
-   slides (`slides/figures/`).
+   slides (`results/figures/slides/`).
 
 As figuras em `.tex` são compostas pelo próprio LaTeX do artigo, com a fonte do
 `acmart` (Linux Libertine). Para usar uma delas no `main.tex`:
@@ -101,7 +101,7 @@ DIRS <- list(
   out   = file.path(ROOT, "results", "processed"),
   fig   = file.path(ROOT, "results", "figures"),
   tab   = file.path(ROOT, "results", "tables"),
-  slide = file.path(ROOT, "slides", "figures"),
+  slide = file.path(ROOT, "results", "figures", "slides"),
   tmp   = file.path(ROOT, "results", ".cache", "tikz")
 )
 for (d in DIRS[c("out", "fig", "tab", "slide", "tmp")]) dir.create(d, recursive = TRUE, showWarnings = FALSE)
@@ -265,7 +265,7 @@ mostrar(salvar(fig_oscilograma, "oscillogram", alt = 1.8,
 
 ```{r bancada-slide}
 # Composição dos slides: foto da bancada + forma de onda (vetorial, mesma fonte).
-foto_arq <- file.path(DIRS$slide, "bancada.jpg")
+foto_arq <- file.path(DIRS$root, "docs", "slides", "assets", "bench.jpg")
 if (file.exists(foto_arq)) {
   foto <- jpeg::readJPEG(foto_arq)
   asp <- dim(foto)[2] / dim(foto)[1]
@@ -1496,10 +1496,6 @@ alinhas <- c(
   "\\bottomrule", "\\end{tabular}"
 )
 writeLines(alinhas, file.path(DIRS$tab, "anova.tex"))
-art_tab <- file.path(DIRS$root, "artigo", "tables")
-if (dir.exists(art_tab)) {
-  file.copy(file.path(DIRS$tab, c("results.tex", "anova.tex")), art_tab, overwrite = TRUE)
-}
 cat(readLines(file.path(DIRS$tab, "results.tex")), sep = "\n")
 cat(readLines(file.path(DIRS$tab, "anova.tex")), sep = "\n")
 ```

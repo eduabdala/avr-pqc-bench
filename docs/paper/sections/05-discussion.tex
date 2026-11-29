@@ -1,0 +1,52 @@
+\section{Discussion}
+\label{sec:disc}
+The central finding is that, on this MCU, migrating to PQC does \emph{not}
+incur a runtime penalty: Kyber-512 and CTRU-Light are an order of magnitude
+faster than the classical ECDH they replace. A likely explanation, not yet
+verified via profiling, is arithmetic: with an 8$\times$8-bit hardware
+multiplier, each 256-bit modular multiplication in elliptic-curve arithmetic
+expands into hundreds of byte-level multiplications, whereas lattice schemes
+operate on polynomials with small coefficients. Consequently, the migration
+cost shifts to memory (stack and Flash) and message sizes (512 to 800~bytes for
+keys and ciphertexts vs.\ 64~bytes for ECDH), rather than latency.
+
+The single largest developer-controlled lever is AVR assembly. It cuts latency
+in half and, for Kyber-512 $-$O3, reclaims roughly 20~KB of Flash; without it,
+the reference variant leaves only 4\% of Flash for the application. Compiler
+flag $-$Os is the dominant choice on the ATmega4809: it costs at most 7\%
+latency while saving up to 28~KB on a Flash-constrained device.
+
+Between the two PQC schemes there is a clear trade-off. CTRU-Light is faster
+but consumes roughly three times as much stack as Kyber-512, leaving half of
+SRAM free instead of 84\%. For a sensor node that must fit a networking stack
+or an RTOS, that RAM margin can outweigh the saved milliseconds.
+
+CTRU-Light \textsf{KeyGen} and \textsf{Encaps} exhibit a 3\% to 6\% coefficient
+of variation with median above mean, reflecting rejection sampling of ternary
+polynomials (\texttt{sample\_poly\_short}); iterations requiring extra
+rejection loops produce discrete latency steps. ECDH is the most stable (CV
+around 0.03\%) because it employs constant-time scalar multiplication ladders
+and serial overhead is negligible relative to its runtime. The companion
+message-encryption step (a simple XOR with the shared secret, identical across
+all firmwares and outside the KEM) takes 38.5 to 39.8~ms across all $-$O3
+configurations. Because it consists almost entirely of communication overhead,
+it serves as a cross-campaign stability control and provides an order-of-magnitude
+estimate of that overhead.
+
+\subsection{Limitations}
+\begin{enumerate}
+  \item Latency includes host serial overhead; ratios across configurations are
+        more reliable than absolute values. GPIO pulse timing via the logic
+        analyzer removes this bias.
+  \item Execution order was not randomized on the bench (each configuration ran
+        as a block with a fixed operation sequence). Time-dependent effects
+        within a campaign can therefore confound configuration effects.
+  \item Only the 20~MHz clock rate was evaluated, so frequency does not yet
+        enter the statistical model.
+  \item Energy has not yet been measured (shunt installation and battery supply
+        pending).
+  \item Cells are unbalanced ($N$ from 10 to 185); ECDH and CTRU-Light
+        \texttt{ref} have only one or two campaigns.
+  \item Model residuals are non-normal in bimodal cells; however, with large
+        $N$ and effects of this magnitude, the main conclusions remain robust.
+\end{enumerate}

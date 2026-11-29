@@ -16,7 +16,7 @@ O repositório é autocontido e orquestrado exclusivamente por **`flake.nix` + `
   (`raw/telemetry_*.json`, `raw/la_*.csv`, `raw/console_*.log`, `bin/*.hex` e `schedule.json`);
 - `src/analysis/prepare.py` extrai as bases *tidy* em `results/processed/`;
 - `src/analysis/analise.qmd` (Quarto + R/tidyverse) executa toda a estatística e gera o relatório HTML (`src/analysis/analise.html`), as tabelas LaTeX e as figuras (TikZ `.tex`, `.pdf`, `.png` e versões de slide);
-- `artigo/` mantém o template ACM (`acmart.cls` v2.14) pronto para receber tabelas e figuras geradas pelo caderno.
+- `docs/` mantém a documentação independente (em inglês), com `docs/Makefile` para gerar os slides (`docs/slides/`) sozinhos e o paper ACM (`docs/paper/`) lendo tabelas e figuras direto de `results/`.
 
 ## Metodologia
 
@@ -73,7 +73,7 @@ nix develop --extra-experimental-features "nix-command flakes"
 
 # 3. Inspecionar ou executar o pipeline completo (sem precisar da placa)
 snakemake -n                # Dry-run: exibe o grafo de dependências (DAG)
-snakemake -j1               # Compila os 12 firmwares + design + catálogo + prepare + analise.qmd + slides
+snakemake -j1               # Compila os 12 firmwares + design + catálogo + prepare + analise.qmd
 snakemake -j1 clean         # Remove todos os artefatos gerados (preserva código e dados brutos)
 ```
 
@@ -82,11 +82,11 @@ snakemake -j1 clean         # Remove todos os artefatos gerados (preserva códig
 ```bash
 snakemake -j1 firmware       # Compila apenas os 12 firmwares bare-metal (.hex) do ATmega4809
 snakemake -j1 analysis       # Roda apenas ingestão + caderno Quarto (gera analise.html, figuras e tabelas)
-snakemake -j1 slides         # Gera PDFs e HTMLs dos slides em results/slides/
-snakemake -j1 sut_figures    # Regenera as figuras vetoriais e o fluxo animado do SUT (v3)
-snakemake -j1 artigo         # Compila artigo/main.pdf (template ACM)
+make -C docs slides          # Gera PDFs e HTMLs dos slides em docs/build/slides/ (independente)
+make -C docs sut-figures     # Regenera as figuras vetoriais e o fluxo animado do SUT em docs/slides/assets/
+make -C docs paper           # Compila docs/build/paper/main.pdf (lê results/ ou RESULTS_DIR=...)
 snakemake -j1 bench          # Executa apenas a coleta na bancada (ATmega4809 + LA) e atualiza catalog.csv
-snakemake -j1 experiment     # Coleta completa na bancada + atualiza catálogo, análise e slides
+snakemake -j1 experiment     # Coleta completa na bancada + atualiza catálogo e análise
 snakemake -j1 experiment_O0  # Campanha complementar sem otimização (-O0 vs. controles -O3)
 ```
 
@@ -107,8 +107,8 @@ snakemake -j1 experiment --config port=/dev/ttyACM0 iterations=30 blocks=5 tag=m
 | :--- | :--- |
 | `flake.nix`, `flake.lock` | Ambiente declarativo Nix: `avr-gcc 13.2.0`, `avrdude`, `sigrok-cli`, Snakemake, Python (`numpy`, `pandas`, `pyyaml`, `matplotlib`, `pillow`, `pyDOE3`), R (`tidyverse`, `patchwork`, `ggdist`, `car`, `emmeans`, `tikzDevice`), Quarto, TeX Live e Node.js |
 | `Snakefile` | Fonte única de automação (firmwares, DOE, catálogo, ingestão, análise, slides, figuras do SUT, artigo e coleta) |
-| `.github/workflows/build.yml` | CI reprodutível no GitHub Actions via Nix + Snakemake (gera slides, relatório HTML e `artigo/main.pdf`) |
-| `docs/diagnostico-4plots.md` | Diagnóstico técnico dos 4-plots das baterias #17 a #19, fatores de controle e plano corretivo |
+| `.github/workflows/build.yml` | CI reprodutível no GitHub Actions via Nix + Snakemake (gera análise HTML, slides e `docs/build/paper/main.pdf`) |
+| `docs/` | Documentação independente em inglês (`Makefile`, `README.md`, `marp.config.mjs`, `package.json`, `notes/`, `slides/`, `paper/`) |
 | `src/analysis/prepare.py` | Ingestão dos dados brutos de `data/experiments/` para bases *tidy* em `results/processed/` |
 | `src/analysis/analise.qmd` | Caderno Quarto em R: diagnósticos (4-plots, controle experimental), estatística descritiva, IC 95%, Welch, ANOVA tipo II (`car`), `emmeans`, relatório HTML, tabelas LaTeX e figuras |
 | `src/analysis/R/tema.R` | Tema visual `ggplot2` e exportação simultânea em TikZ (`.tex` com Linux Libertine do `acmart`), `.pdf`, `.png` e versão de slide |
@@ -121,9 +121,10 @@ snakemake -j1 experiment --config port=/dev/ttyACM0 iterations=30 blocks=5 tag=m
 | `src/firmware/common/` | Interface KEM comum (`kem.h`), adaptadores por algoritmo e `rng_glue.c` |
 | `src/firmware/pqc/` | Fontes em C e Assembly AVR (`kyber512`, `ctru-light`, `ecdh`), cada uma com `VENDOR.txt` |
 | `data/experiments/` | Dados brutos das **19 campanhas reais de bancada** e `catalog.csv` |
-| `slides/` | Apresentações em Marp (`01-proposta.md`, `02-parcial.md`), temas UFRGS, `figures/bancada.jpg`, figuras do SUT (`sut_*_v3.{svg,pdf,gif}`) e gerador (`figures/src/gerar_figuras_sut.py`) |
-| `artigo/` | Template do artigo final em LaTeX (`acmart.cls` v2.14, `ACM-Reference-Format.bst`, `main.tex`, `referencias.bib`) |
-| `results/` | Saídas geradas pelo pipeline (`processed/`, `figures/`, `tables/`, `slides/`) |
+| `docs/notes/` | Notas técnicas de diagnóstico (`4plot-diagnostics.md`) |
+| `docs/slides/` | Apresentações em Marp (`01-proposal.md`, `02-partial.md`), temas em `themes/`, assets estáticos em `assets/` e gerador em `scripts/generate_sut_figures.py` |
+| `docs/paper/` | Artigo ACM em LaTeX (`acmart.cls` v2.14, `ACM-Reference-Format.bst`, `main.tex`, `references.bib`), lendo figuras e tabelas de `RESULTS_DIR` via `TEXINPUTS` |
+| `results/` | Saídas geradas pelo pipeline (`processed/`, `figures/`, `tables/`) |
 
 ---
 

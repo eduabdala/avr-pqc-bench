@@ -1,4 +1,4 @@
-/* @theme inf-ufrgs-claro */
+/* @theme inf-ufrgs-light */
 @import 'default';
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap');
 
@@ -12,7 +12,7 @@
   --text-main: #222222;
 }
 
-/* Configuração Base */
+/* Base Configuration */
 section {
   font-family: 'Inter', sans-serif;
   background-color: #FFFFFF;
@@ -21,7 +21,7 @@ section {
   font-size: 25px;
 }
 
-/* Tipografia */
+/* Typography */
 h1, h2, h3 { margin: 0; padding: 0; }
 
 h1 {
@@ -59,10 +59,10 @@ footer {
 }
 
 /* --------------------------------------------------
-   BLOCOS DE DESTAQUE (versão clara)
+   HIGHLIGHT BLOCKS (Light Variant)
    -------------------------------------------------- */
 
-/* 1. Capa (Lead) - fundo claro */
+/* 1. Title Slide (Lead) - Light Background */
 section.lead {
   background-color: var(--inf-gray-light);
   color: var(--text-main);
@@ -87,7 +87,7 @@ section.lead p {
 }
 section.lead strong { color: var(--inf-red); }
 
-/* 2. Slide de ênfase (.dark mantido por compatibilidade) */
+/* 2. Emphasis Slide (.dark kept for compatibility) */
 section.dark {
   background-color: var(--inf-gray-mid);
   color: var(--text-main);
@@ -98,7 +98,7 @@ section.dark h3 {
   color: var(--inf-black);
 }
 
-/* 3. Duas Colunas (.split) */
+/* 3. Two Columns (.split) */
 section.split {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -112,7 +112,7 @@ section.split .col {
   border-top: 4px solid var(--inf-red);
 }
 
-/* 4. Cartões claros (.cards) */
+/* 4. Light Cards (.cards) */
 section.cards { display: grid; grid-template-rows: auto 1fr; }
 section.cards .card-container {
   display: grid;
@@ -133,7 +133,7 @@ section.cards .card h3 {
 }
 section.cards .card p { font-size: 0.85em; color: var(--inf-gray-text); }
 
-/* 5. Destaque de Métrica (.stat-highlight) */
+/* 5. Metric Highlight (.stat-highlight) */
 section.stat-highlight {
   display: grid;
   grid-template-columns: 1fr 2fr;
@@ -157,7 +157,7 @@ section.stat-highlight .big-number p {
   letter-spacing: 1px;
 }
 
-/* 6. Tabelas claras */
+/* 6. Light Tables */
 table {
   width: 100%;
   border-collapse: collapse;
@@ -181,7 +181,7 @@ td {
 
 tbody tr:nth-child(even) td { background-color: #FBFBFB; }
 
-/* 7. Logo institucional inserido via markdown: ![logo](logo_inf.png) */
+/* 7. Institutional logo inserted via markdown: ![logo](assets/logo_inf.png) */
 section img[alt~='logo'] {
   position: absolute;
   right: 60px;

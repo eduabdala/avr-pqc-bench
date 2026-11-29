@@ -21,12 +21,6 @@ results/figures/*
 !results/figures/.gitkeep
 results/tables/*
 !results/tables/.gitkeep
-results/slides/*
-!results/slides/.gitkeep
-
-# Figuras PNG de slides geradas por analise.qmd e gerar_figuras_sut.py (mantém bancada.jpg e vetores/GIF do SUT)
-slides/figures/*.png
-slides/*.pdf
 
 # Artefatos derivados dentro de pastas de experimentos
 data/experiments/exp_*/figures/
@@ -45,19 +39,16 @@ src/analysis/*.rmarkdown
 src/analysis/*.knit.md
 .quarto/
 
-# Artefatos gerados do artigo (mantém .gitkeep e fontes .tex/.bib/.cls/.bst)
-artigo/figures/*
-!artigo/figures/.gitkeep
-artigo/tables/*
-!artigo/tables/.gitkeep
-artigo/main.pdf
-artigo/*.aux
-artigo/*.log
-artigo/*.out
-artigo/*.toc
-artigo/*.fls
-artigo/*.fdb_latexmk
-artigo/*.synctex.gz
-artigo/*.bbl
-artigo/*.blg
-artigo/*.cut
+# Build artifacts in docs/ (slides, paper PDF, and LaTeX auxiliary files)
+docs/build/
+docs/paper/*.pdf
+docs/paper/*.aux
+docs/paper/*.log
+docs/paper/*.out
+docs/paper/*.toc
+docs/paper/*.fls
+docs/paper/*.fdb_latexmk
+docs/paper/*.synctex.gz
+docs/paper/*.bbl
+docs/paper/*.blg
+docs/paper/*.cut

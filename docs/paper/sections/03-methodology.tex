@@ -1,0 +1,86 @@
+\section{Methodology}
+\label{sec:met}
+
+\subsection{System Under Test}
+The system under test is an Arduino Nano Every equipped with a Microchip
+ATmega4809 MCU (8-bit AVRxt core, 48~KB Flash, 6~KB SRAM, 8$\times$8-bit
+hardware multiplier, no divider or FPU). The board is powered at 5~V and runs
+at 20~MHz using the calibrated internal oscillator. The firmware is
+\emph{bare-metal}. Each operation is framed by a measurement window: interrupts
+are disabled (\texttt{cli}) and a GPIO pin is toggled via a single-cycle
+instruction (\texttt{VPORTA.OUT}). All serial communication (acknowledgments
+and telemetry) takes place outside this window.
+
+\subsection{Metrics}
+\label{sec:metricas}
+\paragraph{Latency} $T$ is the elapsed time measured on the host between
+sending the serial command and receiving the first response byte. This value
+includes an approximately constant USB/UART overhead; comparisons are therefore
+expressed as ratios between configurations (Section~\ref{sec:res}).
+
+\paragraph{Peak stack} Before each operation, free SRAM is filled with
+\texttt{0xAA} (\emph{stack watermarking}). The firmware scans for the lowest
+overwritten address ($a_{\min}$), yielding:
+\begin{equation}
+  S_{\text{peak}} = \texttt{RAMEND} - a_{\min},
+  \qquad
+  \text{SRAM}_{\text{free}} = \frac{6144 - S_{\text{peak}}}{6144}.
+  \label{eq:stack}
+\end{equation}
+
+\paragraph{Flash} The sum of data-record bytes in the flashed \texttt{.hex}
+image, corresponding to \texttt{.text} plus \texttt{.data}.
+
+\paragraph{Energy} Energy per operation will be computed by numerical
+integration (trapezoidal rule) of the voltage $v_s(t)$ across a shunt resistor
+$R_s$:
+\begin{equation}
+  E_{\text{op}} = \int_{t_0}^{t_1} V_{DD}\,\frac{v_s(t)}{R_s}\,dt .
+  \label{eq:energy}
+\end{equation}
+The integrator is implemented and validated on synthetic waveforms, but
+physical measurements await installation of the 1~$\Omega$ shunt and battery
+rail. \emph{No energy figures are reported in this text.}
+
+\subsection{Experimental Design}
+We follow a full factorial design~\citep{jain1991} with the factors and levels
+in Table~\ref{tab:fatores}. The design matrix is generated programmatically
+(\texttt{design.py}, using pyDOE3~\citep{pydoe3}) from a configuration file.
+The planner also draws a fixed-seed random run order and writes it to
+\texttt{schedule.json}. \emph{In the bench campaigns reported here, however,
+this randomized order was not applied}: the runner flashes one firmware
+configuration at a time and repeats the fixed cycle
+\textsf{KeyGen}$\rightarrow$\textsf{Encaps}$\rightarrow$\textsf{Decaps} inside
+it. Reflashing Flash memory on every single trial would make full randomization
+prohibitive; the planned alternative is to randomize the order of blocks across
+configurations and operations within each block. The absence of drift during
+execution is audited in the analysis notebook.
+
+\begin{table}[bp]
+  \caption{Factors and levels of the experimental design. The 10 and 5~MHz
+  levels are planned but have not yet been collected on the bench.}
+  \label{tab:fatores}
+  \small
+  \begin{tabular}{@{}ll@{}}
+    \toprule
+    Factor & Levels \\
+    \midrule
+    Algorithm      & Kyber-512, CTRU-Light, ECDH (baseline) \\
+    Implementation & Reference C (\texttt{ref}), AVR assembly (\texttt{asm}) \\
+    Optimization   & $-$O3, $-$Os \\
+    Operation      & KeyGen, Encaps, Decaps \\
+    Clock          & 20~MHz (10 and 5~MHz planned) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Reproducibility}
+Following the Experiments-as-Code paradigm~\citep{expascode}, each campaign
+stores its compiled binaries, raw telemetry, and schedule in its own directory.
+An auditing script (\texttt{catalog.py}) classifies each folder based on the
+artifacts it contains: only telemetry recorded by the host with the board
+attached counts as bench data. Simulated runs used during pipeline development
+are excluded from the analysis. The analysis lives in a Quarto notebook in R
+(\texttt{analise.qmd}, fed by \texttt{prepare.py}) that transforms raw JSON
+into the tables and figures of this paper; Appendix~\ref{app:repro} explains
+how to reproduce them.

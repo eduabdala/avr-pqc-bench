@@ -1,0 +1,22 @@
+\section{Background}
+\label{sec:fund}
+% TODO(author): detail MLWE (Kyber) and small-modulus NTRU (CTRU-Light).
+A KEM consists of three operations: \textsf{KeyGen} produces a key pair;
+\textsf{Encaps} uses the public key to produce a ciphertext and a shared
+secret; \textsf{Decaps} recovers that secret from the ciphertext and the
+private key. In a typical sensor-node protocol, the MCU runs \textsf{KeyGen}
+and \textsf{Decaps} to receive a key (\emph{downlink}) and \textsf{Encaps} to
+establish one (\emph{uplink}).
+
+Kyber-512 is based on the \emph{Module Learning With Errors} problem and uses
+800-byte public keys and 768-byte ciphertexts. CTRU-Light is an NTRU-style
+lattice KEM with small moduli and low-degree polynomials tailored for 8-bit
+MCUs; its public key is 640~bytes and its ciphertext is 512~bytes. Both
+implementations used here come from the public artifact of \citet{ctruavr},
+which provides each algorithm in reference C and AVR-optimized assembly. The
+classical baseline is ECDH over secp256r1 using micro-ecc~\citep{microecc},
+also in pure C and with AVR assembly routines. To fit the same interface, ECDH
+is wrapped as a KEM: \textsf{KeyGen} generates the long-term key pair,
+\textsf{Encaps} generates an ephemeral pair and derives the secret (with the
+64-byte ephemeral public key acting as ciphertext), and \textsf{Decaps} derives
+the same secret on the receiver side.
