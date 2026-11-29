@@ -1,0 +1,63 @@
+# Dependências e ambientes locais
+.venv/
+node_modules/
+.snakemake/
+.env
+.direnv/
+result
+
+# Caches Python
+__pycache__/
+*.pyc
+
+# Builds de firmware
+src/firmware/*/build/
+src/firmware/build/
+
+# Resultados gerados pelo pipeline (mantém apenas .gitkeep)
+results/processed/*
+!results/processed/.gitkeep
+results/figures/*
+!results/figures/.gitkeep
+results/tables/*
+!results/tables/.gitkeep
+results/slides/*
+!results/slides/.gitkeep
+
+# Figuras PNG de slides geradas por analise.qmd e gerar_figuras_sut.py (mantém bancada.jpg e vetores/GIF do SUT)
+slides/figures/*.png
+slides/*.pdf
+
+# Artefatos derivados dentro de pastas de experimentos
+data/experiments/exp_*/figures/
+data/experiments/exp_*/report.md
+data/experiments/exp_*/summary.csv
+data/experiments/exp_*/raw/runs.csv
+
+# CSVs de Logic Analyzer > 100 MiB (limite do GitHub)
+data/experiments/exp_*/raw/la_ecdh_ref_*.csv
+
+# Cache do tikzDevice e saídas do Quarto (analise.qmd)
+results/.cache/
+src/analysis/analise.html
+src/analysis/analise_files/
+src/analysis/*.rmarkdown
+src/analysis/*.knit.md
+.quarto/
+
+# Artefatos gerados do artigo (mantém .gitkeep e fontes .tex/.bib/.cls/.bst)
+artigo/figures/*
+!artigo/figures/.gitkeep
+artigo/tables/*
+!artigo/tables/.gitkeep
+artigo/main.pdf
+artigo/*.aux
+artigo/*.log
+artigo/*.out
+artigo/*.toc
+artigo/*.fls
+artigo/*.fdb_latexmk
+artigo/*.synctex.gz
+artigo/*.bbl
+artigo/*.blg
+artigo/*.cut

@@ -1,0 +1,14 @@
+{
+  "name": "avr-pqc-bench",
+  "private": true,
+  "version": "1.0.0",
+  "description": "avr-pqc-bench — Slides e artefatos de apresentação (CMP223, INF/UFRGS)",
+  "scripts": {
+    "pdf": "marp --config marp.config.mjs --input-dir slides --output results/slides --pdf",
+    "pptx": "marp --config marp.config.mjs --input-dir slides --output results/slides --pptx",
+    "html": "marp --config marp.config.mjs --input-dir slides --output results/slides --html"
+  },
+  "devDependencies": {
+    "@marp-team/marp-cli": "4.2.3"
+  }
+}

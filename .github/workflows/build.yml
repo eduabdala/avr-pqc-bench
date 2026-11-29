@@ -1,0 +1,75 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pipeline:
+    name: Pipeline Reprodutível (Nix + Snakemake)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar Nix (flakes habilitados)
+        uses: DeterminateSystems/nix-installer-action@main
+
+      - name: Cache da Nix store
+        uses: DeterminateSystems/magic-nix-cache-action@main
+
+      - name: Executar pipeline completo (firmwares, análise, slides e artigo)
+        run: |
+          nix develop --command bash -euo pipefail -c '
+            snakemake -j1
+            snakemake -j1 artigo
+          '
+
+      - name: Publicar relatório de análise (HTML)
+        uses: actions/upload-artifact@v4
+        with:
+          name: analise-html
+          path: src/analysis/analise.html
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Publicar slides (PDF)
+        uses: actions/upload-artifact@v4
+        with:
+          name: slides-pdf
+          path: results/slides/*.pdf
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Publicar artigo (PDF)
+        uses: actions/upload-artifact@v4
+        with:
+          name: artigo-pdf
+          path: artigo/main.pdf
+          if-no-files-found: error
+          retention-days: 90
+
+  release:
+    name: Release dos entregáveis
+    needs: [pipeline]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Baixar artefatos
+        uses: actions/download-artifact@v4
+        with:
+          path: entregaveis
+
+      - name: Criar release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            entregaveis/**/*.pdf
+            entregaveis/**/*.html
+          generate_release_notes: true
