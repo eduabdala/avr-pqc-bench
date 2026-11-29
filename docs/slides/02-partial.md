@@ -85,7 +85,7 @@ ul li { margin-bottom: 4px; }
 
 ## 2b. Experimental Setup & Real Hardware Capture
 
-![w:1000](../../results/figures/slides/slide_bancada_setup.png)
+![w:1000](../../data/results/figures/slides/slide_bancada_setup.png)
 
 - **Measurement Isolation:** The hardware GPIO window removes the latency overhead introduced by the serial/USB link (+21 to +30 ms).
 
@@ -140,7 +140,7 @@ ul li { margin-bottom: 4px; }
 
 ## 4. SRAM Memory Footprint
 
-![w:660](../../results/figures/slides/slide_tradeoff.png)
+![w:660](../../data/results/figures/slides/slide_tradeoff.png)
 
 - **Observed Behavior:** Combined peak stack (*stack watermarking*) and static globals remained below 2.5 KB across all evaluated configurations.
 - **Free SRAM (Total: 6 KB):** **ECDH** uses 777 B (87% free); **Kyber-512** uses 946 B (85% free); **CTRU-Light** uses 2,464 B (60% free).
@@ -155,7 +155,7 @@ ul li { margin-bottom: 4px; }
 
 ## 5. Flash (ROM) Footprint
 
-![w:680](../../results/figures/slides/slide_flash.png)
+![w:680](../../data/results/figures/slides/slide_flash.png)
 
 - **Platform Limit:** 48 KB Flash on the ATmega4809.
 - **Variation Across Configurations:** Reference C Kyber-512 uses **44.5 KB (93%)**, whereas AVR assembly with `-Os` uses **13.9 KB (29%)**.
@@ -171,7 +171,7 @@ ul li { margin-bottom: 4px; }
 
 ## 6. Temporal Distribution: Bimodality in CTRU-Light
 
-![w:800](../../results/figures/slides/slide_bimodality.png)
+![w:800](../../data/results/figures/slides/slide_bimodality.png)
 
 - **CTRU-Light (KeyGen/Encaps):** Experimentally observed bimodal distribution linked to rejection sampling (Δt ≈ +10 ms / ~220,000 cycles per resampling step).
 - **Kyber-512:** Tight unimodal profile across all three operations.

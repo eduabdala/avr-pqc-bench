@@ -11,12 +11,11 @@ janela física de medição no pino GPIO `PA0` (`D2`) amostrada por Analisador
 Lógico de 8 canais / 24 MHz. O projeto é fatorial completo:
 **algoritmo × implementação (`ref`, `asm`) × otimização (`-O3`, `-Os`) × operação (`keygen`, `encaps`, `decaps`)**.
 
-O repositório é autocontido e orquestrado exclusivamente por **`flake.nix` + `Snakefile`**:
-- `data/experiments/` guarda **apenas os dados brutos** coletados na bancada
-  (`raw/telemetry_*.json`, `raw/la_*.csv`, `raw/console_*.log`, `bin/*.hex` e `schedule.json`);
-- `src/analysis/prepare.py` extrai as bases *tidy* em `results/processed/`;
-- `src/analysis/analise.qmd` (Quarto + R/tidyverse) executa toda a estatística e gera o relatório HTML (`src/analysis/analise.html`), as tabelas LaTeX e as figuras (TikZ `.tex`, `.pdf`, `.png` e versões de slide);
-- `docs/` mantém a documentação independente (em inglês), com `docs/Makefile` para gerar os slides (`docs/slides/`) sozinhos e o paper ACM (`docs/paper/`) lendo tabelas e figuras direto de `results/`.
+O repositório é organizado em domínios independentes com um **`Snakefile`** fino na raiz e ambiente declarativo em **`src/flake.nix`**:
+- `src/` concentra tudo do experimento: ambiente Nix (`src/flake.nix`), firmware bare-metal (`src/firmware/`), planejamento DoE (`src/config.yaml`, `src/bench/design.py`), executor (`src/bench/run_experiment.py`), driver UART/LA (`src/bench/trigger.py`) e `src/Makefile`;
+- `data/` centraliza dados brutos (`data/experiments/`, imutáveis) e saídas derivadas da análise (`data/results/`, regeneráveis);
+- `analysis/` reúne o pipeline reprodutível de dados (`analysis/Snakefile`): `analysis/catalog.py`, `analysis/prepare.py` (bases *tidy* em `data/results/processed/`) e `analysis/analise.qmd` (Quarto + R/tidyverse, gerando `analysis/analise.html`, tabelas LaTeX e figuras em `data/results/`);
+- `docs/` mantém a documentação independente (em inglês), com `docs/Makefile` para gerar os slides (`docs/slides/`) sozinhos e o paper ACM (`docs/paper/`) lendo tabelas e figuras direto de `data/results/` (ou qualquer `RESULTS_DIR`).
 
 ## Metodologia
 
@@ -55,13 +54,13 @@ A metodologia segue a abordagem sistemática de avaliação de desempenho de Raj
 | 10. Análise e interpretação | Verificação das hipóteses (4-plots e testes de independência, estacionariedade e normalidade), descrição (média, IC 95%, mediana, CV), comparação (Welch sobre $\log T$), modelo fatorial (ANOVA tipo II sobre $\log T$ com $\eta^2$) e médias marginais (`emmeans`). |
 | 11. Apresentação | Figuras, tabelas LaTeX, slides e artigo gerados a partir do caderno Quarto, com fluxo reprodutível (Nix + Snakemake). |
 
-O método é cíclico: os diagnósticos das baterias #17 a #19 (seção 3.3 de `src/analysis/analise.qmd`) identificaram três pontos de controle — ordem executada vs. planejada, semente fixa em CTRU-Light/ECDH e deriva de clock do MCU — que retroalimentaram as etapas 4, 7 e 8 (RNG unificado no harness, registro de clock real pelo analisador e aleatorização em blocos).
+O método é cíclico: os diagnósticos das baterias #17 a #19 (seção 3.3 de `analysis/analise.qmd`) identificaram três pontos de controle — ordem executada vs. planejada, semente fixa em CTRU-Light/ECDH e deriva de clock do MCU — que retroalimentaram as etapas 4, 7 e 8 (RNG unificado no harness, registro de clock real pelo analisador e aleatorização em blocos).
 
 ---
 
 ## Como executar (Nix + Snakemake)
 
-Todo o ambiente (toolchain AVR, `avrdude`, `sigrok-cli`, Python enxuto, R + `tidyverse`, Quarto, TeX Live, Snakemake e Node/Marp) é fornecido pelo [`flake.nix`](flake.nix), e toda a orquestração fica centralizada no [`Snakefile`](Snakefile):
+Todo o ambiente (toolchain AVR, `avrdude`, `sigrok-cli`, Python enxuto, R + `tidyverse`, Quarto, TeX Live, Snakemake e Node/Marp) é fornecido por [`src/flake.nix`](src/flake.nix), e a orquestração é dividida por domínio ([`src/Makefile`](src/Makefile), [`analysis/Snakefile`](analysis/Snakefile) e [`docs/Makefile`](docs/Makefile)) com um [`Snakefile`](Snakefile) fino na raiz:
 
 ```bash
 # 1. Clonar o repositório
@@ -69,7 +68,7 @@ git clone https://github.com/eduabdala/avr-pqc-bench.git
 cd avr-pqc-bench
 
 # 2. Entrar no ambiente declarativo
-nix develop --extra-experimental-features "nix-command flakes"
+nix develop ./src --extra-experimental-features "nix-command flakes"
 
 # 3. Inspecionar ou executar o pipeline completo (sem precisar da placa)
 snakemake -n                # Dry-run: exibe o grafo de dependências (DAG)
@@ -80,24 +79,25 @@ snakemake -j1 clean         # Remove todos os artefatos gerados (preserva códig
 ### Alvos específicos
 
 ```bash
-snakemake -j1 firmware       # Compila apenas os 12 firmwares bare-metal (.hex) do ATmega4809
-snakemake -j1 analysis       # Roda apenas ingestão + caderno Quarto (gera analise.html, figuras e tabelas)
-make -C docs slides          # Gera PDFs e HTMLs dos slides em docs/build/slides/ (independente)
-make -C docs sut-figures     # Regenera as figuras vetoriais e o fluxo animado do SUT em docs/slides/assets/
-make -C docs paper           # Compila docs/build/paper/main.pdf (lê results/ ou RESULTS_DIR=...)
-snakemake -j1 bench          # Executa apenas a coleta na bancada (ATmega4809 + LA) e atualiza catalog.csv
+snakemake -j1 firmware       # Compila apenas os 12 firmwares bare-metal (.hex) (make -C src firmware)
+snakemake -j1 design         # Gera a matriz DoE em data/results/processed/design.csv (make -C src design)
+snakemake -j1 analysis       # Roda apenas o pipeline de dados (analysis/Snakefile)
+snakemake -j1 slides         # Gera PDFs e HTMLs dos slides em docs/build/slides/ (make -C docs slides)
+snakemake -j1 sut_figures    # Regenera as figuras vetoriais e o fluxo animado do SUT (make -C docs sut-figures)
+snakemake -j1 paper          # Compila docs/build/paper/main.pdf (make -C docs paper [RESULTS_DIR=...])
+snakemake -j1 bench          # Executa apenas a coleta na bancada (ATmega4809 + LA)
 snakemake -j1 experiment     # Coleta completa na bancada + atualiza catálogo e análise
 snakemake -j1 experiment_O0  # Campanha complementar sem otimização (-O0 vs. controles -O3)
 ```
 
-Parâmetros de coleta podem ser sobrescritos via `--config`, por exemplo:
+Parâmetros de coleta podem ser sobrescritos via `--config` (ou diretamente via `make -C src bench`), por exemplo:
 
 ```bash
 snakemake -j1 experiment --config port=/dev/ttyACM0 iterations=30 blocks=5 tag=minha_campanha
 ```
 
-- **Aleatorização em blocos:** as `-n` repetições de cada uma das 12 configurações são divididas em `--blocks` blocos (padrão 5 no `Snakefile`, 1 na CLI) e a ordem de todos os blocos é sorteada com `--seed`. O `schedule.json` registra o plano e o status de cada bloco, e os arquivos brutos levam o sufixo `_bNN`.
-- **Campanha complementar (`-O0`):** `snakemake -j1 experiment_O0` mede `-O0` e controles `-O3` em blocos sorteados na mesma sessão. Configurações inviáveis (Kyber-512 `ref` e CTRU-Light `ref` excedem 48 KB de Flash; ECDH `asm` conflita com o registrador `Y`) ficam em `raw/build_failures.csv` e são puladas (`--skip-unbuildable --drop-unpaired --keep-going`). O resultado aparece na seção 10 de `src/analysis/analise.qmd`.
+- **Aleatorização em blocos:** as `-n` repetições de cada uma das 12 configurações são divididas em `--blocks` blocos (padrão 5 no `Snakefile`/`src/Makefile`, 1 na CLI) e a ordem de todos os blocos é sorteada com `--seed`. O `schedule.json` registra o plano e o status de cada bloco, e os arquivos brutos levam o sufixo `_bNN`.
+- **Campanha complementar (`-O0`):** `snakemake -j1 experiment_O0` mede `-O0` e controles `-O3` em blocos sorteados na mesma sessão. Configurações inviáveis (Kyber-512 `ref` e CTRU-Light `ref` excedem 48 KB de Flash; ECDH `asm` conflita com o registrador `Y`) ficam em `raw/build_failures.csv` e são puladas (`--skip-unbuildable --drop-unpaired --keep-going`). O resultado aparece na seção 10 de `analysis/analise.qmd`.
 
 ---
 
@@ -105,26 +105,23 @@ snakemake -j1 experiment --config port=/dev/ttyACM0 iterations=30 blocks=5 tag=m
 
 | Caminho | Conteúdo |
 | :--- | :--- |
-| `flake.nix`, `flake.lock` | Ambiente declarativo Nix: `avr-gcc 13.2.0`, `avrdude`, `sigrok-cli`, Snakemake, Python (`numpy`, `pandas`, `pyyaml`, `matplotlib`, `pillow`, `pyDOE3`), R (`tidyverse`, `patchwork`, `ggdist`, `car`, `emmeans`, `tikzDevice`), Quarto, TeX Live e Node.js |
-| `Snakefile` | Fonte única de automação (firmwares, DOE, catálogo, ingestão, análise, slides, figuras do SUT, artigo e coleta) |
-| `.github/workflows/build.yml` | CI reprodutível no GitHub Actions via Nix + Snakemake (gera análise HTML, slides e `docs/build/paper/main.pdf`) |
-| `docs/` | Documentação independente em inglês (`Makefile`, `README.md`, `marp.config.mjs`, `package.json`, `notes/`, `slides/`, `paper/`) |
-| `src/analysis/prepare.py` | Ingestão dos dados brutos de `data/experiments/` para bases *tidy* em `results/processed/` |
-| `src/analysis/analise.qmd` | Caderno Quarto em R: diagnósticos (4-plots, controle experimental), estatística descritiva, IC 95%, Welch, ANOVA tipo II (`car`), `emmeans`, relatório HTML, tabelas LaTeX e figuras |
-| `src/analysis/R/tema.R` | Tema visual `ggplot2` e exportação simultânea em TikZ (`.tex` com Linux Libertine do `acmart`), `.pdf`, `.png` e versão de slide |
-| `src/analysis/run_experiment.py` | Executor do experimento na bancada: compila, grava via UPDI e coleta em blocos aleatorizados |
-| `src/analysis/catalog.py` | Audita `data/experiments/` pela presença de telemetria bruta (`bench`) e gera `catalog.csv` |
-| `src/analysis/design.py`, `config.yaml` | Matriz de fatores (DOE, `pyDOE3`) |
-| `src/scripts/trigger.py` | Disparo serial, decodificador de bordas do Analisador Lógico (`sigrok-cli`) e telemetria |
-| `src/scripts/vendor-pqc.sh` | Baixa as fontes PQC nos commits fixados (já incluídas em `src/firmware/pqc/`) |
+| `Snakefile` | Orquestrador fino na raiz: importa `analysis/Snakefile` (via `module`) e delega para `src/Makefile` e `docs/Makefile` |
+| `.github/workflows/build.yml` | CI reprodutível no GitHub Actions via `nix develop ./src` (gera firmwares, análise HTML, slides e `docs/build/paper/main.pdf`) |
+| `src/flake.nix`, `src/flake.lock` | Ambiente declarativo Nix (`nix develop ./src`): `avr-gcc 13.2.0`, `avrdude`, `sigrok-cli`, Snakemake, Python (`numpy`, `pandas`, `pyyaml`, `matplotlib`, `pillow`, `pyDOE3`), R (`tidyverse`, `patchwork`, `ggdist`, `car`, `emmeans`, `tikzDevice`), Quarto, TeX Live e Node.js |
+| `src/Makefile`, `src/config.yaml` | Orquestração do experimento (firmwares, DoE e coleta física) e matriz de fatores |
+| `src/bench/design.py` | Geração da matriz de planejamento fatorial (DOE, `pyDOE3`) |
+| `src/bench/run_experiment.py` | Executor do experimento na bancada: compila, grava via UPDI e coleta em blocos aleatorizados |
+| `src/bench/trigger.py` | Disparo serial, decodificador de bordas do Analisador Lógico (`sigrok-cli` / `libusb`) e telemetria |
 | `src/firmware/atmega4809/` | Firmware bare-metal (`main.c`, `Makefile`) e o DFP Microchip 3.3.279 |
 | `src/firmware/common/` | Interface KEM comum (`kem.h`), adaptadores por algoritmo e `rng_glue.c` |
-| `src/firmware/pqc/` | Fontes em C e Assembly AVR (`kyber512`, `ctru-light`, `ecdh`), cada uma com `VENDOR.txt` |
-| `data/experiments/` | Dados brutos das **19 campanhas reais de bancada** e `catalog.csv` |
-| `docs/notes/` | Notas técnicas de diagnóstico (`4plot-diagnostics.md`) |
-| `docs/slides/` | Apresentações em Marp (`01-proposal.md`, `02-partial.md`), temas em `themes/`, assets estáticos em `assets/` e gerador em `scripts/generate_sut_figures.py` |
-| `docs/paper/` | Artigo ACM em LaTeX (`acmart.cls` v2.14, `ACM-Reference-Format.bst`, `main.tex`, `references.bib`), lendo figuras e tabelas de `RESULTS_DIR` via `TEXINPUTS` |
-| `results/` | Saídas geradas pelo pipeline (`processed/`, `figures/`, `tables/`) |
+| `src/firmware/pqc/` | Fontes em C e Assembly AVR (`kyber512`, `ctru-light`, `ecdh`), cada uma com `VENDOR.txt`, e `src/firmware/vendor-pqc.sh` |
+| `analysis/Snakefile` | Pipeline reprodutível de dados (`catalog` → `prepare` → `quarto render`) |
+| `analysis/catalog.py` | Audita `data/experiments/` pela presença de telemetria bruta (`bench`) e gera `catalog.csv` |
+| `analysis/prepare.py` | Ingestão dos dados brutos de `data/experiments/` para bases *tidy* em `data/results/processed/` |
+| `analysis/analise.qmd` | Caderno Quarto em R: diagnósticos (4-plots, controle experimental), estatística descritiva, IC 95%, Welch, ANOVA tipo II (`car`), `emmeans`, relatório HTML, tabelas LaTeX e figuras |
+| `analysis/R/tema.R` | Tema visual `ggplot2` e exportação simultânea em TikZ (`.tex` com Linux Libertine do `acmart`), `.pdf`, `.png` e versão de slide |
+| `data/` | Camada de dados centralizada ([`data/README.md`](data/README.md)): campanhas brutas em `data/experiments/` (19 campanhas + `catalog.csv`) e saídas geradas em `data/results/` (`processed/`, `figures/`, `tables/`) |
+| `docs/` | Documentação independente em inglês (`Makefile`, `README.md`, `marp.config.mjs`, `package.json`, `notes/`, `slides/`, `paper/`) |
 
 ---
 

@@ -25,13 +25,13 @@ Arduino Nano Every (ATmega4809 @ 20 MHz, 6 KB de SRAM e 48 KB de Flash).
 
 O fluxo tem duas etapas:
 
-1. `src/analysis/prepare.py` lê os arquivos brutos de `data/experiments/`
+1. `analysis/prepare.py` lê os arquivos brutos de `data/experiments/`
    (`raw/telemetry_*.json` e `bin/*.hex`) e grava as bases *tidy* em
-   `results/processed/`.
+   `data/results/processed/`.
 2. Este caderno lê essas bases e o CSV bruto do analisador lógico, e gera a
-   estatística, as tabelas LaTeX (`results/tables/`), as figuras do artigo
-   (`results/figures/`, em `.tex`/TikZ, `.pdf` e `.png`) e as figuras dos
-   slides (`results/figures/slides/`).
+   estatística, as tabelas LaTeX (`data/results/tables/`), as figuras do artigo
+   (`data/results/figures/`, em `.tex`/TikZ, `.pdf` e `.png`) e as figuras dos
+   slides (`data/results/figures/slides/`).
 
 As figuras em `.tex` são compostas pelo próprio LaTeX do artigo, com a fonte do
 `acmart` (Linux Libertine). Para usar uma delas no `main.tex`:
@@ -95,18 +95,24 @@ ROOT <- normalizePath(getwd(), winslash = "/")
 while (!dir.exists(file.path(ROOT, "data", "experiments")) && dirname(ROOT) != ROOT) {
   ROOT <- dirname(ROOT)
 }
+RESULTS_ENV <- Sys.getenv("RESULTS_DIR", "")
+RESULTS_DIR <- if (nzchar(RESULTS_ENV)) {
+  if (grepl("^(/|[A-Za-z]:)", RESULTS_ENV)) RESULTS_ENV else file.path(ROOT, RESULTS_ENV)
+} else {
+  file.path(ROOT, "data", "results")
+}
 DIRS <- list(
   root  = ROOT,
   exp   = file.path(ROOT, "data", "experiments"),
-  out   = file.path(ROOT, "results", "processed"),
-  fig   = file.path(ROOT, "results", "figures"),
-  tab   = file.path(ROOT, "results", "tables"),
-  slide = file.path(ROOT, "results", "figures", "slides"),
-  tmp   = file.path(ROOT, "results", ".cache", "tikz")
+  out   = file.path(RESULTS_DIR, "processed"),
+  fig   = file.path(RESULTS_DIR, "figures"),
+  tab   = file.path(RESULTS_DIR, "tables"),
+  slide = file.path(RESULTS_DIR, "figures", "slides"),
+  tmp   = file.path(RESULTS_DIR, ".cache", "tikz")
 )
 for (d in DIRS[c("out", "fig", "tab", "slide", "tmp")]) dir.create(d, recursive = TRUE, showWarnings = FALSE)
 
-source(file.path(ROOT, "src", "analysis", "R", "tema.R"))
+source(file.path(ROOT, "analysis", "R", "tema.R"))
 registrar_fontes()
 configurar_tikz(DIRS$tmp)
 
@@ -471,7 +477,7 @@ diag_bat |>
 
 Células dependentes, não estacionárias ou com repetições insuficientes (a
 tabela completa, com os valores atípicos e a normalidade de todas as células,
-está em `results/processed/diag_4plot.csv`):
+está em `data/results/processed/diag_4plot.csv`):
 
 ```{r diag-4plot-tabela}
 diag_bat |>

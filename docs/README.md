@@ -50,7 +50,7 @@ npm --prefix docs run html
 The paper reads generated `.tex` tables and TikZ figures directly via `TEXINPUTS` without copying files into `docs/paper/`:
 
 ```bash
-# Default: reads from ../results/{figures,tables}
+# Default: reads from ../data/results/{figures,tables}
 make -C docs paper
 
 # Point to a specific curated experiment results directory

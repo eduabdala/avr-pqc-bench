@@ -1,10 +1,10 @@
-"""Ingestão dos dados brutos para a análise em R (src/analysis/analise.qmd).
+"""Ingestão dos dados brutos para a análise em R (analysis/analise.qmd).
 
 Lê apenas os arquivos brutos versionados em data/experiments/ e grava as bases
-tidy em results/processed/, separando a ingestão da estatística, tabelas e
-figuras produzidas pelo caderno Quarto (src/analysis/analise.qmd).
+tidy em data/results/processed/, separando a ingestão da estatística, tabelas e
+figuras produzidas pelo caderno Quarto (analysis/analise.qmd).
 
-Saídas (results/processed/):
+Saídas (data/results/processed/):
   bench_history_tidy.csv   todas as observações das campanhas de bancada, com
                            run_order, block, block_order e repetition
                            (reconstruídos dos timestamps nas campanhas antigas)
@@ -19,7 +19,7 @@ Saídas (results/processed/):
                            ID), que mede o clock real do MCU; e a taxa de amostragem
 
 Uso (a partir da raiz do repositório):
-  python src/analysis/prepare.py
+  python3 analysis/prepare.py
 """
 
 from __future__ import annotations
@@ -313,7 +313,10 @@ def load_flash(exp_dir: Path) -> pd.DataFrame:
 def main() -> None:
     root = find_root(Path(__file__).parent)
     exp_dir = root / "data" / "experiments"
-    out = root / "results" / "processed"
+    results_dir = Path(os.environ.get("RESULTS_DIR", root / "data" / "results"))
+    if not results_dir.is_absolute():
+        results_dir = root / results_dir
+    out = results_dir / "processed"
     out.mkdir(parents=True, exist_ok=True)
 
     hist, campaigns = load_history(exp_dir)

@@ -23,10 +23,10 @@ Workflow for each generated experiment:
 
 Usage:
   # Dry-run / Simulation mode (deterministic physical emulation when bench is offline):
-  python3 src/analysis/run_experiment.py --mode sim --seed 42 -n 30
+  python3 src/bench/run_experiment.py --mode sim --seed 42 -n 30
 
   # Hardware bench mode (flashes ATmega4809 and triggers physical logic analyzer):
-  python3 src/analysis/run_experiment.py --mode bench --port /dev/ttyACM0 --seed 42 -n 30
+  python3 src/bench/run_experiment.py --mode bench --port /dev/ttyACM0 --seed 42 -n 30
 """
 
 import argparse
@@ -81,7 +81,15 @@ ALGO_PROFILES = {
 VARIANT_MULTIPLIER = {"asm": 1.0, "ref": 2.45}
 OPT_MULTIPLIER = {"-O3": 1.0, "-Os": 1.28, "O3": 1.0, "Os": 1.28}
 
-def generate_experiment_dir(base_dir="data/experiments", tag=""):
+BENCH_DIR = os.path.dirname(os.path.abspath(__file__))
+SRC_DIR = os.path.dirname(BENCH_DIR)
+REPO_ROOT = os.path.dirname(SRC_DIR)
+FIRMWARE_DIR = os.path.join(SRC_DIR, "firmware", "atmega4809")
+TRIGGER_SCRIPT = os.path.join(BENCH_DIR, "trigger.py")
+DEFAULT_EXPERIMENTS_DIR = os.path.join(REPO_ROOT, "data", "experiments")
+
+
+def generate_experiment_dir(base_dir=DEFAULT_EXPERIMENTS_DIR, tag=""):
     now_str = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
     rnd_suffix = f"{random.randint(1000, 9999)}"
     dir_name = f"exp_{now_str}_{tag}_{rnd_suffix}" if tag else f"exp_{now_str}_{rnd_suffix}"
@@ -95,7 +103,7 @@ def build_firmware(alg, variant, opt, clock_mhz, exp_dir):
     """Build the target firmware using the AVR Makefile."""
     fcpu = f"{int(clock_mhz * 1e6)}UL"
     cmd = [
-        "make", "-C", "src/firmware/atmega4809",
+        "make", "-C", FIRMWARE_DIR,
         "clean", "all", "size",
         f"ALG={alg}",
         f"VARIANT={variant}",
@@ -110,7 +118,7 @@ def build_firmware(alg, variant, opt, clock_mhz, exp_dir):
         return False, build_error_reason(res.stdout + "\n" + res.stderr)
     
     # Copy build artifacts to experiment folder
-    hex_src = f"src/firmware/atmega4809/build/firmware-{alg}-{variant}.hex"
+    hex_src = os.path.join(FIRMWARE_DIR, "build", f"firmware-{alg}-{variant}.hex")
     hex_dst = os.path.join(exp_dir, "bin", f"firmware-{alg}-{variant}-{clock_mhz}MHz-{opt.lstrip('-')}.hex")
     if os.path.exists(hex_src):
         import shutil
@@ -172,7 +180,7 @@ def run_hardware_collection(port, repeats, exp_dir, combo, use_la=False, suffix=
         timeout_sec *= 4
 
     cmd = [
-        sys.executable, "src/scripts/trigger.py",
+        sys.executable, TRIGGER_SCRIPT,
         "BM", port,
         "-n", str(repeats),
         "--msg", "Sensor Temp: 24.8C",
@@ -468,7 +476,7 @@ def main():
     if args.mode == "bench" and not os.path.exists(args.port):
         print(f"!! [ERRO] Porta serial {args.port} não encontrada (Arduino Nano Every desconectado?).")
         print(f"!! Conecte a placa USB (ou passe --port /dev/ttyACM1) para rodar em modo bench,")
-        print(f"!! ou rode 'snakemake -j1' (sem 'experiment') para reproduzir a análise a partir dos dados já coletados.")
+        print(f"!! ou rode 'snakemake -j1 analysis' para reproduzir a análise a partir dos dados já coletados.")
         sys.exit(1)
 
     # 1. Generate or resume directory for this experiment

@@ -5,7 +5,7 @@ this paper) are available at
 \url{https://github.com/eduabdala/avr-pqc-bench}. To regenerate the firmware,
 tables, figures, and this paper from the raw data:
 \begin{verbatim}
-nix develop --extra-experimental-features "nix-command flakes"
+nix develop ./src --extra-experimental-features "nix-command flakes"
 snakemake -j1
-make -C docs paper
+snakemake -j1 paper
 \end{verbatim}

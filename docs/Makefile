@@ -2,7 +2,7 @@
 # Slides build independently via Marp; the paper reads generated figures and
 # tables directly from RESULTS_DIR without copying them into docs/paper/.
 
-RESULTS_DIR ?= ../results
+RESULTS_DIR ?= ../data/results
 RESULTS_ABS := $(abspath $(RESULTS_DIR))
 
 .PHONY: help slides slides-pdf slides-html slides-pptx paper sut-figures clean
@@ -11,7 +11,7 @@ help:
 	@echo "avr-pqc-bench documentation targets:"
 	@echo "  make -C docs slides                              Build PDF and HTML slides (docs/build/slides/)"
 	@echo "  make -C docs slides-pdf|slides-html|slides-pptx  Build slides in a single format"
-	@echo "  make -C docs paper [RESULTS_DIR=../results]      Build paper PDF (docs/build/paper/main.pdf)"
+	@echo "  make -C docs paper [RESULTS_DIR=../data/results] Build paper PDF (docs/build/paper/main.pdf)"
 	@echo "  make -C docs sut-figures                         Regenerate SUT diagrams in docs/slides/assets/"
 	@echo "  make -C docs clean                               Remove generated build artifacts"
 

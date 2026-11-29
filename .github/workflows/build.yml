@@ -24,17 +24,17 @@ jobs:
 
       - name: Executar pipeline completo (firmwares, análise, slides e paper)
         run: |
-          nix develop --command bash -euo pipefail -c '
+          nix develop ./src --command bash -euo pipefail -c '
             snakemake -j1
-            make -C docs slides
-            make -C docs paper
+            snakemake -j1 slides
+            snakemake -j1 paper
           '
 
       - name: Publicar relatório de análise (HTML)
         uses: actions/upload-artifact@v4
         with:
           name: analise-html
-          path: src/analysis/analise.html
+          path: analysis/analise.html
           if-no-files-found: error
           retention-days: 90
 

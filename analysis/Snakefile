@@ -1,0 +1,161 @@
+# =============================================================================
+# analysis/Snakefile — Reproducible data analysis pipeline (data/experiments -> data/results)
+# =============================================================================
+# Usage (from repository root, inside `nix develop ./src`):
+#   snakemake -s analysis/Snakefile -j1        # catalog -> prepare -> Quarto/R analysis
+#   snakemake -s analysis/Snakefile -n         # Dry-run: inspect DAG
+#   snakemake -s analysis/Snakefile -j1 clean  # Remove generated analysis outputs
+# =============================================================================
+
+import glob
+import os
+import shutil
+
+RESULTS_DIR = os.environ.get("RESULTS_DIR", "data/results")
+RAW_TELEMETRY = sorted(glob.glob("data/experiments/exp_*/raw/telemetry_*.json"))
+
+PREPARE_CSVS = [
+    f"{RESULTS_DIR}/processed/bench_history_tidy.csv",
+    f"{RESULTS_DIR}/processed/campaigns_history.csv",
+    f"{RESULTS_DIR}/processed/bench_tidy.csv",
+    f"{RESULTS_DIR}/processed/bench_O0_tidy.csv",
+    f"{RESULTS_DIR}/processed/build_failures.csv",
+    f"{RESULTS_DIR}/processed/la_vs_uart_overhead.csv",
+    f"{RESULTS_DIR}/processed/flash_sizes.csv",
+    f"{RESULTS_DIR}/processed/la_clock.csv",
+]
+
+ANALYSIS_CSVS = [
+    f"{RESULTS_DIR}/processed/summary_bench.csv",
+    f"{RESULTS_DIR}/processed/anova_latency.csv",
+    f"{RESULTS_DIR}/processed/emmeans_ref_vs_asm.csv",
+    f"{RESULTS_DIR}/processed/cmp_ref_vs_asm.csv",
+    f"{RESULTS_DIR}/processed/cmp_Os_vs_O3.csv",
+    f"{RESULTS_DIR}/processed/cmp_kyber_vs_ctru.csv",
+    f"{RESULTS_DIR}/processed/cmp_ecdh_vs_kyber.csv",
+    f"{RESULTS_DIR}/processed/cmp_ecdh_vs_ctru.csv",
+    f"{RESULTS_DIR}/processed/diag_4plot.csv",
+    f"{RESULTS_DIR}/processed/efeito_bateria.csv",
+    f"{RESULTS_DIR}/processed/carga_blocos.csv",
+    f"{RESULTS_DIR}/processed/la_clock_corrigido.csv",
+    f"{RESULTS_DIR}/processed/clock_vs_latencia.csv",
+    f"{RESULTS_DIR}/processed/O0_viabilidade.csv",
+]
+
+PROCESSED_CSVS = PREPARE_CSVS + ANALYSIS_CSVS
+
+LATEX_TABLES = [
+    f"{RESULTS_DIR}/tables/results.tex",
+    f"{RESULTS_DIR}/tables/anova.tex",
+]
+
+TIKZ_FIGURE_NAMES = [
+    "historico_todos_experimentos",
+    "oscillogram",
+    "drift_kyber_asm",
+    "flash",
+    "latency",
+    "histogram_latency",
+    "bimodality",
+    "tradeoff",
+]
+
+RASTER_FIGURE_NAMES = [
+    "residuals",
+]
+
+FIGURES = [
+    f"{RESULTS_DIR}/figures/{name}.{ext}"
+    for name in TIKZ_FIGURE_NAMES
+    for ext in ["tex", "pdf", "png"]
+] + [
+    f"{RESULTS_DIR}/figures/{name}.{ext}"
+    for name in RASTER_FIGURE_NAMES
+    for ext in ["pdf", "png"]
+]
+
+SLIDE_FIGURES = [
+    f"{RESULTS_DIR}/figures/slides/historico_todos_experimentos.png",
+    f"{RESULTS_DIR}/figures/slides/slide_oscillogram.png",
+    f"{RESULTS_DIR}/figures/slides/slide_bancada_setup.png",
+    f"{RESULTS_DIR}/figures/slides/slide_flash.png",
+    f"{RESULTS_DIR}/figures/slides/slide_histogram_latency.png",
+    f"{RESULTS_DIR}/figures/slides/slide_bimodality.png",
+    f"{RESULTS_DIR}/figures/slides/slide_tradeoff.png",
+]
+
+
+rule all:
+    input:
+        "data/experiments/catalog.csv",
+        PROCESSED_CSVS,
+        LATEX_TABLES,
+        FIGURES,
+        SLIDE_FIGURES,
+        "analysis/analise.html",
+
+
+# ---- 1. Audit raw campaigns and write catalog.csv ----
+rule catalog:
+    input:
+        RAW_TELEMETRY,
+    output:
+        "data/experiments/catalog.csv",
+    shell:
+        "python3 analysis/catalog.py"
+
+
+# ---- 2. Ingest raw data into tidy CSVs (data/results/processed/) ----
+rule prepare:
+    input:
+        catalog="data/experiments/catalog.csv",
+        script="analysis/prepare.py",
+    output:
+        PREPARE_CSVS,
+    shell:
+        "python3 {input.script}"
+
+
+# ---- 3. Statistical analysis, LaTeX tables, and TikZ/PDF/PNG figures ----
+rule analysis:
+    input:
+        csvs=PREPARE_CSVS,
+        qmd="analysis/analise.qmd",
+        tema="analysis/R/tema.R",
+    output:
+        ANALYSIS_CSVS,
+        LATEX_TABLES,
+        FIGURES,
+        SLIDE_FIGURES,
+        "analysis/analise.html",
+    shell:
+        "quarto render {input.qmd}"
+
+
+# ---- 4. Clean generated analysis artifacts ----
+rule clean:
+    run:
+        for d in [
+            f"{RESULTS_DIR}/.cache",
+            f"{RESULTS_DIR}/figures/diagnostico",
+            f"{RESULTS_DIR}/figures/slides",
+            "analysis/analise_files",
+            ".quarto",
+        ]:
+            shutil.rmtree(d, ignore_errors=True)
+
+        patterns = [
+            f"{RESULTS_DIR}/processed/*.csv",
+            f"{RESULTS_DIR}/tables/*.tex",
+            f"{RESULTS_DIR}/figures/*.tex",
+            f"{RESULTS_DIR}/figures/*.png",
+            f"{RESULTS_DIR}/figures/*.pdf",
+            "analysis/analise.html",
+            "analysis/*.knit.md",
+            "analysis/*.rmarkdown",
+        ]
+        for pattern in patterns:
+            for f in glob.glob(pattern):
+                if os.path.isfile(f) and os.path.basename(f) != ".gitkeep":
+                    os.remove(f)
+        print("[OK] Analysis artifacts cleaned.")

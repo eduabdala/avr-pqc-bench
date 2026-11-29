@@ -15,12 +15,12 @@ src/firmware/*/build/
 src/firmware/build/
 
 # Resultados gerados pelo pipeline (mantém apenas .gitkeep)
-results/processed/*
-!results/processed/.gitkeep
-results/figures/*
-!results/figures/.gitkeep
-results/tables/*
-!results/tables/.gitkeep
+data/results/processed/*
+!data/results/processed/.gitkeep
+data/results/figures/*
+!data/results/figures/.gitkeep
+data/results/tables/*
+!data/results/tables/.gitkeep
 
 # Artefatos derivados dentro de pastas de experimentos
 data/experiments/exp_*/figures/
@@ -32,11 +32,11 @@ data/experiments/exp_*/raw/runs.csv
 data/experiments/exp_*/raw/la_ecdh_ref_*.csv
 
 # Cache do tikzDevice e saídas do Quarto (analise.qmd)
-results/.cache/
-src/analysis/analise.html
-src/analysis/analise_files/
-src/analysis/*.rmarkdown
-src/analysis/*.knit.md
+data/results/.cache/
+analysis/analise.html
+analysis/analise_files/
+analysis/*.rmarkdown
+analysis/*.knit.md
 .quarto/
 
 # Build artifacts in docs/ (slides, paper PDF, and LaTeX auxiliary files)

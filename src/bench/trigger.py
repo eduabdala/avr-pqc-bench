@@ -7,16 +7,16 @@ coleta o sinal bruto (RAW) do Analisador Lógico USB (Saleae Logic / fx2lafw).
 
 Exemplos de uso:
     # 1 operação isolada:
-    ./src/scripts/trigger.py K /dev/ttyACM0
+    ./src/bench/trigger.py K /dev/ttyACM0
 
     # Bateria K -> E -> D + Troca de mensagem cifrada (M):
-    ./src/scripts/trigger.py BM /dev/ttyACM0 --msg "Temp: 24.8C | Bateria: OK"
+    ./src/bench/trigger.py BM /dev/ttyACM0 --msg "Temp: 24.8C | Bateria: OK"
 
     # Bateria de 5 rodadas coletando o RAW do analisador lógico (CSV):
-    ./src/scripts/trigger.py B /dev/ttyACM0 -n 5 --la-out data/raw/bateria_kyber.csv
+    ./src/bench/trigger.py B /dev/ttyACM0 -n 5 --la-out data/raw/bateria_kyber.csv
 
     # Mesma captura usando o driver libusb embutido em vez do sigrok-cli:
-    ./src/scripts/trigger.py B /dev/ttyACM0 --la-out data/raw/k.csv --la-backend libusb
+    ./src/bench/trigger.py B /dev/ttyACM0 --la-out data/raw/k.csv --la-backend libusb
 """
 import argparse
 import ctypes

@@ -12,7 +12,7 @@ Evidence-based (does not trust the folder name; e.g. a folder tagged
 Writes data/experiments/catalog.csv. Nothing is deleted.
 
 Usage:
-  python src/analysis/catalog.py [--root data/experiments]
+  python3 analysis/catalog.py [--root data/experiments]
 """
 import argparse, csv, glob, json, os, re
 

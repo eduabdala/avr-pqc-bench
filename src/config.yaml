@@ -1,6 +1,6 @@
 # ============================================================
 # config.yaml — Experiment factor matrix (DoE).
-# Consumed by the Snakefile. Editing here = reconfiguring the experiment.
+# Consumed by src/Makefile and src/bench/design.py. Editing here = reconfiguring the experiment.
 # ============================================================
 
 # Factors (independent variables)
@@ -41,4 +41,4 @@ baud: 115200
 # Paths
 firmware_dir: "src/firmware/atmega4809"
 raw_dir: "data/experiments"
-proc_dir: "results/processed"
+proc_dir: "data/results/processed"

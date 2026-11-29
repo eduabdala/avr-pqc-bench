@@ -141,7 +141,7 @@ theme_artigo <- function(base_size = 8, base_family = "") {
 #   nome         nome base dos arquivos (sem extensão)
 #   larg, alt    tamanho no artigo, em polegadas
 #   ajuste       theme() aplicado depois do tema base (posição de legenda etc.)
-#   slide        nome do PNG em results/figures/slides/ (NULL = sem versão de slide)
+#   slide        nome do PNG em data/results/figures/slides/ (NULL = sem versão de slide)
 #   slide_larg, slide_alt, slide_corpo   tamanho e corpo da versão de slide
 #   tikz         FALSE para figuras sem versão LaTeX (só PNG/PDF via ragg/cairo)
 salvar <- function(fazer, nome, larg = TEXTW_IN, alt = 2.5, ajuste = theme(),

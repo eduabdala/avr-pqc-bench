@@ -115,9 +115,10 @@
           shellHook = ''
             echo "avr-pqc-bench devShell — AVR + R/Quarto + Snakemake (CMP223)"
             echo "  $(avr-gcc --version | head -1)"
-            echo "  pipeline: snakemake -j1"
-            echo "  dry-run:  snakemake -n"
-            echo "  clean:    snakemake -j1 clean"
+            echo "  pipeline: snakemake -j1   (dry-run: snakemake -n)"
+            echo "  src:      make -C src"
+            echo "  analysis: snakemake -s analysis/Snakefile -j1"
+            echo "  docs:     make -C docs slides | make -C docs paper"
           '';
         };
 
@@ -135,11 +136,11 @@
         };
 
         # Firmware build as a derivable/reproducible package (all 12 combinations).
-        # Requires pqc/<alg>/<variant>/ to be vendored first (vendor-pqc.sh).
+        # Requires firmware/pqc/<alg>/<variant>/ to be vendored first (firmware/vendor-pqc.sh).
         packages.firmware = pkgs.stdenv.mkDerivation {
           pname = "avr-pqc-bench-firmware";
           version = "0.1.0";
-          src = ./src/firmware;
+          src = ./firmware;
           nativeBuildInputs = with pkgs.pkgsCross.avr.buildPackages; [ gcc binutils ];
           buildPhase = ''
             mkdir -p dist
