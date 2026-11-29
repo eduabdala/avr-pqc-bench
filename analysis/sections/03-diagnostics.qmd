@@ -1,0 +1,675 @@
+## 3. Sanidade dos dados e controle experimental
+
+```{r sanidade}
+list(
+  status = count(df, status),
+  kem_validated = df |> filter(operation == "decaps") |> count(kem_validated),
+  msg_validated = df |> filter(operation == "msgcrypt") |> count(msg_validated),
+  n_por_config = df |> count(algorithm, variant, optimization, name = "n_obs")
+)
+```
+
+A série temporal das repetições do Kyber-512 (`asm -O3`) verifica se houve
+deriva ao longo da bateria. Cada operação tem seu próprio eixo y, porque o
+`msgcrypt` dura 0,02 ms e as outras duram centenas de milissegundos.
+
+```{r deriva}
+deriva <- df |>
+  filter(algorithm == "kyber512", variant == "asm", optimization == "-O3") |>
+  mutate(ordem = repetition)
+
+# Regressão linear de deriva por operação via tidyr::nest() + broom::tidy()
+deriva_reg <- deriva |>
+  nest(dados = -op) |>
+  mutate(ajuste = map(dados, \(d) broom::tidy(lm(t_exec_ms ~ ordem, data = d)))) |>
+  select(-dados) |>
+  unnest(ajuste) |>
+  filter(term == "ordem") |>
+  transmute(op, inclinação_ms_por_run = round(estimate, 5), p_valor = signif(p.value, 3))
+deriva_reg
+
+fig_deriva <- function() {
+  ggplot(deriva, aes(ordem, t_exec_ms)) +
+    geom_hline(data = \(d) summarise(d, m = median(t_exec_ms), .by = op),
+               aes(yintercept = m), colour = "grey60", linewidth = 0.3, linetype = "dashed") +
+    geom_point(size = 0.7, colour = PAL[["Kyber-512"]]) +
+    facet_wrap(~op, nrow = 1, scales = "free_y") +
+    scale_x_continuous(breaks = scales::breaks_pretty(n = 4)) +
+    scale_y_continuous(labels = \(x) br(x, 2)) +
+    labs(x = "Ordem de execução dentro da operação",
+         y = "Latência no PA0 (ms)")
+}
+mostrar(salvar(fig_deriva, "drift_kyber_asm", alt = 1.7))
+```
+
+A ordem dos blocos (`block_order`) é sorteada pelo `run_experiment.py`
+(`--blocks`). Quando cada configuração tem mais de um bloco, a regressão de
+$\log T$ sobre `block_order` dentro de cada configuração estima a deriva ao
+longo da campanha (em % por posição de bloco). Com um bloco por configuração,
+a posição na campanha fica confundida com a própria configuração e o teste
+não é possível.
+
+```{r efeito-bloco}
+blocos_por_config <- df |> distinct(across(all_of(c("algorithm", "variant", "optimization"))), block) |>
+  count(algorithm, variant, optimization) |> pull(n) |> min()
+if (blocos_por_config > 1) {
+  efeito_bloco <- df |>
+    filter(operation != "msgcrypt") |>
+    nest(dados = c(-algorithm, -variant, -optimization, -operation)) |>
+    mutate(ajuste = map(dados, \(d) broom::tidy(lm(log(t_exec_ms) ~ block_order, data = d)))) |>
+    select(-dados) |>
+    unnest(ajuste) |>
+    filter(term == "block_order") |>
+    transmute(algorithm, variant, optimization, operation,
+              deriva_pct_por_bloco = round(100 * (exp(estimate) - 1), 4),
+              p_valor = signif(p.value, 3),
+              p_holm = signif(p.adjust(p.value, "holm"), 3))
+  write_csv(efeito_bloco, file.path(DIRS$out, "block_drift.csv"))
+  efeito_bloco
+} else {
+  cat("Campanha", LA_EXP, "tem 1 bloco por configuração: ordem de execução",
+      "confundida com a configuração (sem teste de efeito de bloco).\n")
+}
+```
+
+### 3.1 Diagnóstico de 4 gráficos por bateria
+
+Antes de propor um modelo estocástico para a latência (passo 4 do roteiro de
+Jain), é preciso checar as hipóteses de que as repetições de uma mesma célula
+(`algoritmo × variante × otimização × operação`) são independentes, vêm de uma
+distribuição estacionária e seguem a mesma lei de probabilidade. Para cada
+bateria medida com o analisador lógico (campanhas com pelo menos 100 execuções
+no pino `PA0`) e para cada célula, o *4-plot* reúne:
+
+| Gráfico | Hipótese verificada | Sinal de problema |
+| :--- | :--- | :--- |
+| Sequência ($y_i \times i$) | locação e dispersão fixas | tendência, degrau ou mudança de dispersão ao longo da bateria (deriva térmica, mudança no host) |
+| *Lag* ($y_i \times y_{i-1}$) | independência entre repetições | pontos alinhados na diagonal (autocorrelação); grupos fora da diagonal indicam mistura de modos |
+| Histograma | forma da distribuição | multimodalidade, assimetria, caudas longas |
+| Probabilidade normal | lei normal (base do IC $t$ e da ANOVA) | curvatura (assimetria), degraus (dados quantizados) ou pontos isolados nas pontas (valores atípicos) |
+
+No gráfico de *lag*, o tamanho do ponto é o número de pares repetidos, porque a
+resolução do registro é de 0,01 ms e as operações de tempo constante repetem
+os mesmos poucos valores.
+
+A tabela de diagnóstico resume, por célula, os testes que acompanham os
+gráficos:
+
+- `r1`: autocorrelação de lag 1, com limite $\pm 1{,}96/\sqrt{n}$; `lb_p_holm` é
+  o teste de Ljung-Box (lag 1) com correção de Holm dentro da bateria.
+- `tend_rho`, `tend_p_holm`: correlação de Spearman entre a ordem e a latência
+  (tendência monotônica); `metades_p_holm`: Mann-Whitney entre a 1ª e a 2ª
+  metade das repetições (degrau).
+- `shapiro_p`: Shapiro-Wilk; `assimetria` e `curtose_exc` (curtose em excesso).
+- `n_atipicos`: pontos fora das cercas de Tukey ($1{,}5 \times$ IQR, com IQR
+  mínimo de 0,02 ms, o dobro da resolução).
+- `n_necessario`: número de repetições para estimar a média com precisão de
+  $\pm r\%$ e 95% de confiança, $n = (100\, z\, s / (r\, \bar{y}))^2$ (Jain,
+  cap. 13), com $r$ = `BAT_PREC_PCT`.
+
+```{r diag-4plot-dados}
+BAT_MIN_OBS <- 100   # baterias com menos execuções no PA0 ficam de fora
+BAT_PREC_PCT <- 1    # precisão relativa desejada para a média (± %, IC 95%)
+DIAG_DIR <- file.path(DIRS$fig, "diagnostico")
+dir.create(DIAG_DIR, recursive = TRUE, showWarnings = FALSE)
+CELULA <- c("algorithm", "variant", "optimization", "operation")
+
+# Ordem real de execução: timestamp dentro da bateria. Cada trecho contíguo da
+# mesma configuração (firmware gravado uma vez) é um bloco.
+bat <- df_hist |>
+  filter(status == "OK") |>
+  group_by(experiment) |>
+  filter(n() >= BAT_MIN_OBS, mean(!is.na(t_la_ms)) >= 0.95) |>
+  filter(!is.na(t_la_ms)) |>
+  arrange(timestamp, .by_group = TRUE) |>
+  mutate(ordem = row_number(),
+         cfg = paste(algorithm, variant, optimization),
+         bloco = cumsum(cfg != lag(cfg, default = first(cfg))) + 1L) |>
+  group_by(across(all_of(CELULA)), .add = TRUE) |>
+  mutate(i = row_number(), y = t_la_ms, y_ant = lag(y)) |>
+  ungroup() |>
+  left_join(camp |> select(experiment, campanha, data_hora), by = "experiment") |>
+  mutate(bateria = factor(paste0(campanha, " (", data_hora, ")")),
+         alg = factor(LABEL[algorithm], levels = ALG_NIVEIS),
+         op = factor(OP_ROTULO[operation], levels = OP_ROTULO),
+         rotulo_cfg = paste(alg, variant, optimization))
+
+.p <- function(expr) tryCatch(suppressWarnings(expr), error = \(e) NA_real_)
+diag_celula <- function(y) {
+  n <- length(y); m <- mean(y); s <- sd(y); i <- seq_len(n)
+  varia <- n > 2 && s > 0
+  z <- if (varia) (y - m) / (s * sqrt((n - 1) / n)) else rep(0, n)
+  q <- quantile(y, c(0.25, 0.75), names = FALSE)
+  w <- max(q[2] - q[1], 0.02)
+  tibble(
+    n = n, media_ms = m, dp_ms = s, cv_pct = 100 * s / m,
+    r1 = if (varia) acf(y, lag.max = 1, plot = FALSE)$acf[2] else NA_real_,
+    lim_r1 = 1.96 / sqrt(n),
+    lb_p = if (varia) .p(Box.test(y, lag = 1, type = "Ljung-Box")$p.value) else NA_real_,
+    tend_rho = if (varia) cor(i, y, method = "spearman") else NA_real_,
+    tend_p = if (varia) .p(cor.test(i, y, method = "spearman", exact = FALSE)$p.value) else NA_real_,
+    metades_p = if (varia) .p(wilcox.test(y[i <= n / 2], y[i > n / 2], exact = FALSE)$p.value) else NA_real_,
+    shapiro_p = if (varia && n <= 5000) .p(shapiro.test(y)$p.value) else NA_real_,
+    assimetria = if (varia) mean(z^3) else NA_real_,
+    curtose_exc = if (varia) mean(z^4) - 3 else NA_real_,
+    n_atipicos = sum(y < q[1] - 1.5 * w | y > q[2] + 1.5 * w),
+    n_necessario = if (s > 0) ceiling((100 * qnorm(0.975) * s / (BAT_PREC_PCT * m))^2) else 1
+  )
+}
+
+diag_bat <- bat |>
+  group_by(bateria, experiment, across(all_of(CELULA)), alg, op, rotulo_cfg) |>
+  summarise(diag_celula(y), .groups = "drop") |>
+  mutate(across(c(lb_p, tend_p, metades_p), \(p) p.adjust(p, "holm"), .names = "{.col}_holm"),
+         .by = bateria) |>
+  mutate(
+    independente = is.na(lb_p_holm) | lb_p_holm > 0.05,
+    estacionaria = (is.na(tend_p_holm) | tend_p_holm > 0.05) &
+                   (is.na(metades_p_holm) | metades_p_holm > 0.05),
+    normal = !is.na(shapiro_p) & shapiro_p > 0.05,
+    # O msgcrypt (0,02 ms) varia só pela quantização de 0,01 ms: mais repetições
+    # não melhoram a resolução, então ele não entra no critério.
+    n_suficiente = operation == "msgcrypt" | n >= n_necessario
+  )
+write_csv(diag_bat, file.path(DIRS$out, "diag_4plot.csv"), na = "")
+
+# Resumo por bateria: quantas células violam cada hipótese.
+diag_bat |>
+  summarise(células = n(), execuções = sum(n),
+            dependentes = sum(!independente), nao_estacionarias = sum(!estacionaria),
+            nao_normais = sum(!normal), com_atipicos = sum(n_atipicos > 0),
+            n_insuficiente = sum(!n_suficiente), n_necessario_max = max(n_necessario),
+            .by = bateria)
+```
+
+Células dependentes, não estacionárias ou com repetições insuficientes (a
+tabela completa, com os valores atípicos e a normalidade de todas as células,
+está em `data/results/processed/diag_4plot.csv`):
+
+```{r diag-4plot-tabela}
+diag_bat |>
+  filter(!independente | !estacionaria | !n_suficiente) |>
+  transmute(bateria, célula = paste(rotulo_cfg, op), n, media_ms, cv_pct,
+            r1, lb_p_holm, tend_rho, tend_p_holm, metades_p_holm,
+            assimetria, n_atipicos, n_necessario) |>
+  mutate(across(where(is.double), \(x) signif(x, 3)))
+```
+
+Os gráficos abaixo têm uma aba por bateria e uma figura por configuração
+(linhas: operações; colunas: os quatro gráficos).
+
+```{r diag-4plot-figuras}
+#| results: asis
+fig_4plot <- function(d, est) {
+  cor_alg <- PAL[[as.character(d$alg[[1]])]]
+  facetas <- facet_wrap(~op, ncol = 1, scales = "free")
+  eixo_ms <- \(x) br(x, if (max(abs(x), na.rm = TRUE) < 1) 3 else 2)
+  rot <- est |>
+    mutate(t_seq = paste0("rho = ", br(tend_rho, 2), "  p(Holm) = ", signif(tend_p_holm, 2)),
+           t_lag = paste0("r1 = ", br(r1, 2), "  (lim. ", br(lim_r1, 2), ")"),
+           t_qq = paste0("Shapiro p = ", signif(shapiro_p, 2)))
+  texto <- \(col) geom_text(data = rot, aes(x = -Inf, y = Inf, label = .data[[col]]),
+                            inherit.aes = FALSE, hjust = -0.04, vjust = 1.3, size = fs(0.75), colour = "grey15")
+  p_seq <- ggplot(d, aes(i, y)) +
+    geom_line(colour = "grey70", linewidth = 0.25) +
+    geom_point(size = 0.5, colour = cor_alg) +
+    geom_hline(data = est, aes(yintercept = media_ms), linetype = "dashed", linewidth = 0.3) +
+    texto("t_seq") + facetas +
+    scale_y_continuous(labels = eixo_ms, expand = expansion(mult = c(0.05, 0.25))) +
+    labs(title = "Sequência", x = "Repetição (ordem de execução)", y = "Latência no PA0 (ms)")
+  p_lag <- ggplot(filter(d, !is.na(y_ant)), aes(y_ant, y)) +
+    geom_abline(linetype = "dotted", colour = "grey50", linewidth = 0.3) +
+    geom_count(colour = cor_alg, alpha = 0.7) +
+    scale_size_area(max_size = 2.5, guide = "none") +
+    texto("t_lag") + facetas +
+    scale_x_continuous(labels = eixo_ms) +
+    scale_y_continuous(labels = eixo_ms, expand = expansion(mult = c(0.05, 0.25))) +
+    labs(title = "Lag 1", x = "y[i-1] (ms)", y = "y[i] (ms)")
+  p_hist <- ggplot(d, aes(y)) +
+    geom_histogram(binwidth = \(x) max(diff(range(x)) / 25, 0.01), boundary = 0.005,
+                   fill = cor_alg, colour = "grey20", linewidth = 0.15) +
+    facetas +
+    scale_x_continuous(labels = eixo_ms) +
+    scale_y_continuous(expand = expansion(mult = c(0, 0.08))) +
+    labs(title = "Histograma", x = "Latência no PA0 (ms)", y = "Execuções")
+  p_qq <- ggplot(d, aes(sample = y)) +
+    geom_qq_line(colour = "grey40", linewidth = 0.3) +
+    geom_qq(size = 0.5, colour = cor_alg) +
+    texto("t_qq") + facetas +
+    scale_y_continuous(labels = eixo_ms, expand = expansion(mult = c(0.05, 0.25))) +
+    labs(title = "Probabilidade normal", x = "Quantil normal teórico", y = "Latência (ms)")
+  (p_seq | p_lag | p_hist | p_qq) +
+    plot_annotation(title = paste0(d$bateria[[1]], " · ", d$rotulo_cfg[[1]],
+                                   " (n = ", min(est$n), " por operação)"))
+}
+
+salvar_diag <- function(p, arquivo, larg, alt, legenda = "none") {
+  ragg::agg_png(arquivo, width = larg, height = alt, units = "in", res = 130)
+  print(p & theme_artigo(9, getOption("cmp223.fonte_texto")) +
+          theme(plot.title = element_text(size = rel(1)), legend.position = legenda))
+  invisible(dev.off())
+  arquivo
+}
+caminho_md <- \(arq) xfun::relative_path(arq, getwd())
+
+cat("::: {.panel-tabset}\n\n")
+for (b in levels(droplevels(bat$bateria))) {
+  cat("#### ", b, "\n\n", sep = "")
+  db <- filter(bat, bateria == b)
+  for (cfg_b in unique(db$rotulo_cfg[order(db$alg, db$variant, db$optimization)])) {
+    d <- filter(db, rotulo_cfg == cfg_b)
+    est <- filter(diag_bat, bateria == b, rotulo_cfg == cfg_b)
+    arq <- file.path(DIAG_DIR, paste0("4plot_", str_extract(b, "\\d+"), "_",
+                                      str_replace_all(first(d$cfg), "[ -]+", "_"), ".png"))
+    salvar_diag(fig_4plot(d, est), arq, larg = 11, alt = 7.5)
+    cat("![", b, " · ", cfg_b, "](", caminho_md(arq), "){width=100%}\n\n", sep = "")
+  }
+}
+cat(":::\n")
+```
+
+### 3.2 Resíduos ao longo de cada bateria e efeito de bateria (blocagem)
+
+Dentro de uma bateria, cada configuração roda num único bloco contíguo, então
+a posição no tempo fica confundida com a configuração. O *4-plot* dos desvios
+relativos à mediana de cada célula, na ordem global de execução, mostra se a
+dispersão muda de um bloco para outro (faixas cinza alternadas). O `msgcrypt`
+fica de fora porque dura 0,02 ms, apenas duas vezes a resolução do registro.
+
+```{r diag-residuos-bateria}
+res_bat <- bat |>
+  filter(operation != "msgcrypt") |>
+  mutate(desvio_pct = 100 * (y / median(y) - 1), .by = c(bateria, all_of(CELULA))) |>
+  arrange(bateria, ordem) |>
+  mutate(desvio_ant = lag(desvio_pct), .by = bateria)
+faixas_bloco <- res_bat |>
+  summarise(x0 = min(ordem) - 0.5, x1 = max(ordem) + 0.5, .by = c(bateria, bloco)) |>
+  filter(bloco %% 2 == 0)
+
+fig_residuos_bateria <- function() {
+  facetas <- facet_wrap(~bateria, ncol = 1, scales = "free_x")
+  p_seq <- ggplot(res_bat, aes(ordem, desvio_pct, colour = alg)) +
+    geom_rect(data = faixas_bloco, inherit.aes = FALSE,
+              aes(xmin = x0, xmax = x1, ymin = -Inf, ymax = Inf), fill = "grey92") +
+    geom_point(size = 0.3, alpha = 0.6) + facetas +
+    labs(title = "Sequência", x = "Ordem global de execução", y = "Desvio da mediana da célula (%)")
+  p_lag <- ggplot(filter(res_bat, !is.na(desvio_ant)), aes(desvio_ant, desvio_pct, colour = alg)) +
+    geom_point(size = 0.3, alpha = 0.5) + facetas +
+    labs(title = "Lag 1", x = "Desvio[i-1] (%)", y = "Desvio[i] (%)")
+  p_hist <- ggplot(res_bat, aes(desvio_pct, fill = alg)) +
+    geom_histogram(bins = 80, colour = NA) + facetas +
+    scale_y_sqrt() +
+    labs(title = "Histograma (eixo y em raiz)", x = "Desvio (%)", y = "Execuções")
+  p_qq <- ggplot(res_bat, aes(sample = desvio_pct, colour = alg)) +
+    geom_qq(size = 0.3, alpha = 0.6) + facetas +
+    labs(title = "Probabilidade normal", x = "Quantil normal teórico", y = "Desvio (%)")
+  cores <- scale_colour_manual(values = PAL, drop = FALSE)
+  (p_seq + cores | p_lag + cores | p_hist + scale_fill_manual(values = PAL, drop = FALSE) |
+     p_qq + cores) + plot_layout(guides = "collect")
+}
+mostrar(salvar_diag(fig_residuos_bateria(), file.path(DIAG_DIR, "4plot_residuos_baterias.png"),
+                    larg = 11, alt = 2.4 * n_distinct(res_bat$bateria) + 0.8, legenda = "top"))
+```
+
+Para decidir se a bateria (dia/sessão de bancada) precisa entrar como fator de
+bloco, comparo a mesma célula entre baterias. `dif_medianas_pct` é a maior
+diferença entre as medianas das baterias, `cv_intra_pct` é o CV médio dentro
+das baterias, `eta2_bateria` é a fração da variância de $\log T$ da célula
+explicada pela bateria e `p_holm` vem do teste de Kruskal-Wallis com correção
+de Holm. Um $\eta^2$ alto, com diferença entre baterias maior que a dispersão
+interna, indica que juntar baterias sem bloco infla a variância residual ou
+desloca a média.
+
+```{r efeito-bateria}
+efeito_bateria <- bat |>
+  filter(operation != "msgcrypt") |>
+  filter(n_distinct(bateria) > 1, .by = all_of(CELULA)) |>
+  summarise(
+    baterias = n_distinct(bateria), n = n(),
+    dif_medianas_pct = { m <- tapply(y, droplevels(bateria), median); 100 * (max(m) / min(m) - 1) },
+    cv_intra_pct = mean(tapply(y, droplevels(bateria), \(v) 100 * sd(v) / mean(v))),
+    eta2_bateria = {
+      ly <- log(y); sst <- sum((ly - mean(ly))^2)
+      if (sst > 0) sum(tapply(ly, droplevels(bateria), \(v) length(v) * (mean(v) - mean(ly))^2)) / sst
+      else NA_real_
+    },
+    p_kw = .p(kruskal.test(y, droplevels(bateria))$p.value),
+    .by = c(all_of(CELULA), alg, op, rotulo_cfg)
+  ) |>
+  mutate(p_holm = p.adjust(p_kw, "holm"))
+write_csv(efeito_bateria, file.path(DIRS$out, "efeito_bateria.csv"), na = "")
+efeito_bateria |>
+  summarise(células = n(), com_efeito = sum(p_holm < 0.05, na.rm = TRUE),
+            eta2_mediano = median(eta2_bateria, na.rm = TRUE),
+            dif_mediana_max_pct = max(dif_medianas_pct), .by = op)
+
+med_bat <- bat |>
+  filter(operation != "msgcrypt") |>
+  semi_join(efeito_bateria, by = CELULA) |>
+  summarise(med = median(y), ic = 1.96 * sd(y) / sqrt(n()), .by = c(bateria, all_of(CELULA), alg, op, rotulo_cfg)) |>
+  mutate(ref = median(med), desvio_pct = 100 * (med / ref - 1), ic_pct = 100 * ic / ref,
+         .by = all_of(CELULA)) |>
+  mutate(rotulo_cfg = fct_rev(factor(rotulo_cfg, levels = unique(rotulo_cfg[order(alg, variant, optimization)]))))
+
+fig_efeito_bateria <- function() {
+  ggplot(med_bat, aes(desvio_pct, rotulo_cfg, colour = bateria, shape = bateria)) +
+    geom_vline(xintercept = 0, linewidth = 0.3, colour = "grey50") +
+    geom_errorbar(aes(xmin = desvio_pct - ic_pct, xmax = desvio_pct + ic_pct),
+                  orientation = "y", width = 0.3, linewidth = 0.3,
+                  position = position_dodge(width = 0.6)) +
+    geom_point(size = 1.4, position = position_dodge(width = 0.6)) +
+    facet_wrap(~op, nrow = 1, scales = "free_x") +
+    scale_colour_brewer(palette = "Dark2") +
+    labs(x = "Mediana da bateria em relação à mediana das baterias (%), barra = IC 95% da média",
+         y = NULL)
+}
+mostrar(salvar_diag(fig_efeito_bateria(), file.path(DIAG_DIR, "efeito_bateria.png"),
+                    larg = 11, alt = 4.5, legenda = "top"))
+```
+
+Como usar os resultados acima:
+
+- **Experimento bem controlado:** sequência sem tendência nem degraus, *lag
+  plot* sem estrutura diagonal e testes de Ljung-Box, Spearman e Mann-Whitney
+  sem rejeição após Holm. Com dezenas de células por bateria, é esperado que
+  cerca de 5% dos testes sem correção rejeitem por acaso.
+- **Mais repetições:** quando `n_necessario` passa de `n`, a média da célula
+  ainda não tem a precisão de ±`BAT_PREC_PCT`%. Em células bimodais (rejeição
+  do CTRU-Light), a média depende da fração de rejeições, e mais repetições
+  estreitam o IC dessa fração.
+- **Blocagem:** se a mesma célula muda entre baterias além da dispersão
+  interna (`eta2_bateria` alto, `p_holm` < 0,05), a bateria deve entrar como
+  bloco no modelo quando as campanhas forem combinadas, e as configurações
+  devem ser intercaladas em mais de um bloco (`--blocks`) para separar a deriva
+  temporal do efeito da configuração.
+- **Normalidade:** os dados são quantizados em 0,01 ms e algumas células são
+  bimodais, então o Shapiro-Wilk rejeita com frequência. Nesses casos a
+  comparação usa $\log T$, a mediana ou testes não paramétricos, e o IC $t$ da
+  média se apoia no teorema central do limite (válido para $n \geq 30$ sem
+  caudas pesadas).
+
+### 3.3 Causas dos padrões: o que ficou fora de controle
+
+Os 4-plots mostram degraus, padrões periódicos, autocorrelação e tendências.
+Esta seção separa as causas diretamente a partir dos dados brutos: o instrumento,
+a entrada (semente), a ordem de execução, a carga de trabalho e o clock do MCU.
+
+**Instrumento.** O analisador suporta 24 MHz, mas a taxa usada vem do
+cabeçalho de cada CSV (`--la-rate` do `trigger.py`). A resolução da latência é
+o inverso dessa taxa. A tabela abaixo mostra quantos valores distintos cabem
+no modo principal de cada célula.
+
+```{r ctrl-instrumento}
+clk_raw <- read_csv(file.path(DIRS$out, "la_clock.csv"), show_col_types = FALSE)
+clk_raw |>
+  distinct(experiment, samplerate_hz) |>
+  left_join(camp |> select(experiment, campanha), by = "experiment") |>
+  transmute(campanha, experiment, samplerate_hz, resolucao_us = 1e6 / samplerate_hz)
+
+# Modo principal: Kyber e CTRU-Light têm modos separados por > 6 ms; o ECDH é contínuo.
+modo_principal <- function(d, col = "y") {
+  d |>
+    mutate(.base = min(.data[[col]]), .by = c(bateria, all_of(CELULA))) |>
+    filter(algorithm == "ecdh" | .data[[col]] < .base + 3) |>
+    select(-.base)
+}
+quant <- bat |>
+  filter(operation != "msgcrypt") |>
+  modo_principal() |>
+  summarise(n = n(), distintos = n_distinct(y),
+            passo_min_ms = { u <- sort(unique(y)); if (length(u) > 1) min(diff(u)) else NA_real_ },
+            faixa_ms = diff(range(y)), .by = c(bateria, alg, rotulo_cfg, op))
+quant |>
+  summarise(células = n(), distintos_mediana = median(distintos),
+            passo_min_ms = min(passo_min_ms, na.rm = TRUE),
+            faixa_ms_min = min(faixa_ms), faixa_ms_max = max(faixa_ms), .by = c(bateria, alg))
+
+# MsgCrypt dura ~2 amostras: a fração de leituras de 0,03 ms reflete só o arredondamento.
+bat |>
+  filter(operation == "msgcrypt") |>
+  summarise(fracao_0.03ms = round(mean(y > 0.025), 3), .by = c(bateria, optimization)) |>
+  pivot_wider(names_from = optimization, values_from = fracao_0.03ms)
+```
+
+**Validação.** Fração de Decaps cujo segredo bate com o do Encaps
+(`kem_validated`), por configuração, nas baterias desta seção. `NA` indica
+rodadas sem validação registrada.
+
+```{r ctrl-validacao}
+df_hist |>
+  filter(experiment %in% unique(bat$experiment), operation == "decaps") |>
+  mutate(validacao = case_when(kem_validated %in% TRUE ~ "ok", kem_validated %in% FALSE ~ "falhou",
+                               TRUE ~ "sem_registro")) |>
+  count(algoritmo = LABEL[algorithm], variant, optimization, validacao) |>
+  pivot_wider(names_from = validacao, values_from = n, values_fill = 0)
+```
+
+**Entrada fixa (semente).** Antes da unificação do gerador de entropia no
+harness (`src/firmware/common/rng_glue.c`), o CTRU-Light usava o
+gerador do vendor e o ECDH o `default_RNG` do micro-ecc, os dois com semente
+constante. Cada gravação repete a mesma sequência de chaves. Se isso
+acontece, as rejeições do CTRU-Light seguem o mesmo padrão em toda
+configuração e bateria. Além disso, a mesma repetição $i$ se correlaciona
+entre baterias.
+
+```{r ctrl-semente}
+bat |>
+  filter(algorithm == "ctru-light", operation %in% c("keygen", "encaps")) |>
+  mutate(lenta = y > min(y) + 3, .by = c(bateria, all_of(CELULA))) |>
+  arrange(i) |>
+  summarise(lentas = sum(lenta), n = n(),
+            padrao_20 = paste(if_else(head(lenta, 20), "L", "r"), collapse = ""),
+            .by = c(bateria, op, rotulo_cfg)) |>
+  arrange(op, bateria, rotulo_cfg)
+
+# Mesma repetição i nas duas baterias mais recentes com n >= 100 (CTRU-Light e ECDH)
+bat_n <- bat |> count(bateria, rotulo_cfg, op) |> filter(n >= 100) |> distinct(bateria) |>
+  pull(bateria) |> sort() |> tail(2) |> as.character()
+if (length(bat_n) == 2) {
+  entre_bat <- bat |>
+    filter(as.character(bateria) %in% bat_n, algorithm %in% c("ctru-light", "ecdh"),
+           operation != "msgcrypt") |>
+    mutate(lenta = algorithm != "ecdh" & y > min(y) + 3, .by = c(bateria, all_of(CELULA))) |>
+    select(bateria, alg, rotulo_cfg, op, i, y, lenta) |>
+    mutate(bateria = if_else(as.character(bateria) == bat_n[1], "a", "b")) |>
+    pivot_wider(names_from = bateria, values_from = c(y, lenta)) |>
+    filter(!is.na(y_a), !is.na(y_b), !lenta_a, !lenta_b) |>
+    summarise(n = n(), r_mesmo_indice = cor(y_a, y_b),
+              p = cor.test(y_a, y_b)$p.value,
+              dif_mediana_us = 1000 * median(abs(y_b - y_a)),
+              .by = c(alg, rotulo_cfg, op))
+  cat("Baterias comparadas:", bat_n, "\n")
+  entre_bat |> mutate(across(where(is.double), \(x) signif(x, 3)))
+}
+```
+
+**Kyber-512: rodadas lentas e entrada compartilhada.** KeyGen, Encaps e
+Decaps da mesma rodada usam a mesma matriz $A$, gerada a partir da semente
+pública. Se o segundo modo vem da entrada, as três operações ficam lentas
+juntas. Se a dispersão do modo principal também vem da entrada, KeyGen e
+Encaps da mesma rodada variam juntos, mesmo depois de remover a deriva com
+uma média móvel de 15 rodadas.
+
+```{r ctrl-kyber}
+media_movel <- function(x, w = 15) {
+  if (length(x) < w) return(rep(NA_real_, length(x)))
+  as.numeric(stats::filter(x, rep(1 / w, w), sides = 2))
+}
+ky <- bat |>
+  filter(algorithm == "kyber512", operation != "msgcrypt") |>
+  mutate(lenta = y > min(y) + 3, .by = c(bateria, all_of(CELULA))) |>
+  select(bateria, rotulo_cfg, i, operation, lenta, y) |>
+  pivot_wider(names_from = operation, values_from = c(lenta, y))
+ky |> count(lenta_keygen, lenta_encaps, lenta_decaps, name = "rodadas")
+ky |>
+  filter(!lenta_keygen, !lenta_encaps, !lenta_decaps) |>
+  arrange(i) |>
+  summarise(n = n(), r_K_E = cor(y_keygen, y_encaps), r_K_D = cor(y_keygen, y_decaps),
+            r_K_E_sem_deriva = .p(cor(y_keygen - media_movel(y_keygen),
+                                      y_encaps - media_movel(y_encaps), use = "complete.obs")),
+            .by = c(bateria, rotulo_cfg)) |>
+  mutate(across(where(is.double), \(x) round(x, 3)))
+```
+
+**Ordem de execução.** As campanhas gravam o plano em `schedule.json`. A
+tabela compara as quatro primeiras configurações do plano com as quatro
+primeiras executadas (pelo `timestamp`).
+
+```{r ctrl-ordem}
+plano_cfg <- function(e) {
+  arq <- file.path(DIRS$exp, e, "schedule.json")
+  if (!file.exists(arq)) return(NA_character_)
+  s <- jsonlite::read_json(arq, simplifyVector = TRUE)
+  if ("block_order" %in% names(s)) s <- s[order(s$block_order), ]
+  unique(paste(s$alg, s$variant, s$opt))
+}
+ordem_exec <- bat |>
+  summarise(inicio = min(ordem), .by = c(bateria, experiment, cfg)) |>
+  arrange(bateria, inicio) |>
+  summarise(executada = list(cfg), .by = c(bateria, experiment))
+ordem_exec |>
+  mutate(planejada = map(experiment, plano_cfg),
+         segue_plano = map2_lgl(executada, planejada, \(a, b) identical(a, b[b %in% a])),
+         executada_4 = map_chr(executada, \(x) paste(head(x, 4), collapse = " → ")),
+         planejada_4 = map_chr(planejada, \(x) paste(head(x, 4), collapse = " → "))) |>
+  select(bateria, segue_plano, executada_4, planejada_4)
+```
+
+**Carga de trabalho por bloco.**
+- **Ciclo de trabalho:** fração do tempo do bloco com a janela de medição ativa.
+- **Serial:** fração gasta transferindo chaves e cifras.
+- **Intervalo ocioso:** tempo entre o fim de uma operação e o início da seguinte.
+- **Pausa:** tempo entre o fim do bloco anterior e o início deste (gravação e reset).
+
+O MCU não dorme entre operações (fica em espera ativa em `uart_rx`).
+
+```{r ctrl-carga}
+carga <- bat |>
+  arrange(bateria, ordem) |>
+  summarise(inicio = min(timestamp), fim = max(timestamp),
+            ocupado_s = sum(y) / 1000,
+            serial_s = sum(pmax(t_total_ms - t_exec_ms, 0), na.rm = TRUE) / 1000,
+            gap_ocioso_ms = median(1000 * diff(as.numeric(timestamp)) - t_total_ms[-1], na.rm = TRUE),
+            .by = c(bateria, bloco, alg, rotulo_cfg)) |>
+  arrange(bateria, inicio) |>
+  mutate(dur_min = as.numeric(difftime(fim, inicio, units = "mins")),
+         ciclo_trabalho_pct = 100 * ocupado_s / (60 * dur_min),
+         serial_pct = 100 * serial_s / (60 * dur_min),
+         pausa_antes_s = as.numeric(difftime(inicio, lag(fim), units = "secs")),
+         .by = bateria)
+write_csv(carga, file.path(DIRS$out, "carga_blocos.csv"))
+carga |>
+  select(bateria, rotulo_cfg, dur_min, ciclo_trabalho_pct, serial_pct, gap_ocioso_ms, pausa_antes_s) |>
+  mutate(across(where(is.double), \(x) round(x, 1)))
+```
+
+**Clock do MCU.** Antes de cada janela, o firmware emite os pulsos de ID com
+`delay_ms_approx()`, um laço com número fixo de ciclos. O trecho da primeira
+subida de ID até a subida da janela (`ref_ms` em `la_clock.csv`) mede, então,
+o período real do clock do MCU em cada operação; o analisador mede tempo com o
+próprio cristal.
+
+Comparo, por célula e no modo principal:
+- a amplitude da média móvel (15 operações) do clock relativo e da latência
+  relativa;
+- a correlação entre as duas médias móveis;
+- a tendência (Spearman) da latência medida e da latência dividida pelo clock
+  medido.
+
+Se a correção remove a tendência, a deriva vem do oscilador. A mesma tabela
+mede o aquecimento: a diferença entre as 10 primeiras operações de cada bloco
+e as demais.
+
+```{r ctrl-clock}
+clk <- clk_raw |>
+  filter(experiment %in% unique(bat$experiment), operation != "msgcrypt") |>
+  left_join(camp |> select(experiment, campanha, data_hora), by = "experiment") |>
+  mutate(bateria = factor(paste0(campanha, " (", data_hora, ")"), levels = levels(bat$bateria)),
+         alg = factor(LABEL[algorithm], levels = ALG_NIVEIS),
+         op = factor(OP_ROTULO[operation], levels = OP_ROTULO),
+         rotulo_cfg = paste(alg, variant, optimization)) |>
+  mutate(.base = min(lat_la_ms), .by = c(experiment, all_of(CELULA), block)) |>
+  filter(algorithm == "ecdh" | lat_la_ms < .base + 3) |>
+  arrange(t_s) |>
+  mutate(k = row_number(), clk_rel = ref_ms / median(ref_ms), lat_rel = lat_la_ms / median(lat_la_ms),
+         lat_corrigida_ms = lat_la_ms / clk_rel,
+         .by = c(experiment, all_of(CELULA), block)) |>
+  select(-.base)
+write_csv(clk, file.path(DIRS$out, "la_clock_corrigido.csv"))
+
+amplitude_pct <- function(x) {
+  m <- media_movel(x)
+  if (all(is.na(m))) NA_real_ else 100 * diff(range(m, na.rm = TRUE))
+}
+clk_res <- clk |>
+  summarise(
+    n = n(),
+    amp_clock_pct = amplitude_pct(clk_rel),
+    amp_latencia_pct = amplitude_pct(lat_rel),
+    r_clock_latencia = .p(cor(media_movel(clk_rel), media_movel(lat_rel), use = "complete.obs")),
+    rho_medida = cor(k, lat_la_ms, method = "spearman"),
+    rho_corrigida = cor(k, lat_corrigida_ms, method = "spearman"),
+    aquec_latencia_pct = 100 * (mean(lat_rel[k <= 10]) - mean(lat_rel[k > 10])),
+    aquec_clock_pct = 100 * (mean(clk_rel[k <= 10]) - mean(clk_rel[k > 10])),
+    aquec_p = .p(wilcox.test(lat_rel[k <= 10], lat_rel[k > 10], exact = FALSE)$p.value),
+    .by = c(bateria, alg, rotulo_cfg, op)) |>
+  arrange(bateria, alg, rotulo_cfg, op)
+write_csv(clk_res, file.path(DIRS$out, "clock_vs_latencia.csv"))
+clk_res |>
+  summarise(células = n(),
+            amp_clock_pct = median(amp_clock_pct, na.rm = TRUE),
+            amp_latencia_pct = median(amp_latencia_pct, na.rm = TRUE),
+            r_mediana = median(r_clock_latencia, na.rm = TRUE),
+            r_maior_055 = sum(r_clock_latencia >= 0.55, na.rm = TRUE),
+            rho_medida_abs = median(abs(rho_medida)), rho_corrigida_abs = median(abs(rho_corrigida)),
+            .by = bateria) |>
+  mutate(across(where(is.double), \(x) round(x, 3)))
+clk_res |>
+  select(bateria, rotulo_cfg, op, n, amp_clock_pct, amp_latencia_pct, r_clock_latencia,
+         rho_medida, rho_corrigida, aquec_latencia_pct, aquec_clock_pct, aquec_p) |>
+  mutate(across(where(is.double), \(x) signif(x, 3)))
+
+ult <- tail(levels(droplevels(clk$bateria)), 1)
+d_clk <- clk |>
+  filter(bateria == ult, operation == "decaps") |>
+  arrange(k) |>
+  mutate(Clock = 100 * (media_movel(clk_rel) - 1), `Latência` = 100 * (media_movel(lat_rel) - 1),
+         .by = rotulo_cfg) |>
+  pivot_longer(c(Clock, `Latência`), names_to = "serie", values_to = "desvio_pct") |>
+  filter(!is.na(desvio_pct))
+fig_clock <- function() {
+  ggplot(d_clk, aes(k, desvio_pct, colour = serie)) +
+    geom_hline(yintercept = 0, linewidth = 0.3, colour = "grey60") +
+    geom_line(linewidth = 0.5) +
+    facet_wrap(~rotulo_cfg, ncol = 4) +
+    scale_colour_manual(values = c(Clock = "grey25", `Latência` = VERMELHO),
+                        labels = c(Clock = "Período do clock do MCU (trecho de ciclos fixos)",
+                                   `Latência` = "Latência do Decaps")) +
+    labs(title = paste("Bateria", ult, "· média móvel de 15 operações"),
+         x = "Operação dentro do bloco", y = "Desvio da mediana do bloco (%)")
+}
+mostrar(salvar_diag(fig_clock(), file.path(DIAG_DIR, "clock_vs_latencia.png"),
+                    larg = 11, alt = 5, legenda = "top"))
+```
+
+Resumo do que esta seção mostra (baterias #17 a #19):
+
+- **Quantização:** as campanhas foram amostradas a 100 kHz (10 µs). Isso explica os degraus nos gráficos
+  de probabilidade normal, a grade nos *lag plots* e o MsgCrypt entre 0,02 e
+  0,03 ms.
+- **ECDH `asm`:** não valida em nenhuma execução; os tempos não são de uma troca de chaves
+  correta.
+- **Semente fixa:** o padrão de rejeições do CTRU-Light se repete em toda configuração e
+  bateria, e a mesma repetição se correlaciona entre baterias no CTRU-Light e
+  no ECDH. É pseudorreplicação. Corrigido no firmware com o roteamento unificado do RNG (`src/firmware/common/rng_glue.c`).
+- **Kyber:** as rodadas lentas coincidem nas três operações, e a dispersão do modo
+  principal é compartilhada entre KeyGen e Encaps da mesma rodada. As duas
+  coisas vêm da entrada (matriz $A$), não do instrumento.
+- **Ordem:** as baterias não seguiram o `schedule.json`; rodaram na ordem fixa do
+  código, com um bloco por configuração.
+- **Carga:** o ciclo de trabalho vai de cerca de 35% (CTRU-Light) a 99% (ECDH), sem
+  relação com a deriva.
+- **Clock do MCU:** a deriva da latência acompanha o período do clock do MCU. A
+  latência dividida pelo clock medido perde a tendência
+  (`la_clock_corrigido.csv`). O aquecimento no início dos blocos do
+  CTRU-Light também aparece no clock.

@@ -121,7 +121,9 @@ rule analysis:
     input:
         csvs=PREPARE_CSVS,
         qmd="analysis/analise.qmd",
+        sections=sorted(glob.glob("analysis/sections/*.qmd")),
         tema="analysis/R/tema.R",
+        helpers="analysis/R/helpers.R",
     output:
         ANALYSIS_CSVS,
         LATEX_TABLES,

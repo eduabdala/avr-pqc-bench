@@ -119,9 +119,9 @@ snakemake -j1 experiment --config port=/dev/ttyACM0 iterations=30 blocks=5 tag=m
 | `src/firmware/pqc/` | Fontes em C e Assembly AVR (`kyber512`, `ctru-light`, `ecdh`), cada uma com `VENDOR.txt`, e `src/firmware/vendor-pqc.sh` |
 | `analysis/Snakefile` | Pipeline reprodutível de dados (`catalog` → `prepare` → `quarto render`) |
 | `analysis/catalog.py` | Audita `data/experiments/` pela presença de telemetria bruta (`bench`) e gera `catalog.csv` |
-| `analysis/prepare.py` | Ingestão dos dados brutos de `data/experiments/` para bases *tidy* em `data/results/processed/` |
-| `analysis/analise.qmd` | Caderno Quarto em R: diagnósticos (4-plots, controle experimental), estatística descritiva, IC 95%, Welch, ANOVA tipo II (`car`), `emmeans`, relatório HTML, tabelas LaTeX e figuras |
-| `analysis/R/tema.R` | Tema visual `ggplot2` e exportação simultânea em TikZ (`.tex` com Linux Libertine do `acmart`), `.pdf`, `.png` e versão de slide |
+| `analysis/prepare.py` | Ingestão dos dados brutos de `data/experiments/` para bases *tidy* em `data/results/processed/` (aceita `--experiment` / `MAIN_EXPERIMENT`) |
+| `analysis/analise.qmd` | Caderno Quarto em R (orquestra as seções modulares em `analysis/sections/`): diagnósticos, estatística descritiva, IC 95%, Welch, ANOVA tipo II, `emmeans`, tabelas LaTeX e figuras |
+| `analysis/R/` | Utilitários R: `helpers.R` (carregamento *tidy* e diretórios) e `tema.R` (tema `ggplot2` + exportação TikZ/PDF/PNG/slides) |
 | `data/` | Camada de dados centralizada ([`data/README.md`](data/README.md)): campanhas brutas em `data/experiments/` (19 campanhas + `catalog.csv`) e saídas geradas em `data/results/` (`processed/`, `figures/`, `tables/`) |
 | `docs/` | Documentação independente em inglês (`Makefile`, `README.md`, `marp.config.mjs`, `package.json`, `notes/`, `slides/`, `paper/`) |
 

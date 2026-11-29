@@ -1,0 +1,359 @@
+## 4. Sumário estatístico (média, IC 95% t-Student, mediana, IQR e pilha)
+
+```{r sumario}
+CHAVES <- c("algorithm", "variant", "optimization", "operation")
+summ <- df |>
+  group_by(across(all_of(CHAVES))) |>
+  summarise(
+    n = n(), mean_ms = mean(t_exec_ms), sd_ms = sd(t_exec_ms),
+    ci95_ms = if (n() > 1) qt(0.975, n() - 1) * sd(t_exec_ms) / sqrt(n()) else NA_real_,
+    median_ms = median(t_exec_ms), iqr_ms = IQR(t_exec_ms),
+    cv_pct = 100 * sd(t_exec_ms) / mean(t_exec_ms),
+    stack_peak_b = max(stack_peak), .groups = "drop"
+  ) |>
+  mutate(sram_free_pct = 100 * (6144 - stack_peak_b) / 6144,
+         energy_uj = NA_real_)  # pendente: calibração do resistor shunt
+write_csv(summ, file.path(DIRS$out, "summary_bench.csv"), na = "")
+summ |> mutate(across(where(is.double), \(x) round(x, 2)))
+```
+
+## 5. Ocupação de memória Flash
+
+```{r flash}
+fl <- flash |>
+  filter(optimization %in% c("-O3", "-Os")) |>  # -O0 fica na seção 10
+  mutate(alg = factor(LABEL[algorithm], levels = ALG_NIVEIS),
+         variant = factor(variant, levels = c("asm", "ref")),
+         opt = factor(optimization, levels = c("-O3", "-Os")))
+
+fig_flash <- function() {
+  esq <- position_dodge(width = 0.75)
+  ggplot(fl, aes(variant, flash_kb, fill = opt)) +
+    geom_hline(yintercept = 48, linetype = "dashed", colour = VERMELHO, linewidth = 0.4) +
+    geom_col(position = esq, width = 0.7, colour = "grey20", linewidth = 0.2) +
+    geom_text(aes(label = br(flash_kb, 1)), position = esq, vjust = 1.5,
+              colour = "white", fontface = "bold", size = fs(0.7)) +
+    geom_text(data = tibble(alg = factor("ECDH", levels = ALG_NIVEIS)), inherit.aes = FALSE,
+              aes(x = Inf, y = 48), hjust = 1.03, vjust = -0.4, colour = VERMELHO,
+              label = "Limite do MCU (48 KB)", size = fs(0.75)) +
+    facet_wrap(~alg, nrow = 1) +
+    scale_fill_manual(values = c(`-O3` = "#0072B2", `-Os` = "#E69F00"),
+                      labels = c("Otimização -O3", "Otimização -Os")) +
+    scale_y_continuous(limits = c(0, 56), breaks = seq(0, 48, 8),
+                       expand = expansion(mult = c(0, 0.02))) +
+    labs(x = "Implementação", y = "Flash ocupada (KB)")
+}
+mostrar(salvar(fig_flash, "flash", alt = 2.2, slide = "slide_flash.png",
+               slide_larg = 10, slide_alt = 5))
+```
+
+## 6. Latência por configuração e distribuição temporal
+
+```{r latencia}
+s_kem <- summ |>
+  filter(operation != "msgcrypt") |>
+  mutate(alg = factor(LABEL[algorithm], levels = ALG_NIVEIS),
+         op = factor(OP_ROTULO[operation], levels = OP_ROTULO[1:3]),
+         painel = factor(paste0(if_else(variant == "asm", "Assembly", "Referência"),
+                                " (", optimization, ")")),
+         ymin = mean_ms - ci95_ms, ymax = mean_ms + ci95_ms)
+
+ESCALA_LOG_MS <- scale_y_log10(breaks = c(100, 1000, 10000), labels = c("100 ms", "1 s", "10 s"),
+                               limits = c(45, 25000))
+fig_latencia <- function() {
+  esq <- position_dodge(width = 0.4)
+  ggplot(s_kem, aes(op, mean_ms, colour = alg, shape = alg, group = alg)) +
+    geom_line(position = esq, linewidth = 0.35, linetype = "dashed") +
+    geom_errorbar(aes(ymin = ymin, ymax = ymax), position = esq, width = 0.25, linewidth = 0.35) +
+    geom_point(position = esq, size = 1.5) +
+    facet_wrap(~painel, nrow = 1) +
+    ESCALA_LOG_MS +
+    scale_colour_manual(values = PAL) +
+    labs(x = NULL, y = "Latência no pino PA0")
+}
+mostrar(salvar(fig_latencia, "latency", alt = 2.3))
+```
+
+No histograma abaixo, o intervalo horizontal de cada painel é ajustado à escala
+de microssegundos (`0,01 ms` = `10 µs` no CTRU-Light e `0,02 ms` = `20 µs` no
+Kyber-512) ou frações de milissegundo (`0,35 ms` no ECDH) em torno do modo
+principal de cada operação (`Assembly -O3`). Dessa forma, torna-se visível a
+dispersão fina entre as execuções (dezenas de microssegundos nos candidatos PQC
+e poucos milissegundos no ECDH), com o eixo vertical iniciado em 0.
+
+```{r histograma-latencia}
+# Filtra o grupo principal de cada operação (excluindo a 2ª tentativa do CTRU-Light,
+# detalhada na figura de bimodalidade a seguir, e a única execução atípica do Kyber-512)
+# para exibir a distribuição em resolução de dezenas de microssegundos (0,01 a 0,02 ms)
+# e décimos de milissegundo no ECDH.
+kem_micro <- df |>
+  filter(operation != "msgcrypt", variant == "asm", optimization == "-O3") |>
+  mutate(
+    alg = factor(LABEL[algorithm], levels = ALG_NIVEIS),
+    op = factor(OP_ROTULO[operation], levels = OP_ROTULO[1:3])
+  ) |>
+  group_by(alg, op) |>
+  arrange(t_exec_ms, .by_group = TRUE) |>
+  mutate(
+    salto = t_exec_ms - lag(t_exec_ms, default = first(t_exec_ms)),
+    corte = if (max(salto) > 3) t_exec_ms[which.max(salto)] else Inf
+  ) |>
+  filter(t_exec_ms < corte) |>
+  mutate(
+    passo_ms = case_when(
+      alg == "CTRU-Light" ~ 0.01,
+      alg == "Kyber-512" ~ 0.02,
+      TRUE ~ 0.35
+    ),
+    amp_us = round((max(t_exec_ms) - min(t_exec_ms)) * 1000),
+    sub_rot = if_else(
+      alg == "ECDH",
+      paste0("\u0394 = ", br(max(t_exec_ms) - min(t_exec_ms), 2), " ms (passo 0,35 ms)"),
+      paste0("\u0394 = ", amp_us, " \u00b5s (passo ", round(passo_ms * 1000), " \u00b5s)")
+    ),
+    painel = paste0(alg, " \u00b7 ", op, "\n", sub_rot)
+  ) |>
+  ungroup()
+
+ord_paineis <- kem_micro |>
+  distinct(alg, op, painel) |>
+  arrange(op, alg) |>
+  pull(painel)
+kem_micro <- kem_micro |> mutate(painel = factor(painel, levels = ord_paineis))
+
+# Calcula as barras com a largura exata (10 µs, 20 µs ou 350 µs) de cada painel
+barras_micro <- kem_micro |>
+  group_by(painel, alg, op, passo_ms) |>
+  reframe({
+    w <- first(passo_ms)
+    b0 <- floor(min(t_exec_ms) / w) * w - w * 0.5
+    b1 <- ceiling(max(t_exec_ms) / w) * w + w * 0.5
+    cortes <- seq(b0, b1 + w * 0.1, by = w)
+    h <- hist(t_exec_ms, breaks = cortes, plot = FALSE)
+    tibble(xmin = h$breaks[-length(h$breaks)],
+           xmax = h$breaks[-1],
+           x = h$mids,
+           y = h$counts)
+  }) |>
+  filter(y > 0)
+
+resumo_micro <- kem_micro |>
+  summarise(med = median(t_exec_ms), dp_us = sd(t_exec_ms) * 1000,
+            n = n(), .by = c(painel, alg))
+
+fig_histograma <- function() {
+  # No modo TikZ, substitui 'µs' e 'Δ' por comandos compatíveis com LaTeX T1
+  unid_us <- tx(" $\\mu$s", " \u00b5s")
+  bm <- barras_micro
+  rm <- resumo_micro |>
+    mutate(
+      rot = if_else(
+        alg == "ECDH",
+        paste0("mediana: ", br(med, 2), " ms\nDP = ", br(dp_us / 1000, 2), " ms (n = ", n, ")"),
+        paste0("mediana: ", br(med, 2), " ms\nDP = ", br(dp_us, 0), unid_us, " (n = ", n, ")")
+      )
+    )
+  if (modo_tikz()) {
+    niv <- gsub("\u00b5s", "$\\\\mu$s", gsub("\u0394", "$\\\\Delta$", levels(bm$painel)))
+    levels(bm$painel) <- niv
+    levels(rm$painel) <- niv
+  }
+  ggplot(bm) +
+    geom_rect(aes(xmin = xmin, xmax = xmax, ymin = 0, ymax = y, fill = alg),
+              colour = "grey20", linewidth = 0.22, alpha = 0.9) +
+    geom_vline(data = rm, aes(xintercept = med), linetype = "dashed",
+               colour = "grey15", linewidth = 0.35) +
+    geom_text(data = rm, aes(x = -Inf, y = Inf, label = rot),
+              hjust = -0.06, vjust = 1.25, size = fs(0.66), lineheight = 0.92,
+              colour = "grey10") +
+    facet_wrap(~painel, ncol = 3, scales = "free") +
+    scale_fill_manual(values = PAL, guide = "none") +
+    scale_x_continuous(breaks = scales::breaks_pretty(n = 4), labels = rotulo_br(2),
+                       expand = expansion(mult = c(0.08, 0.08))) +
+    scale_y_continuous(breaks = scales::breaks_pretty(n = 4),
+                       limits = c(0, NA),
+                       expand = expansion(mult = c(0, 0.32))) +
+    labs(
+      x = tx("Latência no pino PA0 (ms --- resolução de 0,01 ms = 10 $\\mu$s em PQC)",
+             "Latência no pino PA0 (ms — resolução de 0,01 ms = 10 µs em PQC)"),
+      y = "Execuções"
+    )
+}
+mostrar(salvar(fig_histograma, "histogram_latency", alt = 3.9,
+               slide = "slide_histogram_latency.png", slide_larg = 13, slide_alt = 7))
+```
+
+No CTRU-Light, o polinômio secreto precisa ser inversível no anel; quando não
+é, o algoritmo descarta a amostra e sorteia de novo (*rejection sampling*). Isso
+cria dois grupos de tempo separados por $\Delta t \approx +10{,}07\text{ ms}$ no
+`KeyGen` e no `Encaps`. Reunindo as duas campanhas de analisador lógico com
+$N = 150$ (`N = 300` execuções por operação), o gráfico abaixo reúne **ambos os
+modos no mesmo painel** — comprimindo apenas a faixa vazia intermediária com um
+corte de eixo (`//`) — para que os **bins finos (`10 µs` no CTRU-Light e `20 µs`
+no Kyber-512)** e a **curva de densidade (KDE)** exibam tanto a forma interna de
+cada pico quanto a bimodalidade completa, com o eixo vertical iniciado em 0.
+
+```{r bimodalidade}
+# Combina as duas coletas completas de LA com N = 150 (total N = 300 por operação PQC)
+exps_la_n150 <- c("exp_20261112_231454_bench_all_8891",
+                  "exp_20261113_051000_bench_all_8891")
+
+bim <- df_hist |>
+  filter(experiment %in% exps_la_n150,
+         !is.na(t_la_ms),
+         variant == "asm", optimization == "-O3",
+         algorithm %in% c("ctru-light", "kyber512"),
+         operation %in% c("keygen", "encaps")) |>
+  mutate(
+    t_exec_ms = t_la_ms,
+    alg = fct_recode(factor(algorithm), !!!setNames(names(LABEL), LABEL)) |>
+      fct_relevel(c("CTRU-Light", "Kyber-512")),
+    op = fct_recode(factor(operation), !!!setNames(names(OP_ROTULO), OP_ROTULO)) |>
+      fct_relevel(c("KeyGen", "Encaps")),
+    painel = factor(paste(alg, op, sep = " \u00b7 "),
+                    levels = c("CTRU-Light \u00b7 KeyGen", "CTRU-Light \u00b7 Encaps",
+                               "Kyber-512 \u00b7 KeyGen", "Kyber-512 \u00b7 Encaps"))
+  ) |>
+  group_by(painel, alg, op) |>
+  arrange(t_exec_ms, .by_group = TRUE) |>
+  mutate(
+    n_tot = n(),
+    passo_ms = if_else(alg == "CTRU-Light", 0.01, 0.02),
+    salto = t_exec_ms - lag(t_exec_ms, default = first(t_exec_ms)),
+    corte = if (max(salto) > 2) t_exec_ms[which.max(salto)] else Inf,
+    grupo = if_else(t_exec_ms < corte, "a", "b")
+  ) |>
+  ungroup()
+
+grupos <- bim |>
+  group_by(painel, alg, op, grupo, passo_ms) |>
+  summarise(m = mean(t_exec_ms), med = median(t_exec_ms), lo = min(t_exec_ms),
+            hi = max(t_exec_ms), n = n(), n_tot = first(n_tot),
+            .groups = "drop") |>
+  mutate(pct = 100 * n / n_tot)
+
+# Comprime o intervalo vazio entre o modo A e o modo B em cada painel para exibir
+# os bins de 10-20 µs e os dois picos no mesmo gráfico (corte // no eixo X).
+desloc_painel <- grupos |>
+  select(painel, alg, passo_ms, grupo, lo, hi, med) |>
+  pivot_wider(names_from = grupo, values_from = c(lo, hi, med)) |>
+  mutate(
+    gap = 1.5 * passo_ms,
+    desloc = (lo_b - hi_a) - gap,
+    x_corte = hi_a + 0.5 * gap,
+    delta = med_b - med_a
+  )
+
+bim_proj <- bim |>
+  left_join(desloc_painel |> select(painel, desloc), by = "painel") |>
+  mutate(x_plot = if_else(grupo == "a", t_exec_ms, t_exec_ms - desloc))
+
+barras_bim <- bim_proj |>
+  group_by(painel, alg, grupo, passo_ms) |>
+  reframe({
+    w <- first(passo_ms)
+    b0 <- floor(min(x_plot) / w) * w - w * 0.5
+    b1 <- ceiling(max(x_plot) / w) * w + w * 0.5
+    cortes <- seq(b0, b1 + w * 0.1, by = w)
+    h <- hist(x_plot, breaks = cortes, plot = FALSE)
+    tibble(xmin = h$breaks[-length(h$breaks)],
+           xmax = h$breaks[-1],
+           y = h$counts)
+  }) |>
+  filter(y > 0)
+
+kde_bim <- bim_proj |>
+  left_join(desloc_painel |> select(painel, x_corte), by = "painel") |>
+  group_by(painel, alg, grupo, passo_ms) |>
+  reframe({
+    w <- first(passo_ms)
+    n_g <- n()
+    xc <- first(x_corte)
+    bw <- max(sd(x_plot) * 0.8, w * 1.1)
+    d <- density(x_plot, bw = bw, n = 256,
+                 from = min(x_plot) - 2.5 * w, to = max(x_plot) + 2.5 * w)
+    tibble(x = d$x, y = d$y * n_g * w, xc = xc)
+  }) |>
+  filter((grupo == "a" & x <= xc) | (grupo == "b" & x >= xc))
+
+# Ticks reais em ms para cada lado do corte //
+ticks_bim <- grupos |>
+  left_join(desloc_painel |> select(painel, desloc), by = "painel") |>
+  group_by(painel, grupo) |>
+  reframe({
+    vals <- if (cur_group()$grupo == "a") {
+      unique(round(c(lo, med), 2))
+    } else {
+      unique(round(c(med, hi), 2))
+    }
+    tibble(x_real = vals,
+           x_plot = if (cur_group()$grupo == "a") vals else vals - first(desloc),
+           rot = br(vals, 2))
+  })
+grupos
+
+fig_bimodalidade <- function() {
+  ymax_p <- bind_rows(
+    barras_bim |> summarise(ym = max(y), .by = painel),
+    kde_bim |> summarise(ym = max(y), .by = painel)
+  ) |> summarise(ymax = max(ym), .by = painel)
+
+  corte_df <- desloc_painel |>
+    left_join(ymax_p, by = "painel") |>
+    mutate(
+      delta_str = if (modo_tikz()) sub(",", "{,}", br(delta, 2)) else br(delta, 2),
+      rot_delta = paste0(tx("$\\Delta t = +", "\u0394t = +"), delta_str, tx("$ ms", " ms"))
+    )
+
+  med_df <- grupos |>
+    left_join(desloc_painel |> select(painel, desloc), by = "painel") |>
+    left_join(ymax_p, by = "painel") |>
+    mutate(
+      x_plot = if_else(grupo == "a", med, med - desloc),
+      rot_modo = case_when(
+        alg == "CTRU-Light" & grupo == "a" ~ paste0(tx("1\\textsuperscript{a}", "1\u00aa"), " tent."),
+        alg == "CTRU-Light" & grupo == "b" ~ "rejeição",
+        grupo == "a" ~ "principal",
+        TRUE ~ "secundário"
+      ),
+      texto = paste0(rot_modo, "\n", br(pct, 1), tx("\\%", "%"), " (n=", n, ")"),
+      hj = if_else(grupo == "a", 1.05, -0.05)
+    )
+
+  # Faceta com eixo X independente; mapeamos os rótulos reais por painel
+  p <- ggplot() +
+    geom_rect(data = barras_bim,
+              aes(xmin = xmin, xmax = xmax, ymin = 0, ymax = y, fill = alg),
+              colour = "grey20", linewidth = 0.2, alpha = 0.55) +
+    geom_ribbon(data = kde_bim,
+                aes(x = x, ymin = 0, ymax = y, fill = alg, group = interaction(painel, grupo)),
+                alpha = 0.25) +
+    geom_line(data = kde_bim,
+              aes(x = x, y = y, colour = alg, group = interaction(painel, grupo)),
+              linewidth = 0.7) +
+    geom_vline(data = corte_df, aes(xintercept = x_corte),
+               linetype = "dotted", colour = "grey45", linewidth = 0.45) +
+    geom_label(data = corte_df, aes(x = x_corte, y = ymax * 0.68, label = paste0("//\n", rot_delta)),
+               fill = "white", label.size = 0, colour = "grey20", fontface = "bold",
+               size = fs(0.62), lineheight = 0.9) +
+    geom_text(data = med_df, aes(x = x_plot, y = ymax * 1.05, label = texto),
+              hjust = 0.5, vjust = 0, colour = "grey10", size = fs(0.62), lineheight = 0.9) +
+    facet_wrap(~painel, nrow = 2, scales = "free") +
+    scale_fill_manual(values = PAL, guide = "none") +
+    scale_colour_manual(values = PAL, guide = "none") +
+    scale_x_continuous(
+      breaks = ticks_bim$x_plot,
+      labels = ticks_bim$rot,
+      expand = expansion(mult = c(0.10, 0.10))
+    ) +
+    scale_y_continuous(limits = c(0, NA), expand = expansion(mult = c(0, 0.28))) +
+    labs(
+      x = tx("Latência no pino PA0 (ms --- corte // comprime o intervalo vazio; bins de 10 $\\mu$s / 20 $\\mu$s)",
+             "Latência no pino PA0 (ms — corte // comprime o intervalo vazio; bins de 10 µs / 20 µs)"),
+      y = "Execuções por intervalo (histograma + KDE, N = 300)"
+    )
+  p
+}
+mostrar(salvar(fig_bimodalidade, "bimodality", alt = 3.4,
+               slide = "slide_bimodality.png", slide_larg = 13, slide_alt = 6.5))
+```

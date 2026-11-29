@@ -19,11 +19,16 @@ Saídas (data/results/processed/):
                            ID), que mede o clock real do MCU; e a taxa de amostragem
 
 Uso (a partir da raiz do repositório):
-  python3 analysis/prepare.py
+  python3 analysis/prepare.py [--experiment exp_...]
+
+A campanha principal pode ser fixada via `--experiment` ou variável de ambiente
+`MAIN_EXPERIMENT`; sem ela, seleciona automaticamente a campanha completa de LA
+mais recente.
 """
 
 from __future__ import annotations
 
+import argparse
 import glob
 import json
 import os
@@ -310,7 +315,32 @@ def load_flash(exp_dir: Path) -> pd.DataFrame:
     return flash
 
 
+def select_main_experiment(hist: pd.DataFrame, requested: str | None = None) -> str:
+    """Seleciona a campanha principal de análise (fixada pelo usuário ou mais recente completa)."""
+    if requested:
+        if requested not in set(hist["experiment"].unique()):
+            raise SystemExit(f"[prepare] erro: experimento '{requested}' não encontrado em data/experiments/")
+        return requested
+
+    la = hist[hist.t_la_ms.notna()]
+    perfil = la.groupby("experiment").agg(
+        n_alg=("algorithm", "nunique"), opts=("optimization", lambda s: set(s))
+    )
+    principal = perfil[
+        (perfil.n_alg >= 3) & perfil.opts.map(lambda o: {"-O3", "-Os"} <= o and "-O0" not in o)
+    ]
+    return sorted(principal.index)[-1] if len(principal) else LA_EXP
+
+
 def main() -> None:
+    ap = argparse.ArgumentParser(description="Ingestão de dados brutos -> data/results/processed/")
+    ap.add_argument(
+        "--experiment",
+        default=os.environ.get("MAIN_EXPERIMENT") or None,
+        help="Fixa a campanha principal (padrão: env MAIN_EXPERIMENT ou última campanha completa de LA)",
+    )
+    args = ap.parse_args()
+
     root = find_root(Path(__file__).parent)
     exp_dir = root / "data" / "experiments"
     results_dir = Path(os.environ.get("RESULTS_DIR", root / "data" / "results"))
@@ -323,14 +353,12 @@ def main() -> None:
     hist.to_csv(out / "bench_history_tidy.csv", index=False)
     campaigns.to_csv(out / "campaigns_history.csv", index=False)
 
-    # Campanha principal: a mais recente com LA, os 3 algoritmos e o fatorial -O3 x -Os
+    # Campanha principal: fixada via --experiment/MAIN_EXPERIMENT ou a mais recente completa de LA
     # (sem -O0). A campanha complementar -O0 (com controles -O3) vai para bench_O0_tidy.csv.
     la = hist[hist.t_la_ms.notna()]
     perfil = la.groupby("experiment").agg(
         n_alg=("algorithm", "nunique"), opts=("optimization", lambda s: set(s)))
-    principal = perfil[(perfil.n_alg >= 3)
-                       & perfil.opts.map(lambda o: {"-O3", "-Os"} <= o and "-O0" not in o)]
-    la_exp = sorted(principal.index)[-1] if len(principal) else LA_EXP
+    la_exp = select_main_experiment(hist, requested=args.experiment)
 
     df = hist[hist.experiment == la_exp].copy()
     df["t_exec_ms"] = df["t_la_ms"]

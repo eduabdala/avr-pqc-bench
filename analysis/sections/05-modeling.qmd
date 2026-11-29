@@ -1,0 +1,178 @@
+## 7. Comparação entre alternativas (razão de médias, Welch em escala log)
+
+Para cada par (`ref`/`asm`, `-Os`/`-O3` e as razões entre algoritmos), aplico o
+teste t de Welch sobre $\log T$ e exponencio a diferença e os limites do IC 95%.
+
+```{r welch}
+kem <- df |> filter(operation != "msgcrypt") |> mutate(logT = log(t_exec_ms))
+
+comparar <- function(a, b) {
+  broom::tidy(t.test(log(b), log(a), var.equal = FALSE)) |>
+    transmute(razao = exp(estimate), ic_lo = exp(conf.low),
+              ic_hi = exp(conf.high), p_welch = p.value)
+}
+tabela_razoes <- function(fator, base, alt) {
+  outros <- setdiff(CHAVES, fator)
+  kem |>
+    nest(dados = -all_of(outros)) |>
+    filter(map_lgl(dados, \(d) sum(d[[fator]] == base) > 1 && sum(d[[fator]] == alt) > 1)) |>
+    mutate(r = map(dados, \(d) comparar(d$t_exec_ms[d[[fator]] == base],
+                                        d$t_exec_ms[d[[fator]] == alt]))) |>
+    select(-dados) |>
+    unnest(r) |>
+    rename("razao_{alt}/{base}" := razao)
+}
+comparacoes <- list(
+  ref_vs_asm    = c("variant", "asm", "ref"),
+  Os_vs_O3      = c("optimization", "-O3", "-Os"),
+  kyber_vs_ctru = c("algorithm", "ctru-light", "kyber512"),
+  ecdh_vs_kyber = c("algorithm", "kyber512", "ecdh"),
+  ecdh_vs_ctru  = c("algorithm", "ctru-light", "ecdh")
+)
+razoes <- imap(comparacoes, \(a, nome) {
+  t <- tabela_razoes(a[1], a[2], a[3])
+  write_csv(t, file.path(DIRS$out, paste0("cmp_", nome, ".csv")))
+  t
+})
+razoes$ref_vs_asm |> mutate(across(where(is.double), \(x) signif(x, 4)))
+```
+
+## 8. Modelo linear fatorial (ANOVA sobre $\log T$)
+
+Modelo fatorial completo
+$\log T = \mu + \text{alg} \times \text{variante} \times \text{opt} \times \text{op} + \varepsilon$
+sobre as 1.080 observações de KEM ($3 \times 2 \times 2 \times 3 \times 30$).
+A ANOVA usa somas de quadrados do tipo II (`car::Anova`), e $\eta^2$ é a fração
+da soma de quadrados total explicada por cada termo.
+
+```{r anova}
+fit <- lm(logT ~ algorithm * variant * optimization * operation, data = kem)
+aov_tab <- broom::tidy(car::Anova(fit, type = 2)) |>
+  transmute(term, sum_sq = sumsq, df, F = statistic, p = p.value,
+            eta2 = sum_sq / sum(sum_sq)) |>
+  arrange(desc(eta2))
+write_csv(aov_tab, file.path(DIRS$out, "anova_latency.csv"), na = "")
+cat(sprintf("R\u00b2 = %.5f   n = %d\n", broom::glance(fit)$r.squared, nobs(fit)))
+aov_tab |> mutate(across(c(sum_sq, F, eta2), \(x) signif(x, 5)))
+```
+
+As médias marginais estimadas (`emmeans`) dão a razão `ref`/`asm` por algoritmo,
+na escala original (média sobre otimização e operação), com IC 95%.
+
+```{r emmeans}
+emm <- emmeans(fit, ~ variant | algorithm, tran = "log")
+razao_emm <- contrast(emm, "revpairwise", type = "response") |>
+  confint() |> as_tibble()
+write_csv(razao_emm, file.path(DIRS$out, "emmeans_ref_vs_asm.csv"))
+razao_emm
+```
+
+```{r residuos}
+diag_df <- broom::augment(fit, data = kem)
+fig_residuos <- function() {
+  a <- ggplot(diag_df, aes(.fitted, .resid, colour = alg)) +
+    geom_hline(yintercept = 0, linewidth = 0.3) +
+    geom_point(size = 0.45, alpha = 0.45) +
+    scale_colour_manual(values = PAL) +
+    labs(x = "Ajustado (log ms)", y = "Resíduo")
+  b <- ggplot(diag_df, aes(sample = .resid, colour = alg)) +
+    geom_qq_line(linewidth = 0.3, colour = "grey40") +
+    geom_qq(size = 0.45, alpha = 0.45) +
+    scale_colour_manual(values = PAL, guide = "none") +
+    labs(x = "Quantil teórico (normal)", y = "Quantil amostral")
+  a + b + plot_layout(guides = "collect") & theme(legend.position = "top")
+}
+mostrar(salvar(fig_residuos, "residuals", alt = 2.2, tikz = FALSE))
+```
+
+## 9. Trade-off SRAM × latência e tabelas LaTeX
+
+O eixo superior converte o pico de pilha (medido por *stack watermarking* com
+`0xAA`) em ocupação da SRAM de 6 KB.
+
+```{r tradeoff}
+fig_tradeoff <- function() {
+  ggplot(s_kem, aes(stack_peak_b, mean_ms, colour = alg, shape = variant)) +
+    geom_errorbar(aes(ymin = ymin, ymax = ymax), width = 40, linewidth = 0.3,
+                  show.legend = FALSE) +
+    geom_point(size = fs(0.55), stroke = 0.6, fill = "white") +
+    scale_x_continuous(
+      limits = c(500, 3400), breaks = seq(500, 3000, 500), labels = rotulo_br(0, " B"),
+      sec.axis = sec_axis(~ . / 6144 * 100, breaks = seq(10, 50, 10),
+                          labels = \(x) paste0(br(x, 0), tx("\\%", "%")),
+                          name = "Ocupação da SRAM do ATmega4809 (6 KB)")
+    ) +
+    ESCALA_LOG_MS +
+    scale_colour_manual(values = PAL) +
+    scale_shape_manual(values = c(asm = 16, ref = 21),
+                       labels = c(asm = "asm", ref = "ref (C)")) +
+    labs(x = "Pico de pilha", y = "Latência média (escala log)")
+}
+mostrar(salvar(fig_tradeoff, "tradeoff", alt = 2.5,
+               ajuste = theme(legend.position = "inside",
+                              legend.position.inside = c(0.99, 0.98),
+                              legend.justification = c(1, 1), legend.box = "horizontal",
+                              legend.box.background = element_rect(fill = "white", colour = NA)),
+               slide = "slide_tradeoff.png", slide_larg = 10, slide_alt = 5.5))
+```
+
+```{r tabelas}
+tab_res <- summ |>
+  filter(operation != "msgcrypt") |>
+  mutate(
+    alg = factor(LABEL[algorithm], levels = ALG_NIVEIS),
+    var = factor(variant, levels = c("asm", "ref")),
+    opt = factor(optimization, levels = c("-O3", "-Os")),
+    celula = str_glue("{br(mean_ms)} $\\pm$ {br(ci95_ms)}")
+  ) |>
+  mutate(stack_peak_b = max(stack_peak_b), n = min(n), .by = c(alg, var, opt)) |>
+  select(alg, var, opt, operation, celula, stack_peak_b, n) |>
+  pivot_wider(names_from = operation, values_from = celula) |>
+  left_join(flash |> select(alg, var = var_f, opt = opt_f, flash_b),
+            by = c("alg", "var", "opt")) |>
+  arrange(alg, var, opt) |>
+  mutate(
+    alg_col = if_else(row_number() == 1, as.character(alg), ""),
+    sep_grupo = if_else(row_number() == 1 & as.integer(alg) > 1, "\\addlinespace\n", ""),
+    .by = alg
+  ) |>
+  mutate(
+    linha = str_glue(
+      "{sep_grupo}{alg_col} & {var} & $-${substring(opt, 2)} & ",
+      "{keygen} & {encaps} & {decaps} & {br(stack_peak_b, 0)} & {br(flash_b / 1024)} & {n} \\\\"
+    )
+  )
+
+linhas <- c(
+  "\\begin{tabular}{@{}lllrrrrrr@{}}", "\\toprule",
+  " & & & \\multicolumn{3}{c}{Latência (ms), média $\\pm$ IC 95\\%} & & & \\\\",
+  "\\cmidrule(lr){4-6}",
+  "Algoritmo & Var. & Otim. & KeyGen & Encaps & Decaps & Pilha (B) & Flash (KB) & $N$ \\\\",
+  "\\midrule",
+  tab_res$linha,
+  "\\bottomrule", "\\end{tabular}"
+)
+writeLines(linhas, file.path(DIRS$tab, "results.tex"), useBytes = FALSE)
+
+NOMES_TERMO <- c(
+  algorithm = "Algoritmo", variant = "Implementação", optimization = "Otimização",
+  operation = "Operação",
+  `algorithm:operation` = "Algoritmo $\\times$ Operação",
+  `algorithm:variant` = "Algoritmo $\\times$ Implementação",
+  `algorithm:variant:operation` = "Algoritmo $\\times$ Implementação $\\times$ Operação"
+)
+termos <- aov_tab |> filter(term != "Residuals", eta2 * 100 >= 0.02, term %in% names(NOMES_TERMO))
+res <- aov_tab |> filter(term == "Residuals")
+alinhas <- c(
+  "\\begin{tabular}{@{}lrrr@{}}", "\\toprule",
+  "Termo & GL & $F$ & $\\eta^2$ (\\%) \\\\", "\\midrule",
+  sprintf("%s & %d & %s & %s \\\\", NOMES_TERMO[termos$term], as.integer(termos$df),
+          br(round(termos$F), 0), br(termos$eta2 * 100, 2)),
+  "\\midrule",
+  sprintf("Resíduo & %d & -- & %s \\\\", as.integer(res$df), br(res$eta2 * 100, 2)),
+  "\\bottomrule", "\\end{tabular}"
+)
+writeLines(alinhas, file.path(DIRS$tab, "anova.tex"))
+cat(readLines(file.path(DIRS$tab, "results.tex")), sep = "\n")
+cat(readLines(file.path(DIRS$tab, "anova.tex")), sep = "\n")
+```

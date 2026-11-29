@@ -1,0 +1,144 @@
+## 1. Histórico das campanhas de bancada (04/11 a 08/11)
+
+Foram 17 campanhas reais de bancada, somando 10.124 observações. As primeiras
+mediam a latência no host, pela serial; a campanha #17 mede a largura do pulso
+no pino `PA0` com o analisador lógico de 24 MHz.
+
+```{r historico}
+camp_plot <- camp |>
+  mutate(idx = row_number(),
+         dia = str_sub(data_hora, 1, 5),
+         hora = str_sub(data_hora, 7, 11),
+         instr = case_when(
+           str_detect(instrumentacao, "PA0") ~ "Analisador lógico no pino PA0",
+           str_detect(instrumentacao, "CSV") ~ "Analisador lógico parcial + serial",
+           TRUE ~ "Serial no host"
+         ) |> factor(levels = c("Serial no host", "Analisador lógico parcial + serial",
+                                "Analisador lógico no pino PA0")))
+
+encaps_camp <- df_hist |>
+  filter(variant == "asm", optimization == "-O3", operation == "encaps") |>
+  group_by(campaign_idx, algorithm) |>
+  summarise(media = mean(latency_ms), dp = sd(latency_ms), .groups = "drop") |>
+  mutate(alg = factor(LABEL[algorithm], levels = ALG_NIVEIS), dp = replace_na(dp, 0))
+
+fig_historico <- function() {
+  eixo_x <- scale_x_continuous(
+    breaks = camp_plot$idx, expand = expansion(add = 0.6),
+    labels = paste0(esc(camp_plot$campanha), "\n", camp_plot$dia)
+  )
+  topo <- ggplot(camp_plot, aes(idx, observacoes, fill = instr)) +
+    geom_col(width = 0.65, colour = "grey20", linewidth = 0.2) +
+    geom_text(aes(label = observacoes), vjust = -0.4,
+              size = fs(0.8)) +
+    eixo_x +
+    scale_y_continuous(expand = expansion(mult = c(0, 0.15)), labels = rotulo_br(0)) +
+    scale_fill_manual(values = c("#56B4E9", "#E69F00", "#0072B2")) +
+    labs(x = NULL, y = "Ensaios coletados")
+  base <- ggplot(encaps_camp, aes(campaign_idx, media, colour = alg, shape = alg)) +
+    geom_line(linewidth = 0.4) +
+    geom_errorbar(aes(ymin = media - dp, ymax = media + dp), width = 0.25, linewidth = 0.3) +
+    geom_point(size = 1.4) +
+    eixo_x +
+    scale_y_log10(breaks = c(100, 300, 1000, 3000, 10000),
+                  labels = c("100 ms", "300 ms", "1 s", "3 s", "10 s")) +
+    scale_colour_manual(values = PAL) +
+    labs(x = "Campanha (ordem cronológica)", y = "Latência Encaps (asm -O3)")
+  topo / base + plot_layout(heights = c(1, 1.3))
+}
+mostrar(salvar(fig_historico, "historico_todos_experimentos", alt = 3.8,
+               slide = "historico_todos_experimentos.png", slide_larg = 11.5,
+               slide_alt = 6.2, slide_corpo = 13))
+```
+
+## 2. Isolamento do atraso serial (pino `PA0` vs. UART)
+
+Na campanha #17 cada execução registrou o tempo medido no host pela serial
+(`t_exec_ms`) e a largura do pulso no pino `PA0` (`t_la_ms`). A diferença é o
+custo da serialização da chave e da cifra a 115.200 bps.
+
+```{r overhead}
+ler("la_vs_uart_overhead.csv") |>
+  pivot_longer(c(la_gpio_ms, uart_host_ms, overhead_uart_ms),
+               names_to = "metrica", values_to = "ms") |>
+  pivot_wider(names_from = metrica, values_from = ms)
+```
+
+A forma de onda abaixo é reconstruída do CSV bruto do analisador lógico. As
+janelas de execução e os pulsos de identificação são detectados nos próprios
+dados (pulsos acima de 50 ms são operações; os curtos, antes de cada operação,
+identificam qual operação vem a seguir).
+
+```{r oscilograma}
+# Em campanhas com blocos (--blocks > 1) há um CSV por bloco (_b01, _b02, ...);
+# a forma de onda usa o primeiro bloco.
+la_arq <- list.files(file.path(DIRS$exp, LA_EXP, "raw"),
+                     pattern = "^la_kyber512_asm_O3_20MHz(_b\\d+)?\\.csv$", full.names = TRUE)
+la <- read_csv(sort(la_arq)[[1]],
+               comment = "#", col_types = "ddi-", show_col_types = FALSE) |>
+  filter(t_s <= 1.35) |>
+  mutate(t_ms = t_s * 1000)
+
+# Só as transições (e as pontas) são necessárias para desenhar o degrau.
+onda <- la |> filter(D0 != lag(D0, default = -1L) | row_number() == n())
+subidas <- onda |> filter(D0 == 1) |> pull(t_ms)
+descidas <- onda |> filter(D0 == 0, t_ms > min(subidas)) |> pull(t_ms)
+pulsos <- tibble(t0 = subidas[seq_along(descidas)], t1 = descidas) |>
+  mutate(dur = t1 - t0)
+ops_la <- pulsos |> filter(dur > 50) |> slice_head(n = 3) |>
+  mutate(nome = c("KeyGen", "Encaps", "Decaps"), meio = (t0 + t1) / 2)
+ids_la <- pulsos |> filter(dur <= 50) |>
+  mutate(op = findInterval(t0, c(-Inf, ops_la$t1))) |>
+  group_by(op) |> summarise(t = mean(t0), n = n(), .groups = "drop") |>
+  filter(op <= nrow(ops_la))
+ops_la |> transmute(operação = nome, inicio_ms = t0, fim_ms = t1, duração_ms = dur)
+
+VERMELHO <- "#c8102e"
+fig_oscilograma <- function() {
+  ggplot(onda, aes(t_ms, D0)) +
+    annotate("rect", xmin = ops_la$t0, xmax = ops_la$t1, ymin = -Inf, ymax = Inf,
+             fill = VERMELHO, alpha = 0.08) +
+    geom_step(direction = "hv", linewidth = 0.45) +
+    annotate("segment", x = ops_la$t0, xend = ops_la$t1, y = 1.25, yend = 1.25,
+             colour = VERMELHO, linewidth = 0.35,
+             arrow = arrow(ends = "both", length = unit(2, "pt"), type = "closed")) +
+    annotate("text", x = ops_la$meio, y = 1.42, colour = VERMELHO, fontface = "bold",
+             label = paste0(ops_la$nome, ": ", tx("$\\Delta t$", "\u0394t"), " = ",
+                            br(ops_la$dur), " ms"),
+             size = fs(0.85)) +
+    annotate("text", x = ids_la$t, y = 1.1, label = paste0("ID (", ids_la$n, ")"),
+             colour = "grey35", fontface = "italic", size = fs(0.7)) +
+    scale_x_continuous(limits = c(40, 1340), breaks = seq(100, 1300, 200),
+                       labels = rotulo_br(0)) +
+    scale_y_continuous(limits = c(-0.15, 1.55), breaks = c(0, 1),
+                       labels = c("0 (0 V)", "1 (5 V)")) +
+    labs(x = "Tempo (ms), captura do analisador lógico",
+         y = "GPIO PA0 (D2)")
+}
+mostrar(salvar(fig_oscilograma, "oscillogram", alt = 1.8,
+               ajuste = theme(panel.grid.major.y = element_blank()),
+               slide = "slide_oscillogram.png", slide_larg = 14, slide_alt = 4.2,
+               slide_corpo = 15))
+```
+
+```{r bancada-slide}
+# Composição dos slides: foto da bancada + forma de onda (vetorial, mesma fonte).
+foto_arq <- file.path(DIRS$root, "docs", "slides", "assets", "bench.jpg")
+if (file.exists(foto_arq)) {
+  foto <- jpeg::readJPEG(foto_arq)
+  asp <- dim(foto)[2] / dim(foto)[1]
+  legenda <- theme(plot.caption = element_text(hjust = 0.5, face = "bold"))
+  p_foto <- wrap_elements(full = grid::rasterGrob(foto)) +
+    labs(caption = "Bancada: Arduino Nano Every (ATmega4809 @ 20 MHz) + analisador lógico (24 MHz)") &
+    theme_artigo(15, getOption("cmp223.fonte_slide")) + legenda
+  p_onda <- versao_slide(fig_oscilograma, 15, theme(panel.grid.major.y = element_blank())) +
+    labs(caption = "Forma de onda no pino PA0: pulsos de ID e janelas de execução") + legenda
+  alt <- 5.8
+  larg_foto <- (alt - 0.4) * asp
+  ragg::agg_png(file.path(DIRS$slide, "slide_bancada_setup.png"),
+                width = larg_foto + 12, height = alt, units = "in", res = 200)
+  print(p_foto + p_onda + plot_layout(widths = c(larg_foto, 12)))
+  invisible(dev.off())
+  mostrar(file.path(DIRS$slide, "slide_bancada_setup.png"))
+}
+```
