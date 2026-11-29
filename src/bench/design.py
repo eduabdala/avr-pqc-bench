@@ -1,112 +1,222 @@
 #!/usr/bin/env python3
-"""design.py — Build the experiment design (factor matrix) with pyDOE3.
+"""design.py — Generate a tidy, randomized block experiment plan (experiment.csv).
 
-Reads the factor levels from config.yaml and generates the design as an explicit
-table (one row per build combination: algorithm x variant x clock x
-optimization). Writes it to CSV so the design is a citable, inspectable
-artifact of the experiment (not an implicit cartesian product in the Snakefile).
+Reads experimental factors and block parameters from src/config.yaml, builds
+the factorial matrix via pyDOE3 (with an itertools.product fallback), splits
+repetitions evenly across Flash blocks, and shuffles all blocks.
 
-Design type:
-  - "full"      : general full-factorial via pyDOE3.fullfact (default).
-  - "fracfact"  : fractional factorial (requires a generator string in config,
-                  key 'fraction_generator') — use only if the full matrix is
-                  too long for the bench.
+By default, a fresh random seed is drawn on every invocation (and recorded in
+the `seed` column) so each generated experiment.csv has a new randomized order.
+Pass `--seed N` only when you need to reproduce a specific schedule.
+
+Output schema (tidyverse-compatible CSV, 1 row = 1 Flash block):
+  block_order,block,algorithm,variant,optimization,clock_mhz,repetitions,seed
 
 Usage:
-  python design.py --config config.yaml --out data/design.csv
-  python design.py --config config.yaml --print        # just print, no write
+  python3 src/bench/design.py --config src/config.yaml --out data/results/processed/experiment.csv
+  python3 src/bench/design.py --config src/config.yaml --print
 """
-import argparse, csv, os, sys
-import yaml
 
+from __future__ import annotations
 
-# Factor order is fixed so level indices map back to labels deterministically.
+import argparse
+import csv
+import itertools
+import random
+import sys
+from pathlib import Path
+
+# Allow running both as `python3 src/bench/design.py` and `python3 -m bench.design`.
+_SRC_DIR = str(Path(__file__).resolve().parent.parent)
+if _SRC_DIR not in sys.path:
+    sys.path.insert(0, _SRC_DIR)
+
+from bench import DEFAULT_CONFIG  # noqa: E402
+
 FACTORS = ["algorithm", "variant", "clock_mhz", "optimization"]
 CONFIG_KEYS = {
-    "algorithm":    "algorithms",
-    "variant":      "variants",
-    "clock_mhz":    "clock_mhz",
+    "algorithm": "algorithms",
+    "variant": "variants",
+    "clock_mhz": "clock_mhz",
     "optimization": "optimization",
 }
+EXPERIMENT_FIELDS = [
+    "block_order",
+    "block",
+    "algorithm",
+    "variant",
+    "optimization",
+    "clock_mhz",
+    "repetitions",
+    "seed",
+]
 
 
-def load_levels(config):
-    """Return an ordered list of (factor_name, [levels...])."""
-    levels = []
-    for f in FACTORS:
-        vals = config[CONFIG_KEYS[f]]
-        levels.append((f, [str(v) for v in vals]))
-    return levels
+def load_config(path: str | Path = DEFAULT_CONFIG) -> dict:
+    import yaml
+
+    with open(path, encoding="utf-8") as fh:
+        return yaml.safe_load(fh) or {}
 
 
-def build_design(levels, kind="full", generator=None):
-    """Return a list of dict rows mapping factor name -> chosen level label.
+def _format_opt(opt: str) -> str:
+    opt = str(opt).strip()
+    return opt if opt.startswith("-") else f"-{opt}"
 
-    Uses pyDOE3 if available; otherwise falls back to itertools.product for
-    full-factorial designs, ensuring portability outside Nix.
-    """
+
+def _format_clock(clk) -> int | float:
+    val = float(clk)
+    return int(val) if val.is_integer() else val
+
+
+def block_sizes(n: int, n_blocks: int) -> list[int]:
+    """Split n repetitions across n_blocks as evenly as possible (e.g., 32/5 -> 7,7,6,6,6)."""
+    if not 1 <= n_blocks <= n:
+        raise ValueError(f"blocks ({n_blocks}) must be between 1 and iterations ({n})")
+    base, extra = divmod(n, n_blocks)
+    return [base + (1 if b < extra else 0) for b in range(n_blocks)]
+
+
+def build_factorial(levels: list[tuple[str, list]], kind: str = "full", generator: str | None = None) -> list[dict]:
+    """Build factorial combinations via pyDOE3 (or itertools.product fallback for full)."""
     counts = [len(vals) for _, vals in levels]
 
     if kind == "full":
         try:
             from pyDOE3 import fullfact
+
             coded = fullfact(counts)
         except ImportError:
-            # Fallback to pure itertools Cartesian product
-            import itertools
-            indices_list = [range(c) for c in counts]
-            coded = list(itertools.product(*indices_list))
+            coded = list(itertools.product(*(range(c) for c in counts)))
     elif kind == "fracfact":
         if not generator:
-            sys.exit("fracfact requires 'fraction_generator' in the config.")
+            sys.exit("fracfact requires 'fraction_generator' in config.yaml.")
         if any(c != 2 for c in counts):
             sys.exit("fracfact only supports 2-level factors; use 'full'.")
         try:
             from pyDOE3 import fracfact
         except ImportError:
-            sys.exit("pyDOE3 required for fractional factorial design.")
-        coded = fracfact(generator)
-        coded = (coded + 1) / 2           # map {-1,+1} -> {0,1} indices
+            sys.exit("pyDOE3 is required for fractional factorial designs.")
+        coded = (fracfact(generator) + 1) / 2
     else:
-        sys.exit(f"unknown design kind: {kind}")
+        sys.exit(f"Unknown design kind: {kind}")
 
-    rows = []
+    combos: list[dict] = []
     for coded_row in coded:
-        row = {}
-        for (name, vals), idx in zip(levels, coded_row):
-            row[name] = vals[int(round(idx))]
-        rows.append(row)
+        row = {name: vals[int(round(idx))] for (name, vals), idx in zip(levels, coded_row)}
+        row["optimization"] = _format_opt(row["optimization"])
+        row["clock_mhz"] = _format_clock(row["clock_mhz"])
+        combos.append(row)
+    return combos
+
+
+def build_experiment_plan(
+    config: dict,
+    *,
+    algorithms: list[str] | None = None,
+    variants: list[str] | None = None,
+    optimizations: list[str] | None = None,
+    clocks: list[float] | None = None,
+    iterations: int | None = None,
+    blocks: int | None = None,
+    seed: int | None = None,
+) -> list[dict]:
+    """Create a shuffled tidy block plan (1 row = 1 Flash block) from config + overrides."""
+    levels = [
+        ("algorithm", [str(v) for v in (algorithms if algorithms is not None else config["algorithms"])]),
+        ("variant", [str(v) for v in (variants if variants is not None else config["variants"])]),
+        ("clock_mhz", [_format_clock(v) for v in (clocks if clocks is not None else config["clock_mhz"])]),
+        ("optimization", [_format_opt(v) for v in (optimizations if optimizations is not None else config["optimization"])]),
+    ]
+
+    kind = config.get("design", "full")
+    combos = build_factorial(levels, kind=kind, generator=config.get("fraction_generator"))
+
+    n_reps = int(iterations if iterations is not None else config.get("iterations", 30))
+    n_blocks = int(blocks if blocks is not None else config.get("blocks", 5))
+    sizes = block_sizes(n_reps, n_blocks)
+
+    resolved_seed = seed if seed is not None else config.get("seed")
+    if resolved_seed is None:
+        resolved_seed = random.SystemRandom().randrange(1, 2**31)
+    else:
+        resolved_seed = int(resolved_seed)
+
+    plan = [
+        {
+            "block": b + 1,
+            "algorithm": c["algorithm"],
+            "variant": c["variant"],
+            "optimization": c["optimization"],
+            "clock_mhz": c["clock_mhz"],
+            "repetitions": sizes[b],
+            "seed": resolved_seed,
+        }
+        for c in combos
+        for b in range(n_blocks)
+    ]
+
+    rng = random.Random(resolved_seed)
+    rng.shuffle(plan)
+    for order, row in enumerate(plan, start=1):
+        row["block_order"] = order
+    return plan
+
+
+def write_experiment_csv(path: str | Path, plan: list[dict]) -> None:
+    """Write tidy experiment.csv (compatible with R tidyverse::read_csv)."""
+    out_path = Path(path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(out_path, "w", newline="", encoding="utf-8") as fh:
+        writer = csv.DictWriter(fh, fieldnames=EXPERIMENT_FIELDS, extrasaction="ignore")
+        writer.writeheader()
+        writer.writerows(plan)
+
+
+def read_experiment_csv(path: str | Path) -> list[dict]:
+    """Load an existing tidy experiment.csv plan."""
+    rows: list[dict] = []
+    with open(path, newline="", encoding="utf-8") as fh:
+        for r in csv.DictReader(fh):
+            rows.append(
+                {
+                    "block_order": int(r["block_order"]),
+                    "block": int(r["block"]),
+                    "algorithm": r["algorithm"],
+                    "variant": r["variant"],
+                    "optimization": _format_opt(r["optimization"]),
+                    "clock_mhz": _format_clock(r["clock_mhz"]),
+                    "repetitions": int(r["repetitions"]),
+                    "seed": int(r["seed"]),
+                }
+            )
+    rows.sort(key=lambda x: x["block_order"])
     return rows
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--config", default="config.yaml")
-    ap.add_argument("--out", default=None, help="CSV output (omit with --print)")
-    ap.add_argument("--print", dest="do_print", action="store_true")
+def main() -> int:
+    ap = argparse.ArgumentParser(description="Generate a tidy randomized experiment.csv from config.yaml")
+    ap.add_argument("--config", default=str(DEFAULT_CONFIG), help="Path to config.yaml")
+    ap.add_argument("--out", default=None, help="Output CSV path (omit with --print)")
+    ap.add_argument("--print", dest="do_print", action="store_true", help="Print plan to stdout")
+    ap.add_argument("-n", "--iterations", type=int, default=None, help="Override repetitions per config")
+    ap.add_argument("--blocks", type=int, default=None, help="Override blocks per config")
+    ap.add_argument("--seed", type=int, default=None, help="Optional fixed seed (default: random every run)")
     args = ap.parse_args()
 
-    with open(args.config) as f:
-        config = yaml.safe_load(f)
-
-    levels = load_levels(config)
-    kind = config.get("design", "full")
-    rows = build_design(levels, kind=kind,
-                        generator=config.get("fraction_generator"))
+    cfg = load_config(args.config)
+    plan = build_experiment_plan(cfg, iterations=args.iterations, blocks=args.blocks, seed=args.seed)
 
     if args.do_print or not args.out:
-        for r in rows:
-            print(", ".join(f"{k}={r[k]}" for k in FACTORS))
-        print(f"# {len(rows)} combinations ({kind} design)")
-        return
+        writer = csv.DictWriter(sys.stdout, fieldnames=EXPERIMENT_FIELDS)
+        writer.writeheader()
+        writer.writerows(plan)
+        return 0
 
-    os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
-    with open(args.out, "w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=FACTORS)
-        w.writeheader()
-        w.writerows(rows)
-    print(f"[design] {len(rows)} combinations -> {args.out}")
+    write_experiment_csv(args.out, plan)
+    print(f"[design] {len(plan)} randomized blocks (seed={plan[0]['seed']}) -> {args.out}")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

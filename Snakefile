@@ -42,11 +42,11 @@ FW_SRCS = sorted(
 )
 
 
-# ---- Default target (no hardware): firmwares + DoE + full analysis ----
+# ---- Default target (no hardware): firmwares + randomized experiment.csv + full analysis ----
 rule all:
     input:
         FIRMWARE_HEX,
-        "data/results/processed/design.csv",
+        "data/results/processed/experiment.csv",
         "analysis/analise.html",
 
 
@@ -65,7 +65,7 @@ rule design:
         "src/config.yaml",
         "src/bench/design.py",
     output:
-        "data/results/processed/design.csv",
+        "data/results/processed/experiment.csv",
     shell:
         "make -C src design"
 
@@ -74,9 +74,9 @@ rule bench:
     params:
         port=config.get("port", config.get("serial_port", "/dev/ttyACM0")),
         n=config.get("iterations", 30),
-        seed=config.get("seed", 42),
+        seed=config.get("seed") or "",
         blocks=config.get("blocks", 5),
-        tag=config.get("tag", "bench_campanha_completa_la_nix"),
+        tag=config.get("tag", "campanha_completa_la_nix"),
     shell:
         "make -C src bench PORT={params.port} ITERATIONS={params.n} SEED={params.seed} BLOCKS={params.blocks} TAG={params.tag}"
 
@@ -85,9 +85,9 @@ rule experiment:
     params:
         port=config.get("port", config.get("serial_port", "/dev/ttyACM0")),
         n=config.get("iterations", 30),
-        seed=config.get("seed", 42),
+        seed=config.get("seed") or "",
         blocks=config.get("blocks", 5),
-        tag=config.get("tag", "bench_campanha_completa_la_nix"),
+        tag=config.get("tag", "campanha_completa_la_nix"),
     shell:
         r"""
         make -C src bench PORT={params.port} ITERATIONS={params.n} SEED={params.seed} BLOCKS={params.blocks} TAG={params.tag}
@@ -100,7 +100,7 @@ rule experiment_O0:
     params:
         port=config.get("port", config.get("serial_port", "/dev/ttyACM0")),
         n=config.get("iterations", 30),
-        seed=config.get("seed", 42),
+        seed=config.get("seed") or "",
         blocks=config.get("blocks", 5),
     shell:
         r"""

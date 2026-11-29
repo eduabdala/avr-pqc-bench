@@ -80,7 +80,7 @@ snakemake -j1 clean         # Remove todos os artefatos gerados (preserva códig
 
 ```bash
 snakemake -j1 firmware       # Compila apenas os 12 firmwares bare-metal (.hex) (make -C src firmware)
-snakemake -j1 design         # Gera a matriz DoE em data/results/processed/design.csv (make -C src design)
+snakemake -j1 design         # Gera experiment.csv tidy e aleatorizado em data/results/processed/experiment.csv
 snakemake -j1 analysis       # Roda apenas o pipeline de dados (analysis/Snakefile)
 snakemake -j1 slides         # Gera PDFs e HTMLs dos slides em docs/build/slides/ (make -C docs slides)
 snakemake -j1 sut_figures    # Regenera as figuras vetoriais e o fluxo animado do SUT (make -C docs sut-figures)
@@ -109,9 +109,11 @@ snakemake -j1 experiment --config port=/dev/ttyACM0 iterations=30 blocks=5 tag=m
 | `.github/workflows/build.yml` | CI reprodutível no GitHub Actions via `nix develop ./src` (gera firmwares, análise HTML, slides e `docs/build/paper/main.pdf`) |
 | `src/flake.nix`, `src/flake.lock` | Ambiente declarativo Nix (`nix develop ./src`): `avr-gcc 13.2.0`, `avrdude`, `sigrok-cli`, Snakemake, Python (`numpy`, `pandas`, `pyyaml`, `matplotlib`, `pillow`, `pyDOE3`), R (`tidyverse`, `patchwork`, `ggdist`, `car`, `emmeans`, `tikzDevice`), Quarto, TeX Live e Node.js |
 | `src/Makefile`, `src/config.yaml` | Orquestração do experimento (firmwares, DoE e coleta física) e matriz de fatores |
-| `src/bench/design.py` | Geração da matriz de planejamento fatorial (DOE, `pyDOE3`) |
-| `src/bench/run_experiment.py` | Executor do experimento na bancada: compila, grava via UPDI e coleta em blocos aleatorizados |
-| `src/bench/trigger.py` | Disparo serial, decodificador de bordas do Analisador Lógico (`sigrok-cli` / `libusb`) e telemetria |
+| `src/bench/design.py` | Gera `experiment.csv` (tidy e sempre aleatorizado a partir de `src/config.yaml`, via `pyDOE3`) |
+| `src/bench/firmware.py` | Compilação `.hex` (`avr-gcc`), leitura de Flash e gravação UPDI (`avrdude`) |
+| `src/bench/serial_io.py`, `logic_analyzer.py`, `crypto_check.py` | Transporte UART POSIX, captura/decodificação `sigrok-cli` e conferência ECDH P-256 no host |
+| `src/bench/trigger.py` | CLI enxuta de disparo serial + Analisador Lógico (`sigrok-cli`) |
+| `src/bench/run_experiment.py` | Executor de bancada: lê/gera `experiment.csv`, compila, grava blocos sorteados e salva `raw/observations.csv` tidy |
 | `src/firmware/atmega4809/` | Firmware bare-metal (`main.c`, `Makefile`) e o DFP Microchip 3.3.279 |
 | `src/firmware/common/` | Interface KEM comum (`kem.h`), adaptadores por algoritmo e `rng_glue.c` |
 | `src/firmware/pqc/` | Fontes em C e Assembly AVR (`kyber512`, `ctru-light`, `ecdh`), cada uma com `VENDOR.txt`, e `src/firmware/vendor-pqc.sh` |

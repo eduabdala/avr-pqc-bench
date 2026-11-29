@@ -22,12 +22,6 @@ data/results/figures/*
 data/results/tables/*
 !data/results/tables/.gitkeep
 
-# Artefatos derivados dentro de pastas de experimentos
-data/experiments/exp_*/figures/
-data/experiments/exp_*/report.md
-data/experiments/exp_*/summary.csv
-data/experiments/exp_*/raw/runs.csv
-
 # CSVs de Logic Analyzer > 100 MiB (limite do GitHub)
 data/experiments/exp_*/raw/la_ecdh_ref_*.csv
 

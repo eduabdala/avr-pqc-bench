@@ -1,23 +1,21 @@
 # ============================================================
-# config.yaml — Experiment factor matrix (DoE).
-# Consumed by src/Makefile and src/bench/design.py. Editing here = reconfiguring the experiment.
+# config.yaml — Experiment factor matrix and bench parameters.
+# Single source of truth consumed by src/bench/design.py and
+# src/bench/run_experiment.py.
 # ============================================================
 
-# Factors (independent variables)
+# Experimental factors (independent variables)
 algorithms:
   - kyber512
   - ctru-light
   - ecdh          # classical baseline
 
-variants:          # implementation: plain reference C vs. AVR assembly
+variants:         # implementation: reference C vs. AVR assembly
   - ref
   - asm
-# => 3 algorithms x 2 variants = 6 distinct binaries (build/flash/measure each)
 
 clock_mhz:
   - 20
-  - 10
-  - 5
 
 optimization:
   - "-Os"
@@ -28,17 +26,15 @@ operations:
   - encaps
   - decaps
 
-# Design of experiments
-design: full        # "full" (pyDOE3 fullfact) or "fracfact" (needs generator)
+# Design of experiments (randomized complete block plan -> experiment.csv)
+design: full      # "full" (pyDOE3 fullfact) or "fracfact" (needs fraction_generator)
 # fraction_generator: "a b c abc"   # only for design: fracfact (2-level only)
-iterations: 30      # N per combination (factor x operation)
-seed: 42            # seed for randomizing the execution order
+iterations: 30    # total repetitions per configuration (split across blocks)
+blocks: 5         # Flash blocks per configuration (shuffled across all configs)
+seed: null        # null = draw a fresh random seed on every run (logged in experiment.csv)
 
-# Bench
+# Bench hardware & logic analyzer
 serial_port: "/dev/ttyACM0"
 baud: 115200
-
-# Paths
-firmware_dir: "src/firmware/atmega4809"
-raw_dir: "data/experiments"
-proc_dir: "data/results/processed"
+la_rate_hz: 100000
+la_driver: "fx2lafw"
