@@ -1,21 +1,22 @@
 #!/usr/bin/env python3
-"""trigger.py — CLI to trigger ATmega4809 KEM operations and capture logic analyzer traces.
+"""trigger.py — CLI to trigger ATmega4809 KEM operations with Keysight DSOX1102G (and optional LA).
 
 Examples:
-    # Single operation:
-    python3 src/bench/trigger.py K /dev/ttyACM0
+    # Single operation with Keysight DSOX1102G energy/power capture:
+    python3 src/bench/trigger.py K /dev/ttyACM0 --osc-dev /dev/usbtmc0 --shunt-ohm 10
 
-    # Full KEM + encrypted message exchange (K -> E -> D -> M):
-    python3 src/bench/trigger.py BM /dev/ttyACM0 --msg "Temp: 24.8C | Battery: OK"
+    # Full KEM + encrypted message exchange (K -> E -> D -> M) with DSOX1102G:
+    python3 src/bench/trigger.py BM /dev/ttyACM0 -n 5 --osc-dev /dev/usbtmc0 --osc-dir raw/osc_kyber
 
-    # 5-round battery with logic analyzer CSV capture (sigrok-cli):
-    python3 src/bench/trigger.py B /dev/ttyACM0 -n 5 --la-out data/la_kyber.csv
+    # Cross-validation with both DSOX1102G and USB logic analyzer (sigrok-cli):
+    python3 src/bench/trigger.py BM /dev/ttyACM0 -n 5 --osc-dev /dev/usbtmc0 --la-out raw/la_kyber.csv
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import statistics
 import sys
@@ -27,7 +28,8 @@ if _SRC_DIR not in sys.path:
     sys.path.insert(0, _SRC_DIR)
 
 from bench.logic_analyzer import SigrokLogicAnalyzer, decode_la_pulses, save_la_csv  # noqa: E402
-from bench.serial_io import OP_NAMES, open_serial, run_single_cmd  # noqa: E402
+from bench.oscilloscope import KeysightDSOX1102G, expected_duration_ms  # noqa: E402
+from bench.serial_io import OP_NAMES, open_serial, read_mcu_temp_c, run_single_cmd  # noqa: E402
 
 
 def resolve_sequence(raw_cmd: str) -> list[str] | None:
@@ -41,37 +43,56 @@ def resolve_sequence(raw_cmd: str) -> list[str] | None:
     return None
 
 
-def _print_battery_summary(results: list[dict], repeat: int, seq: list[str]) -> None:
-    print("\n" + "=" * 72)
-    print(f"BATTERY SUMMARY ({repeat}x {' -> '.join(seq)})")
-    print("=" * 72)
-    print(f"{'Op':<14} {'N':>4} {'Mean (ms)':>12} {'Min (ms)':>10} {'Max (ms)':>10} {'Stack Peak':>14}")
-    print("-" * 72)
+def _print_battery_summary(results: list[dict], repeat: int, seq: list[str], warmup: int = 0) -> None:
+    measured = [r for r in results if not r.get("is_warmup")]
+    has_energy = any(r.get("energy_uj") is not None and not math.isnan(r["energy_uj"]) for r in measured)
+    print("\n" + "=" * 86)
+    warmup_note = f" + {warmup} warm-up tagged" if warmup > 0 else ""
+    print(f"BATTERY SUMMARY ({repeat}x {' -> '.join(seq)}{warmup_note})")
+    print("=" * 86)
+    hdr = f"{'Op':<14} {'N':>4} {'Mean (ms)':>11} {'Min (ms)':>10} {'Max (ms)':>10} {'Stack':>10}"
+    if has_energy:
+        hdr += f" {'Energy (uJ)':>13} {'I_mean (mA)':>12}"
+    print(hdr)
+    print("-" * 86)
     for op_code in ("K", "E", "D", "M"):
-        op_rows = [r for r in results if r.get("cmd") == op_code]
+        op_rows = [r for r in measured if r.get("cmd") == op_code]
         if not op_rows:
             continue
-        times = [r["t_exec_ms"] for r in op_rows]
+        times = [
+            r["t_osc_ms"] if r.get("t_osc_ms") is not None else r["t_exec_ms"]
+            for r in op_rows
+        ]
         peaks = [r["stack_peak"] for r in op_rows]
         label = f"{op_code} ({OP_NAMES[op_code]})"
-        print(
-            f"{label:<14} {len(op_rows):>4} {statistics.mean(times):>12.2f} "
-            f"{min(times):>10.2f} {max(times):>10.2f} {max(peaks):>9} B"
+        line = (
+            f"{label:<14} {len(op_rows):>4} {statistics.mean(times):>11.2f} "
+            f"{min(times):>10.2f} {max(times):>10.2f} {max(peaks):>8} B"
         )
-    print("=" * 72)
+        if has_energy:
+            ens = [r["energy_uj"] for r in op_rows if r.get("energy_uj") is not None and not math.isnan(r["energy_uj"])]
+            ims = [r["current_ma_mean"] for r in op_rows if r.get("current_ma_mean") is not None and not math.isnan(r["current_ma_mean"])]
+            e_str = f"{statistics.mean(ens):>13.1f}" if ens else f"{'NA':>13}"
+            i_str = f"{statistics.mean(ims):>12.2f}" if ims else f"{'NA':>12}"
+            line += f" {e_str} {i_str}"
+        print(line)
+    print("=" * 86)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Trigger ATmega4809 KEM commands (K/E/D/M/P or B/BM) and record sigrok logic analyzer traces."
+        description="Trigger ATmega4809 KEM commands with Keysight DSOX1102G oscilloscope (and optional LA)."
     )
     parser.add_argument("cmd", help="Command: K, E, D, M, P, B (K->E->D), BM (K->E->D->M), or sequence")
     parser.add_argument("port", nargs="?", default="/dev/ttyACM0", help="Serial port (default: /dev/ttyACM0)")
-    parser.add_argument("-n", "--repeat", type=int, default=1, help="Number of battery repetitions (default: 1)")
+    parser.add_argument("-n", "--repeat", type=int, default=1, help="Measured experimental repetitions (default: 1)")
+    parser.add_argument(
+        "--warmup",
+        type=int,
+        default=0,
+        help="Extra warm-up rounds recorded with is_warmup=true BEFORE measured -n rounds (filtered in analysis)",
+    )
     parser.add_argument("--msg", default="Hello Kyber512 on ATmega4809!", help="Plaintext payload for M command")
-    parser.add_argument("--la-out", default=None, help="Output CSV path for logic analyzer trace")
-    parser.add_argument("--la-rate", type=int, default=100000, help="Logic analyzer sample rate in Hz (default: 100000)")
-    parser.add_argument("--la-driver", default="fx2lafw", help="sigrok-cli driver (default: fx2lafw)")
     parser.add_argument("--delay", type=float, default=0.05, help="Delay between commands in seconds (default: 0.05)")
     parser.add_argument("--baud", type=int, default=115200, help="UART baud rate (default: 115200)")
     parser.add_argument("--timeout", type=float, default=10.0, help="Per-operation timeout in seconds (default: 10.0)")
@@ -82,6 +103,30 @@ def main() -> int:
         default="kyber512",
         help="Target algorithm (default: kyber512)",
     )
+    parser.add_argument("--opt", default="-O3", help="Optimization hint for oscilloscope timebase sizing")
+
+    # Keysight InfiniiVision DSOX1102G options (primary instrument)
+    parser.add_argument("--osc-dev", default=None, help="USBTMC device for Keysight DSOX1102G (e.g. /dev/usbtmc0)")
+    parser.add_argument(
+        "--osc-mode",
+        choices=("shunt_trigger", "diff"),
+        default="shunt_trigger",
+        help="Scope wiring mode: shunt_trigger (CH1=shunt, CH2=PA0, default) or diff (CH1=S+, CH2=S-, EXT=PA0)",
+    )
+    parser.add_argument("--shunt-ohm", type=float, default=10.0, help="Shunt resistor value in Ohms (default: 10.0)")
+    parser.add_argument("--shunt-gain", type=float, default=1.0, help="Current-sense voltage gain (default: 1.0)")
+    parser.add_argument("--vdd", type=float, default=5.0, help="Regulated SUT supply voltage in V (default: 5.0)")
+    parser.add_argument("--osc-probe", type=float, default=1.0, help="Probe attenuation factor (default: 1.0)")
+    parser.add_argument("--osc-vscale", type=float, default=0.05, help="CH1 vertical scale in V/div (default: 0.05)")
+    parser.add_argument("--osc-trig-level", type=float, default=2.5, help="Trigger threshold on PA0 in V (default: 2.5)")
+    parser.add_argument("--osc-points", type=int, default=20000, help="Waveform points per channel (default: 20000)")
+    parser.add_argument("--osc-shunt-offset", type=float, default=0.0, help="Zero-current shunt offset in V")
+    parser.add_argument("--osc-dir", default=None, help="Optional directory to save per-op osc_*.csv waveforms")
+
+    # Optional logic analyzer validation options (sigrok-cli)
+    parser.add_argument("--la-out", default=None, help="Optional CSV path for sigrok logic analyzer validation trace")
+    parser.add_argument("--la-rate", type=int, default=1000000, help="Logic analyzer sample rate in Hz (default: 1000000)")
+    parser.add_argument("--la-driver", default="fx2lafw", help="sigrok-cli driver (default: fx2lafw)")
     args = parser.parse_args()
 
     seq = resolve_sequence(args.cmd)
@@ -92,7 +137,8 @@ def main() -> int:
     if args.timeout <= 10.0 and args.alg == "ecdh":
         args.timeout = 35.0
 
-    total_steps = len(seq) * args.repeat
+    total_rounds = args.warmup + args.repeat
+    total_steps = len(seq) * total_rounds
     is_battery = total_steps > 1
 
     try:
@@ -101,11 +147,37 @@ def main() -> int:
         print(f"Error opening {args.port}: {exc}", file=sys.stderr)
         return 1
 
+    scope: KeysightDSOX1102G | None = None
+    if args.osc_dev:
+        scope = KeysightDSOX1102G(
+            device=args.osc_dev,
+            mode=args.osc_mode,
+            shunt_ohm=args.shunt_ohm,
+            shunt_gain=args.shunt_gain,
+            vdd_v=args.vdd,
+            probe_attenuation=args.osc_probe,
+            v_scale_v=args.osc_vscale,
+            trig_level_v=args.osc_trig_level,
+            points=args.osc_points,
+            shunt_offset_v=args.osc_shunt_offset,
+        )
+        try:
+            idn = scope.connect()
+            scope.configure()
+            print(
+                f"[OSC] Connected: {idn} "
+                f"(mode={args.osc_mode}, R_shunt={args.shunt_ohm} Ohm, gain={args.shunt_gain}x)"
+            )
+        except OSError as exc:
+            print(f"[OSC] ERROR initializing {args.osc_dev}: {exc}", file=sys.stderr)
+            os.close(fd)
+            return 5
+
     la: SigrokLogicAnalyzer | None = None
     if args.la_out:
         la = SigrokLogicAnalyzer(samplerate=args.la_rate, driver=args.la_driver)
         if la.start():
-            print(f"[LA] Capture started via sigrok-cli ({args.la_driver}) @ {args.la_rate // 1000} kHz...")
+            print(f"[LA] Validation capture started via sigrok-cli ({args.la_driver}) @ {args.la_rate // 1000} kHz...")
             time.sleep(0.05)
         else:
             print(
@@ -113,6 +185,8 @@ def main() -> int:
                 "     - Enter `nix develop ./src` and verify `sigrok-cli --scan`.",
                 file=sys.stderr,
             )
+            if scope is not None:
+                scope.close()
             os.close(fd)
             return 4
 
@@ -120,14 +194,44 @@ def main() -> int:
     state: dict = {}
     try:
         step_idx = 0
-        for r_idx in range(1, args.repeat + 1):
+        for r_idx in range(1, total_rounds + 1):
+            is_warmup = r_idx <= args.warmup
+            phase_tag = f"WARMUP {r_idx}/{args.warmup}" if is_warmup else f"Round {r_idx - args.warmup}/{args.repeat}"
+            csv_prefix = f"osc_w{r_idx:03d}" if is_warmup else f"osc_r{r_idx - args.warmup:03d}"
+            mcu_temp_c = read_mcu_temp_c(fd, timeout=0.5) if any(c in ("K", "E", "D") for c in seq) else None
             for c in seq:
                 step_idx += 1
                 if is_battery:
-                    print(f"\n--- [Round {r_idx}/{args.repeat} | Step {step_idx}/{total_steps}: {c} ({OP_NAMES[c]})] ---")
+                    print(f"\n--- [{phase_tag} | Step {step_idx}/{total_steps}: {c} ({OP_NAMES[c]})] ---")
+
+                if scope is not None and c in ("K", "E", "D", "M"):
+                    scope.arm_single(expected_duration_ms(args.alg, c, args.opt))
+
                 res = run_single_cmd(fd, c, args.port, args.baud, args.timeout, state, args.msg, alg=args.alg)
                 if res is None:
                     return 2
+                res["is_warmup"] = is_warmup
+                if mcu_temp_c is not None:
+                    res["mcu_temp_c"] = mcu_temp_c
+
+                if scope is not None and c in ("K", "E", "D", "M"):
+                    if scope.wait_complete(timeout_s=args.timeout):
+                        csv_path = os.path.join(args.osc_dir, f"{csv_prefix}_{c}.csv") if args.osc_dir else None
+                        osc_metrics = scope.fetch_and_integrate(
+                            window_ms=res["t_exec_ms"] if args.osc_mode == "diff" else None,
+                            csv_out=csv_path,
+                            meta={"alg": args.alg, "op": OP_NAMES[c], "round": r_idx, "is_warmup": is_warmup},
+                        )
+                        res.update(osc_metrics)
+                        print(
+                            f"[OSC] E_op={osc_metrics['energy_uj']} uJ | "
+                            f"I_mean={osc_metrics['current_ma_mean']} mA | "
+                            f"P_mean={osc_metrics['power_mw_mean']} mW"
+                            + (f" | t_osc={osc_metrics['t_osc_ms']} ms" if osc_metrics["t_osc_ms"] is not None else "")
+                        )
+                    else:
+                        print(f"[OSC] WARNING: DSOX1102G timed out waiting for trigger on {c}", file=sys.stderr)
+
                 results.append(res)
                 if step_idx < total_steps and args.delay > 0:
                     time.sleep(args.delay)
@@ -138,14 +242,14 @@ def main() -> int:
             la = None
             active_ch, la_events = decode_la_pulses(raw_la, args.la_rate)
             save_la_csv(args.la_out, raw_la, args.la_rate, active_ch)
-            print(f"\n[LA] Saved trace -> {args.la_out} ({len(raw_la)} samples, active channel D{active_ch})")
+            print(f"\n[LA] Saved validation trace -> {args.la_out} ({len(raw_la)} samples, active channel D{active_ch})")
             for r, ev in zip(results, la_events):
                 r["t_la_ms"] = round(ev["width_ms"], 3)
                 r["cycles_la"] = int(round(ev["width_ms"] * 20_000))
                 r["la_channel"] = f"D{active_ch}"
 
         if is_battery:
-            _print_battery_summary(results, args.repeat, seq)
+            _print_battery_summary(results, args.repeat, seq, warmup=args.warmup)
 
         if args.json_out:
             os.makedirs(os.path.dirname(os.path.abspath(args.json_out)), exist_ok=True)
@@ -157,6 +261,8 @@ def main() -> int:
     finally:
         if la is not None:
             la.stop()
+        if scope is not None:
+            scope.close()
         os.close(fd)
 
 

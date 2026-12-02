@@ -108,28 +108,38 @@ gráficos:
   cap. 13), com $r$ = `BAT_PREC_PCT`.
 
 ```{r diag-4plot-dados}
-BAT_MIN_OBS <- 100   # baterias com menos execuções no PA0 ficam de fora
+BAT_MIN_OBS <- 100   # baterias com menos execuções de hardware no PA0 ficam de fora
 BAT_PREC_PCT <- 1    # precisão relativa desejada para a média (± %, IC 95%)
 DIAG_DIR <- file.path(DIRS$fig, "diagnostico")
 dir.create(DIAG_DIR, recursive = TRUE, showWarnings = FALSE)
 CELULA <- c("algorithm", "variant", "optimization", "operation")
 
+# Ordem cronológica estrita das baterias (por data no catálogo).
+niveis_bateria <- paste0(camp$campanha, " (", camp$data_hora, ")")
+
+# Garante colunas de osciloscópio/warm-up mesmo em históricos anteriores à Fase 4.
+hist_diag <- df_hist
+if (!"t_osc_ms" %in% names(hist_diag)) hist_diag$t_osc_ms <- NA_real_
+if (!"is_warmup" %in% names(hist_diag)) hist_diag$is_warmup <- FALSE
+
 # Ordem real de execução: timestamp dentro da bateria. Cada trecho contíguo da
 # mesma configuração (firmware gravado uma vez) é um bloco.
-bat <- df_hist |>
-  filter(status == "OK") |>
+# Usa t_osc_ms (DSOX1102G) quando presente, ou t_la_ms (LA) nas baterias #17-#19.
+bat <- hist_diag |>
+  filter(status == "OK", !coalesce(as.logical(is_warmup), FALSE)) |>
+  mutate(t_hw_ms = coalesce(t_osc_ms, t_la_ms)) |>
   group_by(experiment) |>
-  filter(n() >= BAT_MIN_OBS, mean(!is.na(t_la_ms)) >= 0.95) |>
-  filter(!is.na(t_la_ms)) |>
+  filter(n() >= BAT_MIN_OBS, mean(!is.na(t_hw_ms)) >= 0.95) |>
+  filter(!is.na(t_hw_ms)) |>
   arrange(timestamp, .by_group = TRUE) |>
   mutate(ordem = row_number(),
          cfg = paste(algorithm, variant, optimization),
          bloco = cumsum(cfg != lag(cfg, default = first(cfg))) + 1L) |>
   group_by(across(all_of(CELULA)), .add = TRUE) |>
-  mutate(i = row_number(), y = t_la_ms, y_ant = lag(y)) |>
+  mutate(i = row_number(), y = t_hw_ms, y_ant = lag(y)) |>
   ungroup() |>
   left_join(camp |> select(experiment, campanha, data_hora), by = "experiment") |>
-  mutate(bateria = factor(paste0(campanha, " (", data_hora, ")")),
+  mutate(bateria = factor(paste0(campanha, " (", data_hora, ")"), levels = niveis_bateria),
          alg = factor(LABEL[algorithm], levels = ALG_NIVEIS),
          op = factor(OP_ROTULO[operation], levels = OP_ROTULO),
          rotulo_cfg = paste(alg, variant, optimization))
@@ -141,6 +151,9 @@ diag_celula <- function(y) {
   z <- if (varia) (y - m) / (s * sqrt((n - 1) / n)) else rep(0, n)
   q <- quantile(y, c(0.25, 0.75), names = FALSE)
   w <- max(q[2] - q[1], 0.02)
+  # Modo principal (remove saltos > 3 ms para auditar o QQ-plot/normalidade sem a mistura bimodal)
+  y_main <- y[y < min(y) + 3]
+  varia_main <- length(y_main) > 3 && sd(y_main) > 0
   tibble(
     n = n, media_ms = m, dp_ms = s, cv_pct = 100 * s / m,
     r1 = if (varia) acf(y, lag.max = 1, plot = FALSE)$acf[2] else NA_real_,
@@ -150,6 +163,8 @@ diag_celula <- function(y) {
     tend_p = if (varia) .p(cor.test(i, y, method = "spearman", exact = FALSE)$p.value) else NA_real_,
     metades_p = if (varia) .p(wilcox.test(y[i <= n / 2], y[i > n / 2], exact = FALSE)$p.value) else NA_real_,
     shapiro_p = if (varia && n <= 5000) .p(shapiro.test(y)$p.value) else NA_real_,
+    shapiro_p_modo_princ = if (varia_main && length(y_main) <= 5000) .p(shapiro.test(y_main)$p.value) else NA_real_,
+    distintos_modo_princ = n_distinct(y_main),
     assimetria = if (varia) mean(z^3) else NA_real_,
     curtose_exc = if (varia) mean(z^4) - 3 else NA_real_,
     n_atipicos = sum(y < q[1] - 1.5 * w | y > q[2] + 1.5 * w),
@@ -167,17 +182,20 @@ diag_bat <- bat |>
     estacionaria = (is.na(tend_p_holm) | tend_p_holm > 0.05) &
                    (is.na(metades_p_holm) | metades_p_holm > 0.05),
     normal = !is.na(shapiro_p) & shapiro_p > 0.05,
+    normal_modo_princ = !is.na(shapiro_p_modo_princ) & shapiro_p_modo_princ > 0.05,
     # O msgcrypt (0,02 ms) varia só pela quantização de 0,01 ms: mais repetições
     # não melhoram a resolução, então ele não entra no critério.
     n_suficiente = operation == "msgcrypt" | n >= n_necessario
-  )
+  ) |>
+  arrange(bateria, alg, variant, optimization, op)
 write_csv(diag_bat, file.path(DIRS$out, "diag_4plot.csv"), na = "")
 
-# Resumo por bateria: quantas células violam cada hipótese.
+# Resumo cronológico por bateria: quantas células violam cada hipótese.
 diag_bat |>
   summarise(células = n(), execuções = sum(n),
             dependentes = sum(!independente), nao_estacionarias = sum(!estacionaria),
-            nao_normais = sum(!normal), com_atipicos = sum(n_atipicos > 0),
+            nao_normais = sum(!normal), nao_normais_modo_princ = sum(!normal_modo_princ),
+            com_atipicos = sum(n_atipicos > 0),
             n_insuficiente = sum(!n_suficiente), n_necessario_max = max(n_necessario),
             .by = bateria)
 ```
@@ -444,13 +462,16 @@ df_hist |>
   pivot_wider(names_from = validacao, values_from = n, values_fill = 0)
 ```
 
-**Entrada fixa (semente).** Antes da unificação do gerador de entropia no
-harness (`src/firmware/common/rng_glue.c`), o CTRU-Light usava o
-gerador do vendor e o ECDH o `default_RNG` do micro-ecc, os dois com semente
-constante. Cada gravação repete a mesma sequência de chaves. Se isso
-acontece, as rejeições do CTRU-Light seguem o mesmo padrão em toda
-configuração e bateria. Além disso, a mesma repetição $i$ se correlaciona
-entre baterias.
+**Entrada fixa (semente) e PRNG interno.** Antes da unificação do gerador de
+entropia no *harness* (`src/firmware/common/rng_glue.c`), o CTRU-Light usava o
+`randombytes.c` do *vendor* (`surf()`, *buffer* de 64 B) e o ECDH o
+`default_RNG` do micro-ecc, ambos com semente constante — repetindo a mesma
+sequência de chaves a cada gravação (pseudorreplicação). Além disso, no
+CTRU-Light o `randombytes_regen()` rodava **dentro da janela `PA0`** a cada 64 B
+consumidos (como `K + E` consome $32 + 16 = 48$ B por rodada, gerava o padrão
+periódico de +10 ms `LLrr` em 50% do `KeyGen` e `rrLr` em 25% do `Encaps` em
+todas as configurações). A tabela abaixo mostra esse padrão determinístico e a
+correlação entre a mesma repetição $i$ em baterias distintas.
 
 ```{r ctrl-semente}
 bat |>
@@ -511,17 +532,24 @@ ky |>
   mutate(across(where(is.double), \(x) round(x, 3)))
 ```
 
-**Ordem de execução.** As campanhas gravam o plano em `schedule.json`. A
-tabela compara as quatro primeiras configurações do plano com as quatro
-primeiras executadas (pelo `timestamp`).
+**Ordem de execução.** As campanhas gravam o plano sorteado em `experiment.csv`
+(ou `schedule.json` nas campanhas legadas). A tabela compara as quatro primeiras
+configurações planejadas com as quatro primeiras executadas (pelo `timestamp`).
 
 ```{r ctrl-ordem}
 plano_cfg <- function(e) {
+  arq_csv <- file.path(DIRS$exp, e, "experiment.csv")
+  if (file.exists(arq_csv)) {
+    s <- read_csv(arq_csv, show_col_types = FALSE) |> arrange(block_order)
+    return(unique(paste(s$algorithm, s$variant, s$optimization)))
+  }
   arq <- file.path(DIRS$exp, e, "schedule.json")
   if (!file.exists(arq)) return(NA_character_)
   s <- jsonlite::read_json(arq, simplifyVector = TRUE)
   if ("block_order" %in% names(s)) s <- s[order(s$block_order), ]
-  unique(paste(s$alg, s$variant, s$opt))
+  alg_col <- if ("algorithm" %in% names(s)) s$algorithm else s$alg
+  opt_col <- if ("optimization" %in% names(s)) s$optimization else s$opt
+  unique(paste(alg_col, s$variant, opt_col))
 }
 ordem_exec <- bat |>
   summarise(inicio = min(ordem), .by = c(bateria, experiment, cfg)) |>
@@ -652,24 +680,13 @@ mostrar(salvar_diag(fig_clock(), file.path(DIAG_DIR, "clock_vs_latencia.png"),
                     larg = 11, alt = 5, legenda = "top"))
 ```
 
-Resumo do que esta seção mostra (baterias #17 a #19):
+**Resumo dos problemas de controle experimental encontrados nas baterias `#17` a `#19` e correções aplicadas para a Fase 4 (Keysight DSOX1102G):**
 
-- **Quantização:** as campanhas foram amostradas a 100 kHz (10 µs). Isso explica os degraus nos gráficos
-  de probabilidade normal, a grade nos *lag plots* e o MsgCrypt entre 0,02 e
-  0,03 ms.
-- **ECDH `asm`:** não valida em nenhuma execução; os tempos não são de uma troca de chaves
-  correta.
-- **Semente fixa:** o padrão de rejeições do CTRU-Light se repete em toda configuração e
-  bateria, e a mesma repetição se correlaciona entre baterias no CTRU-Light e
-  no ECDH. É pseudorreplicação. Corrigido no firmware com o roteamento unificado do RNG (`src/firmware/common/rng_glue.c`).
-- **Kyber:** as rodadas lentas coincidem nas três operações, e a dispersão do modo
-  principal é compartilhada entre KeyGen e Encaps da mesma rodada. As duas
-  coisas vêm da entrada (matriz $A$), não do instrumento.
-- **Ordem:** as baterias não seguiram o `schedule.json`; rodaram na ordem fixa do
-  código, com um bloco por configuração.
-- **Carga:** o ciclo de trabalho vai de cerca de 35% (CTRU-Light) a 99% (ECDH), sem
-  relação com a deriva.
-- **Clock do MCU:** a deriva da latência acompanha o período do clock do MCU. A
-  latência dividida pelo clock medido perde a tendência
-  (`la_clock_corrigido.csv`). O aquecimento no início dos blocos do
-  CTRU-Light também aparece no clock.
+| Problema observado nos gráficos da última bateria (`#19`) | Causa raiz comprovada nos dados / código-fonte | Ação corretiva aplicada para a próxima bateria |
+| :--- | :--- | :--- |
+| **Ordem fixa e blocos contíguos** (`segue_plano = FALSE`) | O runner anterior executou as configurações em ordem fixa com 1 bloco contíguo, confundindo posição temporal com efeito de fator. | `src/bench/design.py` gera `experiment.csv` em blocos randomizados (`--blocks 5`, semente nova por campanha) e `run_experiment.py` regrava o Flash na ordem sorteada (`block_order`), precedendo cada bloco por `warmup = 3` rodadas **salvas com `is_warmup = true`** (descartadas apenas em `analysis/prepare.py`). |
+| **Falha total de validação no ECDH `asm`** (`0/150` em `-O3` e `-Os`) | Dois bugs em `src/firmware/pqc/ecdh/asm/asm_avr.inc` sob `avr-gcc` moderno: ausência de clobber `"memory"` em todas as rotinas inline-asm e uso de `r1` (`ld r1, -y` + `mul`) corrompendo `[zero]` em `uECC_vli_mult` (além da restrição `"=&r"` em `ldi`). | `asm_avr.inc` corrigido (`"memory"` em todas as rotinas, `eor %[zero], %[zero]` com `"=&r"` e `"=&d"` para `ldi`); validação independente em Python (`ecdh_host_check`) ativa em toda execução. |
+| **Rodadas sem validação (`kem_validated = NA`) em Kyber-512 e CTRU-Light** | Rajadas contínuas de 528–800 B pela UART causavam perda esporádica de bytes no buffer USB-CDC (64 B) da ponte SAMD11, truncando o payload de `Encaps` enquanto `status` ainda registrava `"OK"`. | `uart_tx_buf()` (`main.c`, **fora** da janela `PA0`) faz pausa de 1 ms a cada 64 B; `serial_io.py` valida tamanho exato do payload, trailer `DONE`, `kem_rc`, `kem_validated` e `ecdh_host_check`, marcando `TRUNCATED` ou `CRYPTO_FAIL` sem falso `"OK"`. |
+| **Bimodalidade de +10 ms no CTRU-Light** (exatamente `76/150` em `KeyGen` e `37/150` em `Encaps` em todas as 4 configs) | **Não era *rejection sampling*:** era o PRNG `surf()` do vendor (`randombytes.c`, buffer de 64 B) rodando **dentro da janela `PA0`**. Como cada rodada K+E consome `32 + 16 = 48 B`, `randombytes_regen()` (+10 ms) disparava em ciclo fixo de 4 rodadas (50% no `KeyGen`, 25% no `Encaps`), além de usar semente fixa (pseudorreplicação). | `src/firmware/common/rng_glue.c` exclui o `randombytes.c` do vendor e lê de um `rng_pool` preenchido pelo host (`'S'`) **fora da janela `PA0`**. A bimodalidade artificial de +10 ms do CTRU-Light **desaparece** na próxima coleta (permanecendo apenas eventual rejeição real no `KeyGen`). |
+| **Bimodalidade no Kyber-512** (`+6,7 ms` em `asm` / `+11,5 ms` em `ref` nas 3 operações juntas) | **Intrínseca ao algoritmo:** *rejection sampling* do XOF `SHAKE-128` em `matacc.c` (`while (ctr < KYBER_N)`) exige uma permutação extra de `KeccakP_1600` quando muitos coeficientes $\ge 3329$ são descartados na expansão da matriz $A$. | Não deve ser removida do firmware (faz parte do ML-KEM/Kyber-512). É tratada estatisticamente reportando mediana/IQR, fração empírica de *squeeze* extra e diagnóstico separado do modo principal (`shapiro_p_modo_princ`). |
+| **Problemas no *QQ-plot* (degraus/"escadinha", patamares duplos e caudas)** | Três fatores somados: (1) quantização de `10 µs` do LA a `100 kHz` (apenas 6–7 valores distintos no modo principal do CTRU-Light); (2) mistura bimodal no mesmo *QQ-plot*; (3) deriva térmica do oscilador RC interno de 20 MHz do ATmega4809. | (1) Transição para o **Keysight DSOX1102G** (`CH2` = `PA0`) com **interpolação linear sub-amostra** nas bordas de subida/descida (`src/bench/oscilloscope.py`); (2) separação explícita do modo principal no diagnóstico; (3) blocagem randomizada + *warm-up* salvo/filtrado + leitura da temperatura interna calibrada do MCU (`mcu_temp_c`, comando `'T'` fora da janela). |

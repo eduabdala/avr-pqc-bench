@@ -48,6 +48,7 @@ EXPERIMENT_FIELDS = [
     "optimization",
     "clock_mhz",
     "repetitions",
+    "warmup",
     "seed",
 ]
 
@@ -119,9 +120,13 @@ def build_experiment_plan(
     clocks: list[float] | None = None,
     iterations: int | None = None,
     blocks: int | None = None,
+    warmup: int | None = None,
     seed: int | None = None,
 ) -> list[dict]:
-    """Create a shuffled tidy block plan (1 row = 1 Flash block) from config + overrides."""
+    """Create a shuffled tidy block plan (1 row = 1 Flash block) from config + overrides.
+
+    `warmup` is kept separate from `repetitions` (recorded with `is_warmup=true` and filtered in analysis).
+    """
     levels = [
         ("algorithm", [str(v) for v in (algorithms if algorithms is not None else config["algorithms"])]),
         ("variant", [str(v) for v in (variants if variants is not None else config["variants"])]),
@@ -134,6 +139,9 @@ def build_experiment_plan(
 
     n_reps = int(iterations if iterations is not None else config.get("iterations", 30))
     n_blocks = int(blocks if blocks is not None else config.get("blocks", 5))
+    n_warmup = int(warmup if warmup is not None else config.get("warmup", 3))
+    if n_warmup < 0:
+        raise ValueError(f"warmup ({n_warmup}) must be >= 0")
     sizes = block_sizes(n_reps, n_blocks)
 
     resolved_seed = seed if seed is not None else config.get("seed")
@@ -150,6 +158,7 @@ def build_experiment_plan(
             "optimization": c["optimization"],
             "clock_mhz": c["clock_mhz"],
             "repetitions": sizes[b],
+            "warmup": n_warmup,
             "seed": resolved_seed,
         }
         for c in combos
@@ -187,6 +196,7 @@ def read_experiment_csv(path: str | Path) -> list[dict]:
                     "optimization": _format_opt(r["optimization"]),
                     "clock_mhz": _format_clock(r["clock_mhz"]),
                     "repetitions": int(r["repetitions"]),
+                    "warmup": int(r.get("warmup", 0)),
                     "seed": int(r["seed"]),
                 }
             )
@@ -201,11 +211,14 @@ def main() -> int:
     ap.add_argument("--print", dest="do_print", action="store_true", help="Print plan to stdout")
     ap.add_argument("-n", "--iterations", type=int, default=None, help="Override repetitions per config")
     ap.add_argument("--blocks", type=int, default=None, help="Override blocks per config")
+    ap.add_argument("--warmup", type=int, default=None, help="Override extra warm-up rounds per block (tagged is_warmup=true)")
     ap.add_argument("--seed", type=int, default=None, help="Optional fixed seed (default: random every run)")
     args = ap.parse_args()
 
     cfg = load_config(args.config)
-    plan = build_experiment_plan(cfg, iterations=args.iterations, blocks=args.blocks, seed=args.seed)
+    plan = build_experiment_plan(
+        cfg, iterations=args.iterations, blocks=args.blocks, warmup=args.warmup, seed=args.seed
+    )
 
     if args.do_print or not args.out:
         writer = csv.DictWriter(sys.stdout, fieldnames=EXPERIMENT_FIELDS)

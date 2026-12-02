@@ -3,12 +3,13 @@
 Trabalho de **CMP223 (Análise de Desempenho de Sistemas Computacionais)**,
 INF/UFRGS, 2026. Autor: Eduardo Silva Abdala.
 
-Este experimento mede latência pura de CPU, pico de pilha (SRAM) e tamanho de
+Este experimento mede latência pura de CPU, energia por operação ($\mu$J), pico de pilha (SRAM) e tamanho de
 Flash ROM de dois KEMs pós-quânticos (**Kyber-512** e **CTRU-Light**) e de um
 baseline clássico (**ECDH secp256r1**, `micro-ecc`) no Arduino Nano Every
 (**ATmega4809**, 8 bits single-core, 20 MHz, 6 KB de SRAM, 48 KB de Flash), com
-janela física de medição no pino GPIO `PA0` (`D2`) amostrada por Analisador
-Lógico de 8 canais / 24 MHz. O projeto é fatorial completo:
+janela física de medição no pino GPIO `PA0` (`D2`), instrumentação principal via
+osciloscópio **Keysight InfiniiVision DSOX1102G** (USBTMC/SCPI + shunt de precisão)
+e analisador lógico USB opcional para validação de temporização. O projeto é fatorial completo:
 **algoritmo × implementação (`ref`, `asm`) × otimização (`-O3`, `-Os`) × operação (`keygen`, `encaps`, `decaps`)**.
 
 O repositório é organizado em domínios independentes com um **`Snakefile`** fino na raiz e ambiente declarativo em **`src/flake.nix`**:
@@ -85,7 +86,9 @@ snakemake -j1 analysis       # Roda apenas o pipeline de dados (analysis/Snakefi
 snakemake -j1 slides         # Gera PDFs e HTMLs dos slides em docs/build/slides/ (make -C docs slides)
 snakemake -j1 sut_figures    # Regenera as figuras vetoriais e o fluxo animado do SUT (make -C docs sut-figures)
 snakemake -j1 paper          # Compila docs/build/paper/main.pdf (make -C docs paper [RESULTS_DIR=...])
-snakemake -j1 bench          # Executa apenas a coleta na bancada (ATmega4809 + LA)
+snakemake -j1 osc_check      # Verifica comunicação USBTMC (*IDN?) com o Keysight DSOX1102G
+snakemake -j1 osc_test       # Teste rápido de 1 rodada (K->E->D->M) com o Keysight DSOX1102G
+snakemake -j1 bench          # Executa a coleta na bancada (ATmega4809 + Keysight DSOX1102G)
 snakemake -j1 experiment     # Coleta completa na bancada + atualiza catálogo e análise
 snakemake -j1 experiment_O0  # Campanha complementar sem otimização (-O0 vs. controles -O3)
 ```
@@ -111,8 +114,9 @@ snakemake -j1 experiment --config port=/dev/ttyACM0 iterations=30 blocks=5 tag=m
 | `src/Makefile`, `src/config.yaml` | Orquestração do experimento (firmwares, DoE e coleta física) e matriz de fatores |
 | `src/bench/design.py` | Gera `experiment.csv` (tidy e sempre aleatorizado a partir de `src/config.yaml`, via `pyDOE3`) |
 | `src/bench/firmware.py` | Compilação `.hex` (`avr-gcc`), leitura de Flash e gravação UPDI (`avrdude`) |
-| `src/bench/serial_io.py`, `logic_analyzer.py`, `crypto_check.py` | Transporte UART POSIX, captura/decodificação `sigrok-cli` e conferência ECDH P-256 no host |
-| `src/bench/trigger.py` | CLI enxuta de disparo serial + Analisador Lógico (`sigrok-cli`) |
+| `src/bench/oscilloscope.py` | Driver USBTMC/SCPI para **Keysight InfiniiVision DSOX1102G** (`HRESolution` 16-bit, modos `diff` e `shunt_trigger`) e integrador trapezoidal de energia |
+| `src/bench/serial_io.py`, `logic_analyzer.py`, `crypto_check.py` | Transporte UART POSIX, validação opcional via `sigrok-cli` e conferência ECDH P-256 no host |
+| `src/bench/trigger.py` | CLI enxuta de disparo serial + Keysight DSOX1102G (e LA opcional para validação) |
 | `src/bench/run_experiment.py` | Executor de bancada: lê/gera `experiment.csv`, compila, grava blocos sorteados e salva `raw/observations.csv` tidy |
 | `src/firmware/atmega4809/` | Firmware bare-metal (`main.c`, `Makefile`) e o DFP Microchip 3.3.279 |
 | `src/firmware/common/` | Interface KEM comum (`kem.h`), adaptadores por algoritmo e `rng_glue.c` |

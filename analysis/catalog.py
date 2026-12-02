@@ -23,15 +23,21 @@ import os
 def classify(exp_dir: str) -> dict:
     tel = sorted(glob.glob(os.path.join(exp_dir, "raw", "telemetry_*.json")))
     la_csvs = glob.glob(os.path.join(exp_dir, "raw", "la_*.csv"))
+    osc_dirs = glob.glob(os.path.join(exp_dir, "raw", "osc_*"))
     n_obs = 0
+    has_osc_energy = bool(osc_dirs)
     for f in tel:
         with open(f, encoding="utf-8") as fh:
-            n_obs += len(json.load(fh))
+            recs = json.load(fh)
+        n_obs += len(recs)
+        if not has_osc_energy and any(r.get("energy_uj") is not None for r in recs):
+            has_osc_energy = True
     return {
         "experiment": os.path.basename(exp_dir),
         "source": "bench" if tel else "empty",
         "n_observations": n_obs,
         "telemetry_files": len(tel),
+        "has_osc_data": has_osc_energy,
         "has_la_csv": bool(la_csvs),
         "has_experiment_csv": os.path.isfile(os.path.join(exp_dir, "experiment.csv")),
     }
@@ -45,7 +51,15 @@ def main() -> None:
     dirs = [d for d in sorted(glob.glob(os.path.join(args.root, "exp_*"))) if os.path.isdir(d)]
     rows = [classify(d) for d in dirs]
     out = os.path.join(args.root, "catalog.csv")
-    fieldnames = ["experiment", "source", "n_observations", "telemetry_files", "has_la_csv", "has_experiment_csv"]
+    fieldnames = [
+        "experiment",
+        "source",
+        "n_observations",
+        "telemetry_files",
+        "has_osc_data",
+        "has_la_csv",
+        "has_experiment_csv",
+    ]
     with open(out, "w", newline="", encoding="utf-8") as fh:
         writer = csv.DictWriter(fh, fieldnames=fieldnames)
         writer.writeheader()

@@ -91,6 +91,29 @@ def send_seed(fd: int, timeout: float, n: int) -> bytes | None:
     return seed
 
 
+def read_mcu_temp_c(fd: int, timeout: float = 0.5) -> float | None:
+    """Query calibrated ATmega4809 die temperature via 'T' (gracefully None on older firmware)."""
+    termios.tcflush(fd, termios.TCIFLUSH)
+    os.write(fd, b"T")
+    trailer = b"\r\nDONE T\r\n"
+    buf = b""
+    deadline = time.perf_counter() + min(timeout, 0.5)
+    while not buf.endswith(trailer):
+        rem = deadline - time.perf_counter()
+        if rem <= 0:
+            return None
+        r, _, _ = select.select([fd], [], [], rem)
+        if not r:
+            return None
+        buf += os.read(fd, 64)
+        if buf.startswith(b"?"):
+            return None
+    if len(buf) < 3 + len(trailer) or buf[0:1] != b"t":
+        return None
+    raw_x10 = struct.unpack(">h", buf[1:3])[0]
+    return round(raw_x10 / 10.0, 1)
+
+
 def run_single_cmd(
     fd: int,
     cmd: str,
@@ -227,6 +250,25 @@ def run_single_cmd(
         verify_ecdh_step(cmd, payload, seed, state, ct_len, ss_len) if alg == "ecdh" else None
     )
 
+    expected_payload = {
+        "K": alg_info["pk_bytes"],
+        "E": ct_len + ss_len,
+        "D": ss_len,
+        "M": len(ct_msg),
+    }.get(cmd)
+    payload_ok = expected_payload is None or len(payload) == expected_payload
+    if not done_msg or not payload_ok:
+        status = "TRUNCATED"
+        print(
+            f"[ERROR] Incomplete UART frame for {cmd}: {len(payload)} B "
+            f"(expected {expected_payload} B, done={bool(done_msg)})",
+            file=sys.stderr,
+        )
+    elif kem_rc != 0 or kem_val is False or msg_val is False or ecdh_ok is False:
+        status = "CRYPTO_FAIL"
+    else:
+        status = "OK"
+
     return {
         "timestamp": datetime.datetime.now().isoformat(),
         "cmd": cmd,
@@ -243,5 +285,5 @@ def run_single_cmd(
         "kem_rc": kem_rc,
         "ecdh_host_check": ecdh_ok,
         "rng_seed": seed.hex() if seed else None,
-        "status": "OK" if (done_msg or buf) else "FAIL",
+        "status": status,
     }

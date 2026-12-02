@@ -12,7 +12,7 @@ data/
 │   └── exp_<timestamp>_<tag>_<id>/
 │       ├── experiment.csv # Tidy randomized block plan (1 row = 1 Flash block)
 │       ├── bin/           # Flashed .hex binaries
-│       ├── raw/           # Raw telemetry JSON, tidy observations.csv, LA CSVs, console logs
+│       ├── raw/           # Raw telemetry JSON, tidy observations.csv, DSOX1102G osc_* traces, optional LA CSVs, console logs
 │       └── schedule.json  # Live block execution status and timestamps
 └── results/               # Regenerable outputs from analysis/ (gitignored except .gitkeep)
     ├── processed/         # Tidy CSV tables + randomized experiment.csv

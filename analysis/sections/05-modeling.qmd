@@ -41,9 +41,12 @@ razoes$ref_vs_asm |> mutate(across(where(is.double), \(x) signif(x, 4)))
 
 Modelo fatorial completo
 $\log T = \mu + \text{alg} \times \text{variante} \times \text{opt} \times \text{op} + \varepsilon$
-sobre as 1.080 observações de KEM ($3 \times 2 \times 2 \times 3 \times 30$).
-A ANOVA usa somas de quadrados do tipo II (`car::Anova`), e $\eta^2$ é a fração
-da soma de quadrados total explicada por cada termo.
+sobre as `r format(nrow(kem), big.mark = ".", decimal.mark = ",")` observações
+de KEM da campanha principal (`r LA_EXP`). A ANOVA usa somas de quadrados do
+tipo II (`car::Anova`), e $\eta^2$ é a fração da soma de quadrados total
+explicada por cada termo. A tabela abaixo quantifica o domínio do fator
+`algorithm` sobre a variância total, seguido pelo ganho de implementação
+(`variant`: `asm` vs. `ref`) e pela operação.
 
 ```{r anova}
 fit <- lm(logT ~ algorithm * variant * optimization * operation, data = kem)
@@ -66,6 +69,18 @@ razao_emm <- contrast(emm, "revpairwise", type = "response") |>
 write_csv(razao_emm, file.path(DIRS$out, "emmeans_ref_vs_asm.csv"))
 razao_emm
 ```
+
+O diagnóstico de resíduos abaixo verifica a adequação do modelo fatorial em
+escala logarítmica. O painel esquerdo (resíduos $\times$ valores ajustados)
+inspeciona homocedasticidade entre os três algoritmos; o painel direito
+(*QQ-plot* normal dos resíduos) revela exatamente os desvios identificados na
+Seção 3: nas campanhas `#17`–`#19`, o desvio acentuado nas caudas decorre
+principalmente da **bimodalidade artificial do PRNG do CTRU-Light** (`+10 ms`,
+ou $\approx +0{,}15$ em $\log T$) e do *squeeze* extra do **Kyber-512**,
+enquanto a discretização próxima ao centro reflete a quantização de `10 µs`.
+Na próxima campanha (Fase 4 com DSOX1102G, `rng_glue.c` e blocos randomizados),
+espera-se redução drástica dos resíduos do CTRU-Light e eliminação dos degraus
+no centro do *QQ-plot*.
 
 ```{r residuos}
 diag_df <- broom::augment(fit, data = kem)

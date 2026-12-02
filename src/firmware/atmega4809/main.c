@@ -144,7 +144,12 @@ static uint8_t uart_rx(void) {
 }
 
 static void uart_tx_buf(const uint8_t *buf, uint16_t n) {
-    for (uint16_t i = 0; i < n; i++) uart_tx(buf[i]);
+    for (uint16_t i = 0; i < n; i++) {
+        uart_tx(buf[i]);
+        /* Pace 64-byte USB Full-Speed packets so the Nano Every SAMD11 bridge
+         * does not drop bytes during 512-800 B transfers (always outside PA0). */
+        if (((i + 1u) & 63u) == 0u) delay_ms_approx(1);
+    }
 }
 
 static void uart_tx_str(const char *s) {
@@ -252,6 +257,36 @@ static void do_seed(void) {
     uart_tx_str("\r\nDONE S\r\n");
 }
 
+/* Read calibrated ATmega4809 internal die temperature (0.1 C units, signed i16)
+ * using SIGROW.TEMPSENSE0/1 with the 1.1 V internal reference (outside PA0). */
+static int16_t adc_temp_c_x10(void) {
+    /* Discard first conversion, average next 4 conversions. */
+    ADC0.COMMAND = ADC_STCONV_bm;
+    while (!(ADC0.INTFLAGS & ADC_RESRDY_bm)) { }
+    (void)ADC0.RES;
+
+    uint32_t acc = 0;
+    for (uint8_t i = 0; i < 4; i++) {
+        ADC0.COMMAND = ADC_STCONV_bm;
+        while (!(ADC0.INTFLAGS & ADC_RESRDY_bm)) { }
+        acc += ADC0.RES;
+    }
+    uint16_t adc_avg = (uint16_t)((acc + 2u) >> 2);
+    int8_t sigrow_offset = (int8_t)SIGROW.TEMPSENSE1;
+    uint8_t sigrow_gain = SIGROW.TEMPSENSE0;
+    int32_t temp = (int32_t)adc_avg - (int32_t)sigrow_offset;
+    if (temp < 0) temp = 0;
+    uint32_t temp_k_x10 = (((uint32_t)temp * (uint32_t)sigrow_gain) * 10UL + 128UL) >> 8;
+    return (int16_t)((int32_t)temp_k_x10 - 2732L);
+}
+
+static void do_temp(void) {
+    int16_t t_x10 = adc_temp_c_x10();
+    uart_tx('t');
+    uart_tx_u16((uint16_t)t_x10);
+    uart_tx_str("\r\nDONE T\r\n");
+}
+
 /* ---- Per-operation measurement routine ------------------- */
 /* Wraps the crypto call in the GPIO window, with interrupts disabled. The
  * return code (0 = success) is stored inside the window (1 register move) and
@@ -343,6 +378,7 @@ int main(void) {
             case CMD_DECAPS: do_decaps(); break;
             case CMD_MSG:    do_msg();    break;
             case 'S':        do_seed();   break;
+            case 'T':        do_temp();   break;
             case 'P':        uart_tx_str("PONG\r\n"); break;
             default: uart_tx('?'); break;
         }

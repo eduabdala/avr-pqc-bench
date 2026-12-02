@@ -26,12 +26,15 @@ Arduino Nano Every (ATmega4809 @ 20 MHz, 6 KB de SRAM e 48 KB de Flash).
 O fluxo tem duas etapas:
 
 1. `analysis/prepare.py` lê os arquivos brutos de `data/experiments/`
-   (`raw/telemetry_*.json` e `bin/*.hex`) e grava as bases *tidy* em
-   `data/results/processed/`.
-2. Este caderno lê essas bases e o CSV bruto do analisador lógico, e gera a
-   estatística, as tabelas LaTeX (`data/results/tables/`), as figuras do artigo
-   (`data/results/figures/`, em `.tex`/TikZ, `.pdf` e `.png`) e as figuras dos
-   slides (`data/results/figures/slides/`).
+   (`experiment.csv`, `raw/observations.csv`, `raw/telemetry_*.json`,
+   `raw/osc_*.csv`, `raw/la_*.csv` e `bin/*.hex`), preserva o histórico completo
+   (incluindo rodadas de *warm-up* marcadas com `is_warmup = true`) e grava as
+   bases *tidy* tratadas (já com *warm-up* filtrado) em `data/results/processed/`.
+2. Este caderno (em programação literária, organizado em ordem cronológica por
+   data das campanhas) lê essas bases, audita o controle experimental de cada
+   bateria e gera a estatística, as tabelas LaTeX (`data/results/tables/`), as
+   figuras do artigo (`data/results/figures/`, em `.tex`/TikZ, `.pdf` e `.png`)
+   e as figuras dos slides (`data/results/figures/slides/`).
 
 As figuras em `.tex` são compostas pelo próprio LaTeX do artigo, com a fonte do
 `acmart` (Linux Libertine). Para usar uma delas no `main.tex`:

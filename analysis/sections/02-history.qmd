@@ -1,8 +1,49 @@
-## 1. Histórico das campanhas de bancada (04/11 a 08/11)
+## 1. Evolução cronológica das campanhas de bancada (`r first(camp$data_hora)` a `r last(camp$data_hora)`)
 
-Foram 17 campanhas reais de bancada, somando 10.124 observações. As primeiras
-mediam a latência no host, pela serial; a campanha #17 mede a largura do pulso
-no pino `PA0` com o analisador lógico de 24 MHz.
+Em programação literária, os experimentos são apresentados em **ordem cronológica
+estrita por data de execução**, registrando o que foi coletado em cada fase, o
+que os gráficos revelaram e quais ajustes de instrumentação ou controle
+experimental motivaram a bateria seguinte. Até o momento foram registradas
+**`r nrow(camp)` campanhas reais de bancada**, somando
+**`r format(sum(camp$observacoes), big.mark = ".", decimal.mark = ",")` observações**:
+
+- **Fase 1 (`04/11` a `07/11`, campanhas `#01` a `#11`):** validação progressiva
+  do *harness* no ATmega4809 (iniciando com Kyber-512 e expandindo para
+  CTRU-Light e ECDH) medindo latência apenas no host pela interface UART. A
+  comparação entre operações mostrou que a serialização de chaves e cifras a
+  115.200 bps contaminava o tempo medido, motivando a instrumentação física no
+  pino `PA0`.
+- **Fase 2 (`07/11` a `08/11`, campanhas `#12` a `#17`):** introdução do
+  analisador lógico no pino `PA0` (`#12` parcial e `#17` como primeira matriz
+  fatorial completa com $N = 30$, 1.440 observações), isolando o atraso serial
+  da execução criptográfica real no MCU (Seção 2).
+- **Fase 3 (`12/11` a `13/11`, campanhas `#18` e `#19`):** ampliação para
+  $N = 150$ repetições por operação (`#18` parcial com 5.400 obs em `12/11` e
+  `#19` completa com 7.200 obs em `13/11`). O aumento do tamanho amostral tornou
+  evidentes nos *4-plots* e *QQ-plots* falhas de controle experimental
+  (execução não randomizada, falha de validação no `ecdh asm`, truncamentos de
+  UART, bimodalidade artificial do PRNG do CTRU-Light, quantização de 100 kHz e
+  deriva do oscilador RC interno), detalhadas na Seção 3.
+- **Fase 4 (próxima campanha — Keysight InfiniiVision DSOX1102G):** transição
+  para o osciloscópio de 2 canais em paralelo (`CH1` = energia no shunt, `CH2`
+  = janela `PA0` com interpolação sub-amostra), blocos randomizados com
+  *warm-up* salvo (`is_warmup = true`), RNG unificado fora da janela, correção
+  do `ecdh asm`, controle de fluxo UART no SAMD11 e registro de temperatura do
+  MCU (`mcu_temp_c`).
+
+```{r tabela-campanhas}
+camp |>
+  select(campanha, data_hora, configs, algoritmos, flags, observacoes, instrumentacao)
+```
+
+O gráfico cronológico abaixo reúne, no painel superior, o volume de ensaios e a
+evolução da instrumentação de cada campanha; no painel inferior, acompanha a
+latência média do `Encaps` (`asm -O3`) ao longo das datas. A queda abrupta da
+latência reportada a partir da introdução do pino `PA0` (e a redução das barras
+de erro em relação às coletas seriais iniciais) evidencia diretamente o impacto
+da remoção do *overhead* da UART; já a estabilidade entre `#17`, `#18` e `#19`
+mostra a reprodutibilidade macroscópica antes mesmo das correções finas da
+Seção 3.
 
 ```{r historico}
 camp_plot <- camp |>
@@ -10,11 +51,13 @@ camp_plot <- camp |>
          dia = str_sub(data_hora, 1, 5),
          hora = str_sub(data_hora, 7, 11),
          instr = case_when(
+           str_detect(instrumentacao, "DSOX1102G") ~ "Osciloscópio DSOX1102G (CH1+CH2)",
            str_detect(instrumentacao, "PA0") ~ "Analisador lógico no pino PA0",
            str_detect(instrumentacao, "CSV") ~ "Analisador lógico parcial + serial",
            TRUE ~ "Serial no host"
          ) |> factor(levels = c("Serial no host", "Analisador lógico parcial + serial",
-                                "Analisador lógico no pino PA0")))
+                                "Analisador lógico no pino PA0",
+                                "Osciloscópio DSOX1102G (CH1+CH2)")))
 
 encaps_camp <- df_hist |>
   filter(variant == "asm", optimization == "-O3", operation == "encaps") |>
@@ -30,10 +73,15 @@ fig_historico <- function() {
   topo <- ggplot(camp_plot, aes(idx, observacoes, fill = instr)) +
     geom_col(width = 0.65, colour = "grey20", linewidth = 0.2) +
     geom_text(aes(label = observacoes), vjust = -0.4,
-              size = fs(0.8)) +
+              size = fs(0.72)) +
     eixo_x +
-    scale_y_continuous(expand = expansion(mult = c(0, 0.15)), labels = rotulo_br(0)) +
-    scale_fill_manual(values = c("#56B4E9", "#E69F00", "#0072B2")) +
+    scale_y_continuous(expand = expansion(mult = c(0, 0.16)), labels = rotulo_br(0)) +
+    scale_fill_manual(values = c(
+      "Serial no host" = "#56B4E9",
+      "Analisador lógico parcial + serial" = "#E69F00",
+      "Analisador lógico no pino PA0" = "#0072B2",
+      "Osciloscópio DSOX1102G (CH1+CH2)" = "#009E73"
+    ), drop = TRUE) +
     labs(x = NULL, y = "Ensaios coletados")
   base <- ggplot(encaps_camp, aes(campaign_idx, media, colour = alg, shape = alg)) +
     geom_line(linewidth = 0.4) +
@@ -43,7 +91,7 @@ fig_historico <- function() {
     scale_y_log10(breaks = c(100, 300, 1000, 3000, 10000),
                   labels = c("100 ms", "300 ms", "1 s", "3 s", "10 s")) +
     scale_colour_manual(values = PAL) +
-    labs(x = "Campanha (ordem cronológica)", y = "Latência Encaps (asm -O3)")
+    labs(x = "Campanha (ordem cronológica por data)", y = "Latência Encaps (asm -O3)")
   topo / base + plot_layout(heights = c(1, 1.3))
 }
 mostrar(salvar(fig_historico, "historico_todos_experimentos", alt = 3.8,
@@ -53,9 +101,13 @@ mostrar(salvar(fig_historico, "historico_todos_experimentos", alt = 3.8,
 
 ## 2. Isolamento do atraso serial (pino `PA0` vs. UART)
 
-Na campanha #17 cada execução registrou o tempo medido no host pela serial
-(`t_exec_ms`) e a largura do pulso no pino `PA0` (`t_la_ms`). A diferença é o
-custo da serialização da chave e da cifra a 115.200 bps.
+A partir da Fase 2 (`#17` em diante), cada execução passou a registrar tanto o
+tempo observado no host pela serial (`t_exec_ms`) quanto a largura do pulso de
+hardware no pino `PA0` (`t_la_ms` no analisador lógico ou `t_osc_ms` no
+osciloscópio DSOX1102G). A diferença entre os dois corresponde ao custo fixo de
+transporte UART (ponte USB-serial SAMD11 a 115.200 bps) e de serialização de
+chaves/cifras, confirmando que a medição por hardware no pino `PA0` é
+indispensável — sobretudo em operações curtas como `MsgCrypt` e no CTRU-Light.
 
 ```{r overhead}
 ler("la_vs_uart_overhead.csv") |>
@@ -64,17 +116,24 @@ ler("la_vs_uart_overhead.csv") |>
   pivot_wider(names_from = metrica, values_from = ms)
 ```
 
-A forma de onda abaixo é reconstruída do CSV bruto do analisador lógico. As
-janelas de execução e os pulsos de identificação são detectados nos próprios
-dados (pulsos acima de 50 ms são operações; os curtos, antes de cada operação,
-identificam qual operação vem a seguir).
+A forma de onda abaixo valida visualmente o protocolo de marcação no pino `PA0`
+em hardware: antes de cada operação criptográfica, o firmware emite um código de
+pulsos curtos de identificação (`1` pulso para `KeyGen`, `2` para `Encaps`, `3`
+para `Decaps`), seguido de um intervalo em nível baixo e da janela principal em
+nível alto (`5 V`) com interrupções desabilitadas (`cli()`). Essa mesma
+sinalização no pino `PA0` é a que dispara o `CH2` do osciloscópio Keysight
+DSOX1102G na Fase 4 para sincronizar latência e integração de energia.
 
 ```{r oscilograma}
 # Em campanhas com blocos (--blocks > 1) há um CSV por bloco (_b01, _b02, ...);
-# a forma de onda usa o primeiro bloco.
+# a forma de onda usa o primeiro bloco disponível (LA da campanha principal ou fallback #17/#19).
 la_arq <- list.files(file.path(DIRS$exp, LA_EXP, "raw"),
                      pattern = "^la_kyber512_asm_O3_20MHz(_b\\d+)?\\.csv$", full.names = TRUE)
-la <- read_csv(sort(la_arq)[[1]],
+if (length(la_arq) == 0) {
+  la_arq <- list.files(DIRS$exp, pattern = "^la_kyber512_asm_O3_20MHz(_b\\d+)?\\.csv$",
+                       recursive = TRUE, full.names = TRUE)
+}
+la <- read_csv(tail(sort(la_arq), 1),
                comment = "#", col_types = "ddi-", show_col_types = FALSE) |>
   filter(t_s <= 1.35) |>
   mutate(t_ms = t_s * 1000)

@@ -1,23 +1,16 @@
 #!/usr/bin/env python3
 """run_experiment.py — Hardware bench campaign runner for avr-pqc-bench.
 
-Reads factors and bench defaults from src/config.yaml, generates a fresh
-randomized tidy `experiment.csv` (via src/bench/design.py) — or executes an
-existing `--plan experiment.csv` — compiles all required ATmega4809 firmwares,
-flashes each block in randomized `block_order`, triggers hardware collection
-(`src/bench/trigger.py`), and writes pure raw + tidy outputs under
-`data/experiments/exp_<timestamp>_bench_<tag>_<id>/`.
+Primary bench instrument: Keysight InfiniiVision DSOX1102G oscilloscope
+(energy, current, power, and optionally hardware window latency).
+Optional validation instrument: USB logic analyzer via sigrok-cli (`--use-la`).
 
-Outputs per campaign:
-  experiment.csv           Tidy randomized block plan (1 row = 1 Flash block)
-  schedule.json            Live block execution status and timestamps (for --resume)
-  bin/*.hex                Flashed firmware binaries
-  raw/observations.csv     Tidy per-operation measurements (tidyverse-ready)
-  raw/builds.csv           Tidy Flash footprint per built configuration
-  raw/build_failures.csv   Failed builds when --skip-unbuildable is enabled
-  raw/telemetry_*.json     Raw per-block telemetry JSON from trigger.py
-  raw/la_*.csv             Logic analyzer traces (when enabled)
-  raw/console_*.log        Verbatim console logs from trigger.py
+Reads factors and instrumentation defaults from src/config.yaml, generates a
+fresh randomized tidy `experiment.csv` (or runs an existing `--plan`),
+compiles all required ATmega4809 firmwares, flashes each block in randomized
+`block_order`, triggers hardware collection (`src/bench/trigger.py`), and
+writes pure raw + tidy outputs under:
+  data/experiments/exp_<timestamp>_bench_<tag>_<id>/
 """
 
 from __future__ import annotations
@@ -59,17 +52,26 @@ OBS_FIELDS = [
     "run_order",
     "block_order",
     "block",
+    "is_warmup",
     "repetition",
     "algorithm",
     "variant",
     "optimization",
     "clock_mhz",
     "operation",
+    "t_osc_ms",
     "t_pa0_ms",
     "t_uart_ms",
     "cycles_pa0",
     "stack_peak_b",
     "sram_headroom_pct",
+    "current_ma_mean",
+    "current_ma_peak",
+    "v_sut_v_mean",
+    "power_mw_mean",
+    "energy_uj",
+    "shunt_ohm",
+    "mcu_temp_c",
     "payload_bytes",
     "kem_validated",
     "msg_validated",
@@ -103,6 +105,7 @@ def write_schedule(path: str, schedule: list[dict]) -> None:
         "clock_mhz",
         "block",
         "repetitions",
+        "warmup",
         "seed",
         "status",
         "started_at",
@@ -118,18 +121,16 @@ def run_hardware_collection(
     exp_dir: str,
     blk: dict,
     *,
-    use_la: bool = True,
-    la_rate: int = 100000,
-    la_driver: str = "fx2lafw",
+    osc_cfg: dict | None = None,
+    la_cfg: dict | None = None,
     suffix: str = "",
 ) -> tuple[bool, list[dict]]:
-    """Invoke trigger.py for one block and preserve raw telemetry, LA CSV, and console log."""
+    """Invoke trigger.py for one block and preserve raw telemetry, scope/LA traces, and logs."""
     opt_clean = blk["optimization"].lstrip("-")
     clk_label = int(blk["clock_mhz"]) if float(blk["clock_mhz"]).is_integer() else blk["clock_mhz"]
     prefix = f"{blk['algorithm']}_{blk['variant']}_{opt_clean}_{clk_label}MHz{suffix}"
     json_path = os.path.join(exp_dir, "raw", f"telemetry_{prefix}.json")
     log_path = os.path.join(exp_dir, "raw", f"console_{prefix}.log")
-    la_csv = os.path.join(exp_dir, "raw", f"la_{prefix}.csv")
 
     timeout_sec = 35.0 if blk["algorithm"] == "ecdh" else 15.0
     if blk["optimization"] == "-O0":
@@ -142,17 +143,59 @@ def run_hardware_collection(
         port,
         "-n",
         str(repeats),
+        "--warmup",
+        str(blk.get("warmup", 0)),
         "--msg",
         "Sensor Temp: 24.8C",
         "--alg",
         blk["algorithm"],
+        "--opt",
+        blk["optimization"],
         "--timeout",
         str(timeout_sec),
         "--json-out",
         json_path,
     ]
-    if use_la:
-        cmd.extend(["--la-out", la_csv, "--la-rate", str(la_rate), "--la-driver", la_driver])
+    if osc_cfg:
+        cmd.extend(
+            [
+                "--osc-dev",
+                str(osc_cfg["device"]),
+                "--osc-mode",
+                str(osc_cfg["mode"]),
+                "--shunt-ohm",
+                str(osc_cfg["shunt_ohm"]),
+                "--shunt-gain",
+                str(osc_cfg["shunt_gain"]),
+                "--vdd",
+                str(osc_cfg["vdd_v"]),
+                "--osc-probe",
+                str(osc_cfg["probe_attenuation"]),
+                "--osc-vscale",
+                str(osc_cfg["v_scale_v"]),
+                "--osc-trig-level",
+                str(osc_cfg["trig_level_v"]),
+                "--osc-points",
+                str(osc_cfg["points"]),
+                "--osc-shunt-offset",
+                str(osc_cfg["shunt_offset_v"]),
+            ]
+        )
+        if osc_cfg.get("save_waveforms"):
+            cmd.extend(["--osc-dir", os.path.join(exp_dir, "raw", f"osc_{prefix}")])
+
+    if la_cfg:
+        la_csv = os.path.join(exp_dir, "raw", f"la_{prefix}.csv")
+        cmd.extend(
+            [
+                "--la-out",
+                la_csv,
+                "--la-rate",
+                str(la_cfg["rate_hz"]),
+                "--la-driver",
+                str(la_cfg["driver"]),
+            ]
+        )
 
     print(f">> [COLLECT] {' '.join(cmd)}")
     res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
@@ -215,7 +258,7 @@ def write_tidy_checkpoint(exp_dir: str, observations: list[dict], unique_combos:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Randomized block hardware bench runner (ATmega4809 + LA)")
+    ap = argparse.ArgumentParser(description="Randomized block bench runner (ATmega4809 + Keysight DSOX1102G)")
     ap.add_argument("--config", default=str(DEFAULT_CONFIG), help="Path to src/config.yaml")
     ap.add_argument("--plan", default=None, help="Existing tidy experiment.csv to execute (default: generate fresh)")
     ap.add_argument("--port", default=None, help="Serial port (default: config.yaml serial_port)")
@@ -223,12 +266,24 @@ def main() -> int:
     ap.add_argument("--variants", nargs="+", default=None)
     ap.add_argument("--opts", nargs="+", default=None)
     ap.add_argument("--clocks", nargs="+", type=float, default=None)
-    ap.add_argument("-n", "--iterations", dest="n", type=int, default=None, help="Total reps per config")
+    ap.add_argument("-n", "--iterations", dest="n", type=int, default=None, help="Measured reps per config")
     ap.add_argument("--blocks", type=int, default=None, help="Flash blocks per config")
+    ap.add_argument("--warmup", type=int, default=None, help="Extra warm-up rounds per block (tagged is_warmup=true, separate from -n)")
     ap.add_argument("--seed", type=int, default=None, help="Optional fixed seed (default: random every run)")
     ap.add_argument("--tag", default="", help="Optional label appended to campaign directory name")
-    ap.add_argument("--no-la", dest="use_la", action="store_false", default=True, help="Disable logic analyzer")
+
+    # Keysight DSOX1102G oscilloscope overrides
+    ap.add_argument("--osc-dev", default=None, help="USBTMC device path (default: config.yaml oscilloscope.device)")
+    ap.add_argument("--osc-mode", choices=["shunt_trigger", "diff"], default=None)
+    ap.add_argument("--shunt-ohm", type=float, default=None)
+    ap.add_argument("--shunt-gain", type=float, default=None)
+    ap.add_argument("--no-osc", action="store_true", help="Disable Keysight DSOX1102G capture")
+
+    # Optional logic analyzer validation overrides
+    ap.add_argument("--use-la", dest="use_la", action="store_true", default=None, help="Enable LA cross-validation")
+    ap.add_argument("--no-la", dest="use_la", action="store_false", help="Disable logic analyzer")
     ap.add_argument("--la-rate", type=int, default=None, help="Logic analyzer sample rate in Hz")
+
     ap.add_argument("--skip-unbuildable", action="store_true", help="Log failed builds and continue")
     ap.add_argument("--drop-unpaired", action="store_true", help="Skip unpaired optimization levels on build failure")
     ap.add_argument("--keep-going", action="store_true", help="Continue remaining configs if a block fails")
@@ -238,12 +293,48 @@ def main() -> int:
 
     cfg = load_config(args.config)
     port = args.port or cfg.get("serial_port", "/dev/ttyACM0")
-    la_rate = args.la_rate or int(cfg.get("la_rate_hz", 100000))
-    la_driver = cfg.get("la_driver", "fx2lafw")
+
+    # Resolve oscilloscope config (primary instrument)
+    osc_raw = dict(cfg.get("oscilloscope") or {})
+    osc_enabled = (not args.no_osc) and bool(osc_raw.get("enabled", True))
+    osc_cfg: dict | None = None
+    if osc_enabled:
+        osc_cfg = {
+            "device": args.osc_dev or osc_raw.get("device", "/dev/usbtmc0"),
+            "mode": args.osc_mode or osc_raw.get("mode", "shunt_trigger"),
+            "shunt_ohm": args.shunt_ohm if args.shunt_ohm is not None else float(osc_raw.get("shunt_ohm", 10.0)),
+            "shunt_gain": args.shunt_gain if args.shunt_gain is not None else float(osc_raw.get("shunt_gain", 1.0)),
+            "vdd_v": float(osc_raw.get("vdd_v", 5.0)),
+            "probe_attenuation": float(osc_raw.get("probe_attenuation", 1.0)),
+            "v_scale_v": float(osc_raw.get("v_scale_v", 0.05)),
+            "trig_level_v": float(osc_raw.get("trig_level_v", 2.5)),
+            "points": int(osc_raw.get("points", 20000)),
+            "shunt_offset_v": float(osc_raw.get("shunt_offset_v", 0.0)),
+            "save_waveforms": bool(osc_raw.get("save_waveforms", True)),
+        }
+
+    # Resolve optional logic analyzer config (validation instrument)
+    la_raw = dict(cfg.get("logic_analyzer") or {})
+    la_enabled = args.use_la if args.use_la is not None else bool(la_raw.get("enabled", False))
+    la_cfg: dict | None = None
+    if la_enabled:
+        la_cfg = {
+            "rate_hz": args.la_rate or int(la_raw.get("rate_hz", 1000000)),
+            "driver": la_raw.get("driver", "fx2lafw"),
+        }
 
     if not os.path.exists(port):
         print(f"!! [ERROR] Serial port {port} not found (Arduino Nano Every disconnected?).", file=sys.stderr)
         print("!! Connect the board (or pass --port /dev/ttyACM1), or run `snakemake -j1 analysis`.", file=sys.stderr)
+        return 1
+
+    if osc_cfg and not os.path.exists(osc_cfg["device"]):
+        print(
+            f"!! [ERROR] Keysight DSOX1102G not found at {osc_cfg['device']}.\n"
+            f"!! Connect the oscilloscope via USB (check `ls /dev/usbtmc*` or `make -C src osc-check`),\n"
+            f"!! or pass `--no-osc` to run without oscilloscope capture.",
+            file=sys.stderr,
+        )
         return 1
 
     # 1. Initialize or resume campaign directory + tidy randomized experiment.csv
@@ -268,6 +359,7 @@ def main() -> int:
                 clocks=args.clocks,
                 iterations=args.n,
                 blocks=args.blocks,
+                warmup=args.warmup,
                 seed=args.seed,
             )
         exp_dir = create_experiment_dir(tag=args.tag or (args.alg or "all"))
@@ -286,8 +378,13 @@ def main() -> int:
 
     print(f"\n{'=' * 75}")
     print(f">> [BENCH] Campaign : {exp_dir}")
-    print(f">> Blocks           : {len(plan)} ({len(unique_combos)} configs x {n_blocks} blocks, seed={plan[0]['seed']})")
-    print(f">> Port / LA        : {port} | LA={'ON @ ' + str(la_rate) + ' Hz' if args.use_la else 'OFF'}")
+    print(f">> Blocks           : {len(plan)} ({len(unique_combos)} configs x {n_blocks} blocks, warmup={plan[0].get('warmup', 0)}/block, seed={plan[0]['seed']})")
+    print(f">> Serial           : {port}")
+    print(
+        f">> Oscilloscope     : "
+        + (f"Keysight DSOX1102G @ {osc_cfg['device']} (mode={osc_cfg['mode']}, R_shunt={osc_cfg['shunt_ohm']} Ohm)" if osc_cfg else "OFF")
+    )
+    print(f">> Logic Analyzer   : " + (f"ON @ {la_cfg['rate_hz'] // 1000} kHz (validation)" if la_cfg else "OFF"))
     print(f"{'=' * 75}\n")
 
     # 2. Pre-build all unique firmware configurations
@@ -338,11 +435,17 @@ def main() -> int:
         key = combo_key(blk)
         for item in parsed_runs:
             op_name = OP_MAP.get(item.get("cmd", ""), item.get("op_name", "").lower())
-            k = (key, op_name)
-            rep_counter[k] = rep_counter.get(k, 0) + 1
-            has_la = item.get("t_la_ms") is not None
-            lat_ms = item["t_la_ms"] if has_la else item["t_exec_ms"]
-            cycles = item["cycles_la"] if has_la else int(round(lat_ms * float(blk["clock_mhz"]) * 1000))
+            is_warmup = bool(item.get("is_warmup", False))
+            if is_warmup:
+                rep_num = None
+            else:
+                k = (key, op_name)
+                rep_counter[k] = rep_counter.get(k, 0) + 1
+                rep_num = rep_counter[k]
+            t_osc = item.get("t_osc_ms")
+            t_la = item.get("t_la_ms")
+            lat_ms = t_osc if t_osc is not None else (t_la if t_la is not None else item["t_exec_ms"])
+            cycles = item.get("cycles_la") if t_la is not None else int(round(lat_ms * float(blk["clock_mhz"]) * 1000))
             observations.append(
                 {
                     "experiment": exp_name,
@@ -350,19 +453,28 @@ def main() -> int:
                     "run_order": len(observations) + 1,
                     "block_order": blk["block_order"],
                     "block": blk["block"],
-                    "repetition": rep_counter[k],
+                    "is_warmup": is_warmup,
+                    "repetition": rep_num,
                     "algorithm": blk["algorithm"],
                     "variant": blk["variant"],
                     "optimization": blk["optimization"],
                     "clock_mhz": blk["clock_mhz"],
                     "operation": op_name,
-                    "t_pa0_ms": item.get("t_la_ms"),
+                    "t_osc_ms": t_osc,
+                    "t_pa0_ms": t_la,
                     "t_uart_ms": item["t_exec_ms"],
                     "cycles_pa0": cycles,
                     "stack_peak_b": item["stack_peak"],
                     "sram_headroom_pct": item.get(
                         "sram_headroom", round((6144 - item["stack_peak"]) / 6144 * 100.0, 2)
                     ),
+                    "current_ma_mean": item.get("current_ma_mean"),
+                    "current_ma_peak": item.get("current_ma_peak"),
+                    "v_sut_v_mean": item.get("v_sut_v_mean"),
+                    "power_mw_mean": item.get("power_mw_mean"),
+                    "energy_uj": item.get("energy_uj"),
+                    "shunt_ohm": item.get("shunt_ohm"),
+                    "mcu_temp_c": item.get("mcu_temp_c"),
                     "payload_bytes": item.get("payload_bytes", 0),
                     "kem_validated": item.get("kem_validated"),
                     "msg_validated": item.get("msg_validated"),
@@ -387,7 +499,7 @@ def main() -> int:
         clk_label = int(blk["clock_mhz"]) if float(blk["clock_mhz"]).is_integer() else blk["clock_mhz"]
         prefix = f"{blk['algorithm']}_{blk['variant']}_{opt_clean}_{clk_label}MHz{suffix}"
         tel_path = os.path.join(exp_dir, "raw", f"telemetry_{prefix}.json")
-        expected_runs = 4 * blk["repetitions"]
+        expected_runs = 4 * (blk.get("warmup", 0) + blk["repetitions"])
 
         if args.resume and os.path.exists(tel_path):
             with open(tel_path, encoding="utf-8") as fh:
@@ -414,9 +526,8 @@ def main() -> int:
                 blk["repetitions"],
                 exp_dir,
                 blk,
-                use_la=args.use_la,
-                la_rate=la_rate,
-                la_driver=la_driver,
+                osc_cfg=osc_cfg,
+                la_cfg=la_cfg,
                 suffix=suffix,
             )
             if ok_coll and len(parsed_runs) >= expected_runs:

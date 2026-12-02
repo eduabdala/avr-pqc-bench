@@ -1,7 +1,18 @@
-## 4. Sumário estatístico (média, IC 95% t-Student, mediana, IQR e pilha)
+## 4. Sumário estatístico (média, IC 95% t-Student, mediana, IQR, pilha e energia)
+
+A tabela abaixo resume as métricas da campanha principal (`r LA_EXP`, já com
+eventuais rodadas de *warm-up* filtradas no tratamento). Para cada célula
+`algoritmo × variante × otimização × operação`, reportam-se tanto medidas
+paramétricas (média, desvio padrão e IC 95% $t$-Student) quanto robustas
+(mediana e IQR — essenciais nas células bimodais), além do pico de pilha em
+SRAM e, quando presentes (Fase 4 / DSOX1102G), energia média (`energy_uj`),
+corrente e potência.
 
 ```{r sumario}
 CHAVES <- c("algorithm", "variant", "optimization", "operation")
+for (col in c("energy_uj", "current_ma_mean", "power_mw_mean")) {
+  if (!col %in% names(df)) df[[col]] <- NA_real_
+}
 summ <- df |>
   group_by(across(all_of(CHAVES))) |>
   summarise(
@@ -9,15 +20,27 @@ summ <- df |>
     ci95_ms = if (n() > 1) qt(0.975, n() - 1) * sd(t_exec_ms) / sqrt(n()) else NA_real_,
     median_ms = median(t_exec_ms), iqr_ms = IQR(t_exec_ms),
     cv_pct = 100 * sd(t_exec_ms) / mean(t_exec_ms),
-    stack_peak_b = max(stack_peak), .groups = "drop"
+    stack_peak_b = max(stack_peak),
+    energy_uj = if (any(!is.na(energy_uj))) mean(energy_uj, na.rm = TRUE) else NA_real_,
+    energy_ci95_uj = if (sum(!is.na(energy_uj)) > 1) {
+      qt(0.975, sum(!is.na(energy_uj)) - 1) * sd(energy_uj, na.rm = TRUE) / sqrt(sum(!is.na(energy_uj)))
+    } else NA_real_,
+    current_ma = if (any(!is.na(current_ma_mean))) mean(current_ma_mean, na.rm = TRUE) else NA_real_,
+    power_mw = if (any(!is.na(power_mw_mean))) mean(power_mw_mean, na.rm = TRUE) else NA_real_,
+    .groups = "drop"
   ) |>
-  mutate(sram_free_pct = 100 * (6144 - stack_peak_b) / 6144,
-         energy_uj = NA_real_)  # pendente: calibração do resistor shunt
+  mutate(sram_free_pct = 100 * (6144 - stack_peak_b) / 6144)
 write_csv(summ, file.path(DIRS$out, "summary_bench.csv"), na = "")
 summ |> mutate(across(where(is.double), \(x) round(x, 2)))
 ```
 
 ## 5. Ocupação de memória Flash
+
+O gráfico a seguir compara a ocupação de memória Flash (extraída dos `.hex`
+compilados) frente ao limite físico de **48 KB** do ATmega4809. Todas as
+combinações com `-O3` e `-Os` cabem com folga no MCU; o impacto da otimização
+para tamanho (`-Os`) é particularmente relevante na variante de referência C do
+Kyber-512, que se aproxima mais do teto de Flash sob `-O3`.
 
 ```{r flash}
 fl <- flash |>
@@ -48,6 +71,14 @@ mostrar(salvar(fig_flash, "flash", alt = 2.2, slide = "slide_flash.png",
 ```
 
 ## 6. Latência por configuração e distribuição temporal
+
+O gráfico abaixo apresenta a latência média (± IC 95%) em escala logarítmica
+para as três operações do protocolo (`KeyGen`, `Encaps` e `Decaps`) nas quatro
+combinações de implementação e compilador. A separação vertical de quase duas
+ordens de grandeza evidencia que ambos os esquemas pós-quânticos (CTRU-Light e
+Kyber-512) são substancialmente mais rápidos que a linha de base clássica
+(`ECDH` secp256r1) no AVR de 8 bits, com o CTRU-Light `asm -O3` executando o
+ciclo completo em centenas de milissegundos contra vários segundos do ECDH.
 
 ```{r latencia}
 s_kem <- summ |>
@@ -183,15 +214,24 @@ mostrar(salvar(fig_histograma, "histogram_latency", alt = 3.9,
                slide = "slide_histogram_latency.png", slide_larg = 13, slide_alt = 7))
 ```
 
-No CTRU-Light, o polinômio secreto precisa ser inversível no anel; quando não
-é, o algoritmo descarta a amostra e sorteia de novo (*rejection sampling*). Isso
-cria dois grupos de tempo separados por $\Delta t \approx +10{,}07\text{ ms}$ no
-`KeyGen` e no `Encaps`. Reunindo as duas campanhas de analisador lógico com
-$N = 150$ (`N = 300` execuções por operação), o gráfico abaixo reúne **ambos os
-modos no mesmo painel** — comprimindo apenas a faixa vazia intermediária com um
-corte de eixo (`//`) — para que os **bins finos (`10 µs` no CTRU-Light e `20 µs`
-no Kyber-512)** e a **curva de densidade (KDE)** exibam tanto a forma interna de
-cada pico quanto a bimodalidade completa, com o eixo vertical iniciado em 0.
+A figura abaixo investiga a **bimodalidade** observada nas campanhas `#18` e
+`#19` ($N = 300$ execuções acumuladas em `asm -O3`), reunindo ambos os modos no
+mesmo painel (com um corte `//` comprimindo a faixa vazia intermediária) e
+revelando duas causas completamente distintas, confirmadas no código-fonte:
+
+- **CTRU-Light (`+10,07 ms` em `KeyGen` e `Encaps`):** contrariamente à hipótese
+  inicial de *rejection sampling* (que sequer existe em `crypto_kem_enc()`), a
+  inspeção de `src/firmware/pqc/ctru-light/asm/randombytes.c` mostrou que o
+  salto era causado pelo PRNG `surf()` do *vendor* com *buffer* de 64 bytes
+  rodando **dentro** da janela `PA0`. Como cada rodada `K + E` consome
+  $32 + 16 = 48$ bytes, `randombytes_regen()` disparava em ciclo exato de 4
+  rodadas (**50%** no `KeyGen` e **25%** no `Encaps`). Com a migração para o
+  *pool* externo (`rng_glue.c`), **esse segundo modo artificial é eliminado na
+  Fase 4**.
+- **Kyber-512 (`+6,7 ms` em `asm`):** bimodalidade **intrínseca ao algoritmo**
+  (*rejection sampling* no XOF `SHAKE-128` durante `matacc.c`, quando a
+  geração da matriz pública $A$ exige uma permutação extra de `KeccakP_1600`,
+  afetando `KeyGen`, `Encaps` e `Decaps` da mesma rodada simultaneamente).
 
 ```{r bimodalidade}
 # Combina as duas coletas completas de LA com N = 150 (total N = 300 por operação PQC)
@@ -311,10 +351,10 @@ fig_bimodalidade <- function() {
     mutate(
       x_plot = if_else(grupo == "a", med, med - desloc),
       rot_modo = case_when(
-        alg == "CTRU-Light" & grupo == "a" ~ paste0(tx("1\\textsuperscript{a}", "1\u00aa"), " tent."),
-        alg == "CTRU-Light" & grupo == "b" ~ "rejeição",
+        alg == "CTRU-Light" & grupo == "a" ~ "sem regen PRNG",
+        alg == "CTRU-Light" & grupo == "b" ~ "regen PRNG (+10 ms)",
         grupo == "a" ~ "principal",
-        TRUE ~ "secundário"
+        TRUE ~ "squeeze extra"
       ),
       texto = paste0(rot_modo, "\n", br(pct, 1), tx("\\%", "%"), " (n=", n, ")"),
       hj = if_else(grupo == "a", 1.05, -0.05)

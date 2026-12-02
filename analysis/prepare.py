@@ -72,22 +72,28 @@ def load_history(exp_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
         obs_csv = exp_dir / e / "raw" / "observations.csv"
         files = sorted(glob.glob(str(exp_dir / e / "raw" / "telemetry_*.json")))
         la_files = sorted(glob.glob(str(exp_dir / e / "raw" / "la_*.csv")))
-        algs_e, opts_e, n_e, has_t_la = set(), set(), 0, False
+        algs_e, opts_e, n_e, has_t_la, has_osc = set(), set(), 0, False, False
 
         if obs_csv.is_file():
             obs_df = add_telemetry_fields(pd.read_csv(obs_csv), files)
             n_e = len(obs_df)
             algs_e.update(obs_df["algorithm"].astype(str).unique())
             opts_e.update(obs_df["optimization"].astype(str).unique())
-            has_t_la = obs_df["t_pa0_ms"].notna().any()
+            has_t_la = "t_pa0_ms" in obs_df and obs_df["t_pa0_ms"].notna().any()
+            has_osc = ("energy_uj" in obs_df and obs_df["energy_uj"].notna().any()) or (
+                "t_osc_ms" in obs_df and obs_df["t_osc_ms"].notna().any()
+            )
             for i, r in enumerate(obs_df.to_dict(orient="records")):
                 t_exec = float(r["t_uart_ms"]) if pd.notna(r.get("t_uart_ms")) else np.nan
                 t_la = float(r["t_pa0_ms"]) if pd.notna(r.get("t_pa0_ms")) else np.nan
+                t_osc = float(r["t_osc_ms"]) if pd.notna(r.get("t_osc_ms")) else np.nan
+                lat = t_osc if not np.isnan(t_osc) else (t_la if not np.isnan(t_la) else t_exec)
                 rows.append({
                     **r, "experiment": e, "campaign_idx": idx, "seq": i,
+                    "is_warmup": bool(r["is_warmup"]) if pd.notna(r.get("is_warmup")) else False,
                     "stack_peak": r.get("stack_peak_b"),
-                    "t_exec_ms": t_exec, "t_la_ms": t_la,
-                    "latency_ms": t_la if not np.isnan(t_la) else t_exec,
+                    "t_osc_ms": t_osc, "t_exec_ms": t_exec, "t_la_ms": t_la,
+                    "latency_ms": lat,
                 })
             n_configs = int(obs_df[["algorithm", "variant", "optimization"]].drop_duplicates().shape[0])
         else:
@@ -102,21 +108,31 @@ def load_history(exp_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
                 for i, r in enumerate(data):
                     t_exec = float(r["t_exec_ms"])
                     t_la = float(r["t_la_ms"]) if r.get("t_la_ms") is not None else np.nan
+                    t_osc = float(r["t_osc_ms"]) if r.get("t_osc_ms") is not None else np.nan
                     if not np.isnan(t_la):
                         has_t_la = True
+                    if not np.isnan(t_osc) or r.get("energy_uj") is not None:
+                        has_osc = True
+                    lat = t_osc if not np.isnan(t_osc) else (t_la if not np.isnan(t_la) else t_exec)
                     rows.append({
                         **r, "experiment": e, "campaign_idx": idx, "seq": i,
                         "algorithm": m["alg"], "variant": m["variant"],
                         "optimization": opt, "clock_mhz": float(m["clk"] or 20),
                         "block": int(m["block"]) if m["block"] else 1,
-                        "operation": OPS[r["cmd"]], "t_exec_ms": t_exec, "t_la_ms": t_la,
-                        "latency_ms": t_la if not np.isnan(t_la) else t_exec,
+                        "is_warmup": bool(r.get("is_warmup", False)),
+                        "operation": OPS[r["cmd"]], "t_osc_ms": t_osc,
+                        "t_exec_ms": t_exec, "t_la_ms": t_la,
+                        "latency_ms": lat,
                     })
             n_configs = len(files)
 
         m_dt = re.match(r"exp_(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})\d{2}_(.+)_\d{4}", e)
         dt_str = f"{m_dt.group(3)}/{m_dt.group(2)} {m_dt.group(4)}:{m_dt.group(5)}" if m_dt else e
-        if has_t_la:
+        if has_osc and has_t_la:
+            metodo = "DSOX1102G + LA + UART"
+        elif has_osc:
+            metodo = "DSOX1102G + UART"
+        elif has_t_la:
             # O analisador suporta 24 MHz, mas as campanhas foram amostradas a
             # --la-rate (padrão 100 kHz); a taxa real vem do cabeçalho do CSV.
             taxas = set()
@@ -139,7 +155,22 @@ def load_history(exp_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
     return add_execution_order(pd.DataFrame(rows)), pd.DataFrame(campaigns)
 
 
-TELEMETRY_EXTRA = ["timestamp", "t_total_ms", "kem_rc", "ecdh_host_check", "rng_seed"]
+TELEMETRY_EXTRA = [
+    "timestamp",
+    "t_total_ms",
+    "t_osc_ms",
+    "is_warmup",
+    "current_ma_mean",
+    "current_ma_peak",
+    "v_sut_v_mean",
+    "power_mw_mean",
+    "energy_uj",
+    "shunt_ohm",
+    "mcu_temp_c",
+    "kem_rc",
+    "ecdh_host_check",
+    "rng_seed",
+]
 
 
 def add_telemetry_fields(obs: pd.DataFrame, files: list[str]) -> pd.DataFrame:
@@ -316,19 +347,32 @@ def load_flash(exp_dir: Path) -> pd.DataFrame:
 
 
 def select_main_experiment(hist: pd.DataFrame, requested: str | None = None) -> str:
-    """Seleciona a campanha principal de análise (fixada pelo usuário ou mais recente completa)."""
+    """Seleciona a campanha principal (fixada, mais recente com DSOX1102G, ou mais recente com LA)."""
     if requested:
         if requested not in set(hist["experiment"].unique()):
             raise SystemExit(f"[prepare] erro: experimento '{requested}' não encontrado em data/experiments/")
         return requested
 
-    la = hist[hist.t_la_ms.notna()]
-    perfil = la.groupby("experiment").agg(
-        n_alg=("algorithm", "nunique"), opts=("optimization", lambda s: set(s))
+    has_hw = hist["t_la_ms"].notna()
+    if "t_osc_ms" in hist:
+        has_hw |= hist["t_osc_ms"].notna()
+    if "energy_uj" in hist:
+        has_hw |= hist["energy_uj"].notna()
+
+    hw = hist[has_hw]
+    if hw.empty:
+        return LA_EXP
+    perfil = hw.groupby("experiment").agg(
+        n_alg=("algorithm", "nunique"),
+        opts=("optimization", lambda s: set(s)),
+        has_osc=("energy_uj", lambda s: s.notna().any()) if "energy_uj" in hw else ("experiment", lambda _: False),
     )
     principal = perfil[
         (perfil.n_alg >= 3) & perfil.opts.map(lambda o: {"-O3", "-Os"} <= o and "-O0" not in o)
     ]
+    osc_principal = principal[principal.has_osc]
+    if len(osc_principal):
+        return sorted(osc_principal.index)[-1]
     return sorted(principal.index)[-1] if len(principal) else LA_EXP
 
 
@@ -353,20 +397,23 @@ def main() -> None:
     hist.to_csv(out / "bench_history_tidy.csv", index=False)
     campaigns.to_csv(out / "campaigns_history.csv", index=False)
 
-    # Campanha principal: fixada via --experiment/MAIN_EXPERIMENT ou a mais recente completa de LA
-    # (sem -O0). A campanha complementar -O0 (com controles -O3) vai para bench_O0_tidy.csv.
-    la = hist[hist.t_la_ms.notna()]
-    perfil = la.groupby("experiment").agg(
+    # Campanha principal: fixada via --experiment/MAIN_EXPERIMENT ou a mais recente completa de hardware
+    # (prioriza osciloscópio DSOX1102G, fallback LA; sem -O0). A campanha -O0 vai para bench_O0_tidy.csv.
+    hw = hist[hist.t_osc_ms.notna() | hist.t_la_ms.notna()]
+    perfil = hw.groupby("experiment").agg(
         n_alg=("algorithm", "nunique"), opts=("optimization", lambda s: set(s)))
     la_exp = select_main_experiment(hist, requested=args.experiment)
 
-    df = hist[hist.experiment == la_exp].copy()
-    df["t_exec_ms"] = df["t_la_ms"]
+    # Descarta rodadas marcadas como is_warmup == True apenas no tratamento (mantidas no histórico).
+    not_warmup = ~hist["is_warmup"].fillna(False).astype(bool) if "is_warmup" in hist else pd.Series(True, index=hist.index)
+
+    df = hist[(hist.experiment == la_exp) & not_warmup].copy()
+    df["t_exec_ms"] = df["latency_ms"]
     df.to_csv(out / "bench_tidy.csv", index=False)
 
     o0_exps = sorted(perfil[perfil.opts.map(lambda o: "-O0" in o)].index)
-    o0 = hist[hist.experiment == o0_exps[-1]].copy() if o0_exps else hist.iloc[0:0].copy()
-    o0["t_exec_ms"] = o0["t_la_ms"]
+    o0 = hist[(hist.experiment == o0_exps[-1]) & not_warmup].copy() if o0_exps else hist.iloc[0:0].copy()
+    o0["t_exec_ms"] = o0["latency_ms"]
     o0.to_csv(out / "bench_O0_tidy.csv", index=False)
 
     falhas = sorted(glob.glob(str(exp_dir / "exp_*" / "raw" / "build_failures.csv")))
@@ -376,9 +423,9 @@ def main() -> None:
                                                "clock_mhz", "reason", "src"]))
     bf.to_csv(out / "build_failures.csv", index=False)
 
-    sub = hist[(hist.experiment == la_exp) & (hist.variant == "asm") & (hist.optimization == "-O3")]
+    sub = hist[(hist.experiment == la_exp) & not_warmup & (hist.variant == "asm") & (hist.optimization == "-O3")]
     overhead = sub.groupby(["algorithm", "operation"]).agg(
-        la_gpio_ms=("t_la_ms", "mean"),
+        la_gpio_ms=("latency_ms", "mean"),
         uart_host_ms=("t_exec_ms", "mean"),
         payload_bytes=("payload_bytes", "first"),
     ).reset_index()

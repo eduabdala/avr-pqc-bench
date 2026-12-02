@@ -44,7 +44,9 @@ uECC_VLI_API void uECC_vli_clear(uECC_word_t *vli, wordcount_t num_words) {
         : [num] "r" (num_words)
         :
     #if (uECC_MAX_WORDS != uECC_MIN_WORDS)
-          "r30", "r31", "cc"
+          "r30", "r31", "cc", "memory"
+    #else
+          "memory"
     #endif
     );
 }
@@ -67,7 +69,7 @@ uECC_VLI_API void uECC_vli_set(uECC_word_t *dest, const uECC_word_t *src, wordco
         "1: \n\t"
         : "+x" (d), "+y" (src)
         : [num] "r" ((uint8_t)(num_words * 2))
-        : "r0"
+        : "r0", "memory"
     #if (uECC_MAX_WORDS != uECC_MIN_WORDS)
           , "r30", "r31", "cc"
     #endif
@@ -102,10 +104,10 @@ uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {
         : "+x" (v)
     #if (uECC_MAX_WORDS != uECC_MIN_WORDS)
         : [num] "r" (num_words), [jump] "r" ((uint8_t)(3 * (num_words - 1)))
-        : "r0", "r30", "r31", "cc"
+        : "r0", "r30", "r31", "cc", "memory"
     #else
         : [num] "r" (num_words)
-        : "r0", "cc"
+        : "r0", "cc", "memory"
     #endif
     );
 }
@@ -136,6 +138,8 @@ uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
         "ldi r31, pm_hi8(add_%=_" STR(uECC_MAX_WORDS) ") \n\t"
         "sub r30, %[num] \n\t"
         "sbc r31, __zero_reg__ \n\t"
+    #else
+        "movw r30, %A[result] \n\t"
     #endif
 
         "clc \n\t"
@@ -152,7 +156,7 @@ uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
         : "+x" (left), "+y" (right),
           [clb] "=&r" (carry), [rb] "=&r" (right_byte)
         : [result] "r" (r), [num] "r" ((uint8_t)(num_words * 2))
-        : "r30", "r31", "cc"
+        : "r30", "r31", "cc", "memory"
     );
     return carry;
 }
@@ -183,6 +187,8 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
         "ldi r31, pm_hi8(sub_%=_" STR(uECC_MAX_WORDS) ") \n\t"
         "sub r30, %[num] \n\t"
         "sbc r31, __zero_reg__ \n\t"
+    #else
+        "movw r30, %A[result] \n\t"
     #endif
 
         "clc \n\t"
@@ -199,7 +205,7 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
         : "+x" (left), "+y" (right),
           [clb] "=&r" (carry), [rb] "=&r" (right_byte)
         : [result] "r" (r), [num] "r" ((uint8_t)(num_words * 2))
-        : "r30", "r31", "cc"
+        : "r30", "r31", "cc", "memory"
     );
     return carry;
 }
@@ -256,7 +262,7 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
         : "r" (r18)
         : "r0", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10",
           "r11", "r12", "r13", "r14", "r15", "r16", "r17", "r19", "r20",
-          "r21", "r22", "r23", "r24", "r25", "cc"
+          "r21", "r22", "r23", "r24", "r25", "cc", "memory"
     );
 }
 #define asm_mult 1
@@ -308,7 +314,7 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
         : "r" (r20)
         : "r0", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10",
           "r11", "r12", "r13", "r14", "r15", "r16", "r17", "r18", "r19",
-          "r21", "r22", "r23", "r24", "r25", "r28", "r29", "cc"
+          "r21", "r22", "r23", "r24", "r25", "r28", "r29", "cc", "memory"
     );
 }
 #define asm_square 1
@@ -859,7 +865,7 @@ uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
         : "+z" (r), "+x" (left), "+y" (right), [i] "+r" (num_words),
             [carry] "+r" (carry), [left] "=&r" (left_byte), [right] "=&r" (right_byte)
         :
-        : "cc"
+        : "cc", "memory"
     );
     return carry;
 }
@@ -892,7 +898,7 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
         : "+z" (r), "+x" (left), "+y" (right), [i] "+r" (num_words),
             [borrow] "+r" (borrow), [left] "=&r" (left_byte), [right] "=&r" (right_byte)
         :
-        : "cc"
+        : "cc", "memory"
     );
     return borrow;
 }
@@ -905,14 +911,13 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
                                 const uECC_word_t *left,
                                 const uECC_word_t *right,
                                 wordcount_t num_words) {
-    volatile uECC_word_t *r = result;
-    uint8_t r0 = 0;
-    uint8_t r1 = 0;
-    uint8_t r2 = 0;
-    uint8_t zero = 0;
-    uint8_t k, i;
+    uint8_t r0, r1, r2, zero, k, i;
 
     __asm__ volatile (
+        "eor %[r0], %[r0] \n\t"
+        "eor %[r1], %[r1] \n\t"
+        "eor %[r2], %[r2] \n\t"
+        "eor %[zero], %[zero] \n\t"
         "ldi %[k], 1 \n\t" /* k = 1; k < num_words; ++k */
 
         "1: \n\t"
@@ -987,11 +992,11 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
         "eor r1, r1 \n\t" /* fix r1 to be 0 again */
 
         : "+z" (result), "+x" (left), "+y" (right),
-          [r0] "+r" (r0), [r1] "+r" (r1), [r2] "+r" (r2),
-          [zero] "+r" (zero), [num] "+r" (num_words),
-          [k] "=&r" (k), [i] "=&r" (i)
+          [r0] "=&r" (r0), [r1] "=&r" (r1), [r2] "=&r" (r2),
+          [zero] "=&r" (zero), [num] "+r" (num_words),
+          [k] "=&d" (k), [i] "=&d" (i)
         :
-        : "r0", "cc"
+        : "r0", "cc", "memory"
     );
 }
 #define asm_mult 1
@@ -1002,13 +1007,13 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
                                   const uECC_word_t *left,
                                   wordcount_t num_words) {
     volatile uECC_word_t *r = result;
-    uint8_t r0 = 0;
-    uint8_t r1 = 0;
-    uint8_t r2 = 0;
-    uint8_t zero = 0;
-    uint8_t k;
+    uint8_t r0, r1, r2, zero, k;
 
     __asm__ volatile (
+        "eor %[r0], %[r0] \n\t"
+        "eor %[r1], %[r1] \n\t"
+        "eor %[r2], %[r2] \n\t"
+        "eor %[zero], %[zero] \n\t"
         "ldi %[k], 1 \n\t" /* k = 1; k < num_words * 2; ++k */
 
         "1: \n\t"
@@ -1076,11 +1081,11 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
         "eor r1, r1 \n\t" /* fix r1 to be 0 again */
 
         : [result] "+r" (r),
-          [r0] "+r" (r0), [r1] "+r" (r1), [r2] "+r" (r2), [zero] "+r" (zero),
-          [k] "=&a" (k)
+          [r0] "=&r" (r0), [r1] "=&r" (r1), [r2] "=&r" (r2), [zero] "=&r" (zero),
+          [k] "=&d" (k)
         : [orig] "r" (left), [max] "r" ((uint8_t)(2 * num_words)),
           [num] "r" (num_words)
-        : "r0", "r26", "r27", "r30", "r31", "cc"
+        : "r0", "r26", "r27", "r30", "r31", "cc", "memory"
     );
 }
 #define asm_square 1

@@ -29,12 +29,36 @@ operations:
 # Design of experiments (randomized complete block plan -> experiment.csv)
 design: full      # "full" (pyDOE3 fullfact) or "fracfact" (needs fraction_generator)
 # fraction_generator: "a b c abc"   # only for design: fracfact (2-level only)
-iterations: 30    # total repetitions per configuration (split across blocks)
+iterations: 30    # measured experimental repetitions per configuration (split across blocks)
 blocks: 5         # Flash blocks per configuration (shuffled across all configs)
+warmup: 3         # extra warm-up rounds per block (recorded with is_warmup=true, filtered in analysis)
 seed: null        # null = draw a fresh random seed on every run (logged in experiment.csv)
 
-# Bench hardware & logic analyzer
+# Bench serial transport
 serial_port: "/dev/ttyACM0"
 baud: 115200
-la_rate_hz: 100000
-la_driver: "fx2lafw"
+
+# Primary bench instrument: Keysight InfiniiVision DSOX1102G (USBTMC / SCPI)
+# Parallel 2-channel capture (default mode: "shunt_trigger"):
+#   CH1 -> shunt / current-sense voltage (energy)
+#   CH2 -> PA0 / D2 trigger & timing window (replaces logic analyzer)
+oscilloscope:
+  enabled: true
+  model: "Keysight InfiniiVision DSOX1102G"
+  device: "/dev/usbtmc0"
+  mode: "shunt_trigger"   # "shunt_trigger" (CH1=shunt, CH2=PA0) or "diff" (CH1=S+, CH2=S-, EXT=PA0)
+  shunt_ohm: 10.0         # precision shunt resistor (Ohms)
+  shunt_gain: 1.0         # voltage gain (1.0 for direct shunt; e.g. 20.0/50.0 for INA180/current-sense amp)
+  vdd_v: 5.0              # regulated SUT supply rail (V)
+  probe_attenuation: 1.0  # probe attenuation factor (1.0 or 10.0)
+  v_scale_v: 0.05         # CH1 vertical scale (V/div)
+  trig_level_v: 2.5       # rising-edge trigger threshold on PA0 (V)
+  points: 20000           # waveform points per channel (16-bit WORD HRES)
+  shunt_offset_v: 0.0     # optional calibrated zero-current offset (V)
+  save_waveforms: true    # persist per-operation raw/osc_*.csv traces
+
+# Optional validation instrument: USB logic analyzer (sigrok-cli)
+logic_analyzer:
+  enabled: false
+  rate_hz: 1000000        # 1 MHz (1 us resolution) when enabled for cross-validation
+  driver: "fx2lafw"
