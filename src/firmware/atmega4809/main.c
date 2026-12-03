@@ -219,10 +219,12 @@ void harness_rng_read(uint8_t *buf, size_t n) {
 }
 
 static void adc_entropy_init(void) {
+    /* Configure ADC0 on internal temperature sensor with 1.1 V VREF, but keep
+     * ADC0 disabled until needed so it does not draw current inside PA0 window. */
     VREF.CTRLA = (VREF.CTRLA & ~VREF_ADC0REFSEL_gm) | VREF_ADC0REFSEL_1V1_gc;
     ADC0.CTRLC = ADC_PRESC_DIV16_gc | ADC_REFSEL_INTREF_gc | ADC_SAMPCAP_bm;
     ADC0.MUXPOS = ADC_MUXPOS_TEMPSENSE_gc;
-    ADC0.CTRLA = ADC_ENABLE_bm;
+    ADC0.CTRLA = 0;
 }
 
 static uint8_t adc_noise_byte(void) {
@@ -239,9 +241,11 @@ static uint8_t adc_noise_byte(void) {
 /* Refill before each K/E/D (outside the window); the host seed is used once. */
 static void rng_refill(void) {
     if (!host_seed_ok) {
+        ADC0.CTRLA = ADC_ENABLE_bm;
         for (uint8_t i = 0; i < RNG_POOL_SIZE; i++) {
             rng_pool[i] = adc_noise_byte();
         }
+        ADC0.CTRLA = 0;
     }
     host_seed_ok = 0;
     rng_idx = 0;
@@ -260,7 +264,8 @@ static void do_seed(void) {
 /* Read calibrated ATmega4809 internal die temperature (0.1 C units, signed i16)
  * using SIGROW.TEMPSENSE0/1 with the 1.1 V internal reference (outside PA0). */
 static int16_t adc_temp_c_x10(void) {
-    /* Discard first conversion, average next 4 conversions. */
+    ADC0.CTRLA = ADC_ENABLE_bm;
+    /* Discard first conversion after enabling ADC, average next 4 conversions. */
     ADC0.COMMAND = ADC_STCONV_bm;
     while (!(ADC0.INTFLAGS & ADC_RESRDY_bm)) { }
     (void)ADC0.RES;
@@ -271,6 +276,7 @@ static int16_t adc_temp_c_x10(void) {
         while (!(ADC0.INTFLAGS & ADC_RESRDY_bm)) { }
         acc += ADC0.RES;
     }
+    ADC0.CTRLA = 0;
     uint16_t adc_avg = (uint16_t)((acc + 2u) >> 2);
     int8_t sigrow_offset = (int8_t)SIGROW.TEMPSENSE1;
     uint8_t sigrow_gain = SIGROW.TEMPSENSE0;

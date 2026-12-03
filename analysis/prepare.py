@@ -159,6 +159,7 @@ TELEMETRY_EXTRA = [
     "timestamp",
     "t_total_ms",
     "t_osc_ms",
+    "id_ref_ms",
     "is_warmup",
     "current_ma_mean",
     "current_ma_peak",
@@ -166,6 +167,7 @@ TELEMETRY_EXTRA = [
     "power_mw_mean",
     "energy_uj",
     "shunt_ohm",
+    "osc_clipped_samples",
     "mcu_temp_c",
     "kem_rc",
     "ecdh_host_check",
@@ -346,12 +348,18 @@ def load_flash(exp_dir: Path) -> pd.DataFrame:
     return flash
 
 
-def select_main_experiment(hist: pd.DataFrame, requested: str | None = None) -> str:
-    """Seleciona a campanha principal (fixada, mais recente com DSOX1102G, ou mais recente com LA)."""
+def select_main_experiment(hist: pd.DataFrame, requested: str | None = None, exp_dir: Path | None = None) -> str:
+    """Seleciona a campanha principal: fixada > última 'final' completa > última DSOX1102G completa > última LA."""
     if requested:
         if requested not in set(hist["experiment"].unique()):
             raise SystemExit(f"[prepare] erro: experimento '{requested}' não encontrado em data/experiments/")
         return requested
+
+    phase_map: dict[str, str] = {}
+    if exp_dir is not None and (exp_dir / "catalog.csv").is_file():
+        cat = pd.read_csv(exp_dir / "catalog.csv")
+        if "phase" in cat:
+            phase_map = dict(zip(cat["experiment"], cat["phase"]))
 
     has_hw = hist["t_la_ms"].notna()
     if "t_osc_ms" in hist:
@@ -370,6 +378,9 @@ def select_main_experiment(hist: pd.DataFrame, requested: str | None = None) -> 
     principal = perfil[
         (perfil.n_alg >= 3) & perfil.opts.map(lambda o: {"-O3", "-Os"} <= o and "-O0" not in o)
     ]
+    final_principal = principal[principal.index.map(lambda e: phase_map.get(e) == "final")]
+    if len(final_principal):
+        return sorted(final_principal.index)[-1]
     osc_principal = principal[principal.has_osc]
     if len(osc_principal):
         return sorted(osc_principal.index)[-1]
@@ -402,7 +413,7 @@ def main() -> None:
     hw = hist[hist.t_osc_ms.notna() | hist.t_la_ms.notna()]
     perfil = hw.groupby("experiment").agg(
         n_alg=("algorithm", "nunique"), opts=("optimization", lambda s: set(s)))
-    la_exp = select_main_experiment(hist, requested=args.experiment)
+    la_exp = select_main_experiment(hist, requested=args.experiment, exp_dir=exp_dir)
 
     # Descarta rodadas marcadas como is_warmup == True apenas no tratamento (mantidas no histórico).
     not_warmup = ~hist["is_warmup"].fillna(False).astype(bool) if "is_warmup" in hist else pd.Series(True, index=hist.index)

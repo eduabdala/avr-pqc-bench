@@ -13,11 +13,12 @@
 #   snakemake -j1 analysis      # Run only catalog -> prepare -> Quarto/R
 #   snakemake -j1 slides        # Build Marp slides (docs/build/slides/)
 #   snakemake -j1 paper         # Build ACM paper (docs/build/paper/main.pdf)
-#   snakemake -j1 osc_check     # Check USBTMC connection (*IDN?) to Keysight DSOX1102G
-#   snakemake -j1 osc_test      # Run 1-round BM smoke test with Keysight DSOX1102G
-#   snakemake -j1 bench         # Run hardware bench campaign (DSOX1102G)
-#   snakemake -j1 experiment    # Bench campaign + update analysis
-#   snakemake -j1 experiment_O0 # Complementary -O0 vs. -O3 bench campaign
+#   snakemake -j1 osc_check        # Check USBTMC connection (*IDN?) to Keysight DSOX1102G
+#   snakemake -j1 osc_test         # Run 1-round BM smoke test with Keysight DSOX1102G
+#   snakemake -j1 bench            # Run pilot hardware bench campaign (DSOX1102G)
+#   snakemake -j1 experiment       # Pilot bench campaign + update analysis
+#   snakemake -j1 experiment_final # Archival final campaign (clean git + code/ + SHA256SUMS) + analysis
+#   snakemake -j1 experiment_O0    # Complementary -O0 vs. -O3 bench campaign
 #   snakemake -j1 clean         # Clean generated artifacts across all domains
 # =============================================================================
 
@@ -86,45 +87,76 @@ rule osc_test:
     params:
         port=config.get("port", config.get("serial_port", "/dev/ttyACM0")),
         osc_dev=config.get("osc_dev", OSC_CFG.get("device", "/dev/usbtmc0")),
-        osc_mode=config.get("osc_mode", OSC_CFG.get("mode", "shunt_trigger")),
+        osc_mode=config.get("osc_mode", OSC_CFG.get("mode", "highside_vdrop")),
         shunt_ohm=config.get("shunt_ohm", OSC_CFG.get("shunt_ohm", 10.0)),
         shunt_gain=config.get("shunt_gain", OSC_CFG.get("shunt_gain", 1.0)),
+        vdd_v=config.get("vdd_v", OSC_CFG.get("vdd_v", 5.0)),
         warmup=config.get("warmup", 3),
+        alg=config.get("alg", "kyber512"),
+        variant=config.get("variant", "asm"),
+        opt=config.get("opt", "-O3"),
     shell:
-        "make -C src osc-test PORT={params.port} OSC_DEV={params.osc_dev} OSC_MODE={params.osc_mode} SHUNT_OHM={params.shunt_ohm} SHUNT_GAIN={params.shunt_gain} WARMUP={params.warmup}"
+        "make -C src osc-test PORT={params.port} OSC_DEV={params.osc_dev} OSC_MODE={params.osc_mode} SHUNT_OHM={params.shunt_ohm} SHUNT_GAIN={params.shunt_gain} VDD_V={params.vdd_v} WARMUP={params.warmup} ALG={params.alg} VARIANT={params.variant} OPT={params.opt}"
 
 
 rule bench:
     params:
         port=config.get("port", config.get("serial_port", "/dev/ttyACM0")),
         osc_dev=config.get("osc_dev", OSC_CFG.get("device", "/dev/usbtmc0")),
-        osc_mode=config.get("osc_mode", OSC_CFG.get("mode", "shunt_trigger")),
+        osc_mode=config.get("osc_mode", OSC_CFG.get("mode", "highside_vdrop")),
         shunt_ohm=config.get("shunt_ohm", OSC_CFG.get("shunt_ohm", 10.0)),
         shunt_gain=config.get("shunt_gain", OSC_CFG.get("shunt_gain", 1.0)),
+        vdd_v=config.get("vdd_v", OSC_CFG.get("vdd_v", 5.0)),
         n=config.get("iterations", 30),
         warmup=config.get("warmup", 3),
         seed=config.get("seed") or "",
         blocks=config.get("blocks", 5),
-        tag=config.get("tag", "campanha_dsox1102g"),
+        phase=config.get("phase", "pilot"),
+        tag=config.get("tag", "dsox1102g"),
+        snapshot_code=int(bool(config.get("snapshot_code", False))),
     shell:
-        "make -C src bench PORT={params.port} OSC_DEV={params.osc_dev} OSC_MODE={params.osc_mode} SHUNT_OHM={params.shunt_ohm} SHUNT_GAIN={params.shunt_gain} ITERATIONS={params.n} WARMUP={params.warmup} SEED={params.seed} BLOCKS={params.blocks} TAG={params.tag}"
+        "make -C src bench PORT={params.port} PHASE={params.phase} OSC_DEV={params.osc_dev} OSC_MODE={params.osc_mode} SHUNT_OHM={params.shunt_ohm} SHUNT_GAIN={params.shunt_gain} VDD_V={params.vdd_v} ITERATIONS={params.n} WARMUP={params.warmup} SEED={params.seed} BLOCKS={params.blocks} SNAPSHOT_CODE={params.snapshot_code} TAG={params.tag}"
 
 
 rule experiment:
     params:
         port=config.get("port", config.get("serial_port", "/dev/ttyACM0")),
         osc_dev=config.get("osc_dev", OSC_CFG.get("device", "/dev/usbtmc0")),
-        osc_mode=config.get("osc_mode", OSC_CFG.get("mode", "shunt_trigger")),
+        osc_mode=config.get("osc_mode", OSC_CFG.get("mode", "highside_vdrop")),
         shunt_ohm=config.get("shunt_ohm", OSC_CFG.get("shunt_ohm", 10.0)),
         shunt_gain=config.get("shunt_gain", OSC_CFG.get("shunt_gain", 1.0)),
+        vdd_v=config.get("vdd_v", OSC_CFG.get("vdd_v", 5.0)),
         n=config.get("iterations", 30),
         warmup=config.get("warmup", 3),
         seed=config.get("seed") or "",
         blocks=config.get("blocks", 5),
-        tag=config.get("tag", "campanha_dsox1102g"),
+        phase=config.get("phase", "pilot"),
+        tag=config.get("tag", "dsox1102g"),
+        snapshot_code=int(bool(config.get("snapshot_code", False))),
     shell:
         r"""
-        make -C src bench PORT={params.port} OSC_DEV={params.osc_dev} OSC_MODE={params.osc_mode} SHUNT_OHM={params.shunt_ohm} SHUNT_GAIN={params.shunt_gain} ITERATIONS={params.n} WARMUP={params.warmup} SEED={params.seed} BLOCKS={params.blocks} TAG={params.tag}
+        make -C src bench PORT={params.port} PHASE={params.phase} OSC_DEV={params.osc_dev} OSC_MODE={params.osc_mode} SHUNT_OHM={params.shunt_ohm} SHUNT_GAIN={params.shunt_gain} VDD_V={params.vdd_v} ITERATIONS={params.n} WARMUP={params.warmup} SEED={params.seed} BLOCKS={params.blocks} SNAPSHOT_CODE={params.snapshot_code} TAG={params.tag}
+        make -C src design
+        snakemake -s analysis/Snakefile --nolock -j1
+        """
+
+
+rule experiment_final:
+    params:
+        port=config.get("port", config.get("serial_port", "/dev/ttyACM0")),
+        osc_dev=config.get("osc_dev", OSC_CFG.get("device", "/dev/usbtmc0")),
+        osc_mode=config.get("osc_mode", OSC_CFG.get("mode", "highside_vdrop")),
+        shunt_ohm=config.get("shunt_ohm", OSC_CFG.get("shunt_ohm", 10.0)),
+        shunt_gain=config.get("shunt_gain", OSC_CFG.get("shunt_gain", 1.0)),
+        vdd_v=config.get("vdd_v", OSC_CFG.get("vdd_v", 5.0)),
+        n=config.get("iterations", 30),
+        warmup=config.get("warmup", 3),
+        seed=config.get("seed") or "",
+        blocks=config.get("blocks", 5),
+        tag=config.get("tag", "dsox1102g"),
+    shell:
+        r"""
+        make -C src bench-final PORT={params.port} OSC_DEV={params.osc_dev} OSC_MODE={params.osc_mode} SHUNT_OHM={params.shunt_ohm} SHUNT_GAIN={params.shunt_gain} VDD_V={params.vdd_v} ITERATIONS={params.n} WARMUP={params.warmup} SEED={params.seed} BLOCKS={params.blocks} TAG={params.tag}
         make -C src design
         snakemake -s analysis/Snakefile --nolock -j1
         """
@@ -134,16 +166,18 @@ rule experiment_O0:
     params:
         port=config.get("port", config.get("serial_port", "/dev/ttyACM0")),
         osc_dev=config.get("osc_dev", OSC_CFG.get("device", "/dev/usbtmc0")),
-        osc_mode=config.get("osc_mode", OSC_CFG.get("mode", "shunt_trigger")),
+        osc_mode=config.get("osc_mode", OSC_CFG.get("mode", "highside_vdrop")),
         shunt_ohm=config.get("shunt_ohm", OSC_CFG.get("shunt_ohm", 10.0)),
         shunt_gain=config.get("shunt_gain", OSC_CFG.get("shunt_gain", 1.0)),
+        vdd_v=config.get("vdd_v", OSC_CFG.get("vdd_v", 5.0)),
         n=config.get("iterations", 30),
         warmup=config.get("warmup", 3),
         seed=config.get("seed") or "",
         blocks=config.get("blocks", 5),
+        phase=config.get("phase", "pilot"),
     shell:
         r"""
-        make -C src bench-O0 PORT={params.port} OSC_DEV={params.osc_dev} OSC_MODE={params.osc_mode} SHUNT_OHM={params.shunt_ohm} SHUNT_GAIN={params.shunt_gain} ITERATIONS={params.n} WARMUP={params.warmup} SEED={params.seed} BLOCKS={params.blocks}
+        make -C src bench-O0 PORT={params.port} PHASE={params.phase} OSC_DEV={params.osc_dev} OSC_MODE={params.osc_mode} SHUNT_OHM={params.shunt_ohm} SHUNT_GAIN={params.shunt_gain} VDD_V={params.vdd_v} ITERATIONS={params.n} WARMUP={params.warmup} SEED={params.seed} BLOCKS={params.blocks}
         snakemake -s analysis/Snakefile --nolock -j1
         """
 

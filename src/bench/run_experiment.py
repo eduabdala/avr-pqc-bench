@@ -30,7 +30,7 @@ _SRC_DIR = str(Path(__file__).resolve().parent.parent)
 if _SRC_DIR not in sys.path:
     sys.path.insert(0, _SRC_DIR)
 
-from bench import BENCH_DIR, DEFAULT_CONFIG, DEFAULT_EXPERIMENTS_DIR  # noqa: E402
+from bench import BENCH_DIR, DEFAULT_CONFIG, DEFAULT_EXPERIMENTS_DIR, REPO_ROOT  # noqa: E402
 from bench.design import (  # noqa: E402
     build_experiment_plan,
     load_config,
@@ -39,9 +39,20 @@ from bench.design import (  # noqa: E402
 )
 from bench.firmware import (  # noqa: E402
     FLASH_TOTAL_B,
+    SRAM_TOTAL_B,
     build_firmware,
     flash_firmware,
     hex_flash_bytes,
+    query_tool_version,
+)
+from bench.oscilloscope import KeysightDSOX1102G  # noqa: E402
+from bench.provenance import (  # noqa: E402
+    collect_git_info,
+    collect_host_info,
+    copy_config_snapshot,
+    write_code_snapshot,
+    write_metadata,
+    write_sha256sums,
 )
 
 TRIGGER_SCRIPT = str(BENCH_DIR / "trigger.py")
@@ -60,6 +71,7 @@ OBS_FIELDS = [
     "clock_mhz",
     "operation",
     "t_osc_ms",
+    "id_ref_ms",
     "t_pa0_ms",
     "t_uart_ms",
     "cycles_pa0",
@@ -71,6 +83,7 @@ OBS_FIELDS = [
     "power_mw_mean",
     "energy_uj",
     "shunt_ohm",
+    "osc_clipped_samples",
     "mcu_temp_c",
     "payload_bytes",
     "kem_validated",
@@ -86,10 +99,14 @@ def combo_key(row: dict) -> tuple[str, str, str, int | float]:
     return (row["algorithm"], row["variant"], row["optimization"], row["clock_mhz"])
 
 
-def create_experiment_dir(tag: str = "", base_dir: Path = DEFAULT_EXPERIMENTS_DIR) -> str:
+def create_experiment_dir(
+    tag: str = "",
+    phase: str = "pilot",
+    base_dir: Path = DEFAULT_EXPERIMENTS_DIR,
+) -> str:
     now_str = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
     suffix = f"{random.SystemRandom().randint(1000, 9999)}"
-    label = f"bench_{tag}" if tag else "bench"
+    label = f"{phase}_{tag}" if tag else phase
     exp_dir = base_dir / f"exp_{now_str}_{label}_{suffix}"
     (exp_dir / "raw").mkdir(parents=True, exist_ok=True)
     (exp_dir / "bin").mkdir(parents=True, exist_ok=True)
@@ -108,6 +125,7 @@ def write_schedule(path: str, schedule: list[dict]) -> None:
         "warmup",
         "seed",
         "status",
+        "attempts",
         "started_at",
         "finished_at",
     ]
@@ -124,6 +142,7 @@ def run_hardware_collection(
     osc_cfg: dict | None = None,
     la_cfg: dict | None = None,
     suffix: str = "",
+    baseline_out: str | None = None,
 ) -> tuple[bool, list[dict]]:
     """Invoke trigger.py for one block and preserve raw telemetry, scope/LA traces, and logs."""
     opt_clean = blk["optimization"].lstrip("-")
@@ -149,6 +168,8 @@ def run_hardware_collection(
         "Sensor Temp: 24.8C",
         "--alg",
         blk["algorithm"],
+        "--variant",
+        blk["variant"],
         "--opt",
         blk["optimization"],
         "--timeout",
@@ -183,6 +204,8 @@ def run_hardware_collection(
         )
         if osc_cfg.get("save_waveforms"):
             cmd.extend(["--osc-dir", os.path.join(exp_dir, "raw", f"osc_{prefix}")])
+        if baseline_out:
+            cmd.extend(["--baseline-out", baseline_out])
 
     if la_cfg:
         la_csv = os.path.join(exp_dir, "raw", f"la_{prefix}.csv")
@@ -270,13 +293,19 @@ def main() -> int:
     ap.add_argument("--blocks", type=int, default=None, help="Flash blocks per config")
     ap.add_argument("--warmup", type=int, default=None, help="Extra warm-up rounds per block (tagged is_warmup=true, separate from -n)")
     ap.add_argument("--seed", type=int, default=None, help="Optional fixed seed (default: random every run)")
+    ap.add_argument("--phase", choices=["pilot", "final", "exploratory"], default=None, help="Experiment phase (default: config.yaml phase)")
     ap.add_argument("--tag", default="", help="Optional label appended to campaign directory name")
+    ap.add_argument("--notes", default="", help="Optional operator notes recorded in metadata.json")
+    ap.add_argument("--snapshot-code", action="store_true", help="Freeze src/, Snakefile, analysis/ + git diff in exp_dir/code/ (always on for --phase final)")
+    ap.add_argument("--require-clean-git", action="store_true", help="Abort if git working tree has uncommitted changes (always on for --phase final unless --allow-dirty-git)")
+    ap.add_argument("--allow-dirty-git", action="store_true", help="Permit --phase final even with uncommitted changes")
 
     # Keysight DSOX1102G oscilloscope overrides
     ap.add_argument("--osc-dev", default=None, help="USBTMC device path (default: config.yaml oscilloscope.device)")
-    ap.add_argument("--osc-mode", choices=["shunt_trigger", "diff"], default=None)
+    ap.add_argument("--osc-mode", choices=["highside_vdrop", "shunt_trigger", "diff"], default=None)
     ap.add_argument("--shunt-ohm", type=float, default=None)
     ap.add_argument("--shunt-gain", type=float, default=None)
+    ap.add_argument("--vdd", type=float, default=None, help="Measured regulated supply voltage S+ (V)")
     ap.add_argument("--no-osc", action="store_true", help="Disable Keysight DSOX1102G capture")
 
     # Optional logic analyzer validation overrides
@@ -292,7 +321,19 @@ def main() -> int:
     args = ap.parse_args()
 
     cfg = load_config(args.config)
+    phase = args.phase or str(cfg.get("phase", "pilot"))
+    do_snapshot = bool(args.snapshot_code or phase == "final")
+    require_clean = bool((args.require_clean_git or phase == "final") and not args.allow_dirty_git)
     port = args.port or cfg.get("serial_port", "/dev/ttyACM0")
+
+    git_info = collect_git_info(REPO_ROOT)
+    if require_clean and git_info.get("dirty"):
+        print(
+            "!! [ERROR] Refusing to start archival run with dirty git working tree.\n"
+            "!! Commit your changes first (or pass --allow-dirty-git to override).",
+            file=sys.stderr,
+        )
+        return 1
 
     # Resolve oscilloscope config (primary instrument)
     osc_raw = dict(cfg.get("oscilloscope") or {})
@@ -301,12 +342,12 @@ def main() -> int:
     if osc_enabled:
         osc_cfg = {
             "device": args.osc_dev or osc_raw.get("device", "/dev/usbtmc0"),
-            "mode": args.osc_mode or osc_raw.get("mode", "shunt_trigger"),
+            "mode": args.osc_mode or osc_raw.get("mode", "highside_vdrop"),
             "shunt_ohm": args.shunt_ohm if args.shunt_ohm is not None else float(osc_raw.get("shunt_ohm", 10.0)),
             "shunt_gain": args.shunt_gain if args.shunt_gain is not None else float(osc_raw.get("shunt_gain", 1.0)),
-            "vdd_v": float(osc_raw.get("vdd_v", 5.0)),
+            "vdd_v": args.vdd if args.vdd is not None else float(osc_raw.get("vdd_v", 5.0)),
             "probe_attenuation": float(osc_raw.get("probe_attenuation", 1.0)),
-            "v_scale_v": float(osc_raw.get("v_scale_v", 0.05)),
+            "v_scale_v": float(osc_raw.get("v_scale_v", 0.10)),
             "trig_level_v": float(osc_raw.get("trig_level_v", 2.5)),
             "points": int(osc_raw.get("points", 20000)),
             "shunt_offset_v": float(osc_raw.get("shunt_offset_v", 0.0)),
@@ -328,14 +369,26 @@ def main() -> int:
         print("!! Connect the board (or pass --port /dev/ttyACM1), or run `snakemake -j1 analysis`.", file=sys.stderr)
         return 1
 
-    if osc_cfg and not os.path.exists(osc_cfg["device"]):
-        print(
-            f"!! [ERROR] Keysight DSOX1102G not found at {osc_cfg['device']}.\n"
-            f"!! Connect the oscilloscope via USB (check `ls /dev/usbtmc*` or `make -C src osc-check`),\n"
-            f"!! or pass `--no-osc` to run without oscilloscope capture.",
-            file=sys.stderr,
-        )
-        return 1
+    osc_idn: str | None = None
+    if osc_cfg:
+        if not os.path.exists(osc_cfg["device"]):
+            print(
+                f"!! [ERROR] Keysight DSOX1102G not found at {osc_cfg['device']}.\n"
+                f"!! Connect the oscilloscope via USB (check `ls /dev/usbtmc*` or `snakemake -j1 osc_check`),\n"
+                f"!! or pass `--no-osc` to run without oscilloscope capture.",
+                file=sys.stderr,
+            )
+            return 1
+        try:
+            probe_scope = KeysightDSOX1102G(device=osc_cfg["device"])
+            osc_idn = probe_scope.connect()
+            probe_scope.close()
+        except OSError as exc:
+            print(f"!! [ERROR] Could not query Keysight DSOX1102G (*IDN?): {exc}", file=sys.stderr)
+            return 1
+
+    campaign_started = datetime.datetime.now()
+    t_campaign_start = time.perf_counter()
 
     # 1. Initialize or resume campaign directory + tidy randomized experiment.csv
     if args.resume:
@@ -362,10 +415,16 @@ def main() -> int:
                 warmup=args.warmup,
                 seed=args.seed,
             )
-        exp_dir = create_experiment_dir(tag=args.tag or (args.alg or "all"))
+        exp_dir = create_experiment_dir(tag=args.tag or (args.alg or "all"), phase=phase)
         write_experiment_csv(os.path.join(exp_dir, "experiment.csv"), plan)
 
-    schedule = [{**row, "status": "pending", "started_at": None, "finished_at": None} for row in plan]
+    copy_config_snapshot(exp_dir, args.config)
+    code_snapshot = write_code_snapshot(exp_dir, REPO_ROOT, git_info) if do_snapshot else None
+
+    schedule = [
+        {**row, "status": "pending", "attempts": 0, "started_at": None, "finished_at": None}
+        for row in plan
+    ]
     schedule_path = os.path.join(exp_dir, "schedule.json")
     write_schedule(schedule_path, schedule)
 
@@ -376,26 +435,93 @@ def main() -> int:
     unique_combos = list(seen.values())
     exp_name = os.path.basename(exp_dir)
 
+    metadata = {
+        "schema_version": 2,
+        "experiment_id": exp_name,
+        "phase": phase,
+        "operator_notes": args.notes,
+        "started_at": campaign_started.isoformat(),
+        "finished_at": None,
+        "duration_s": None,
+        "status": "running",
+        "git": {
+            "commit": git_info.get("commit"),
+            "branch": git_info.get("branch"),
+            "dirty": git_info.get("dirty"),
+            "code_snapshot": code_snapshot,
+        },
+        "host": collect_host_info(REPO_ROOT),
+        "toolchain": {
+            "avr_gcc": query_tool_version(["avr-gcc", "--version"]),
+            "avrdude": query_tool_version(["avrdude", "-?"]),
+            "make": query_tool_version(["make", "--version"]),
+        },
+        "sut": {
+            "mcu": "atmega4809",
+            "board": "Arduino Nano Every",
+            "serial_port": port,
+            "baud": cfg.get("baud", 115200),
+            "fuses_written": "fuse2=0x02 (20 MHz internal RC)",
+            "power_boundary": cfg.get("sut_power_boundary", "full_board_5v_battery_mt3608_shunt_usb_data_only"),
+        },
+        "instrument": {
+            "oscilloscope_enabled": bool(osc_cfg),
+            "osc_idn": osc_idn,
+            "oscilloscope": osc_cfg,
+            "logic_analyzer_enabled": bool(la_cfg),
+            "logic_analyzer": la_cfg,
+        },
+        "design": {
+            "seed": plan[0]["seed"],
+            "n_configs": len(unique_combos),
+            "n_blocks_per_config": n_blocks,
+            "total_blocks": len(plan),
+            "warmup_per_block": plan[0].get("warmup", 0),
+        },
+        "integrity": {},
+    }
+    write_metadata(exp_dir, metadata)
+
     print(f"\n{'=' * 75}")
-    print(f">> [BENCH] Campaign : {exp_dir}")
+    print(f">> [BENCH] Campaign : {exp_dir} (phase={phase})")
+    print(f">> Git HEAD         : {git_info.get('commit') or 'unknown'} (dirty={git_info.get('dirty')})")
     print(f">> Blocks           : {len(plan)} ({len(unique_combos)} configs x {n_blocks} blocks, warmup={plan[0].get('warmup', 0)}/block, seed={plan[0]['seed']})")
     print(f">> Serial           : {port}")
     print(
         f">> Oscilloscope     : "
-        + (f"Keysight DSOX1102G @ {osc_cfg['device']} (mode={osc_cfg['mode']}, R_shunt={osc_cfg['shunt_ohm']} Ohm)" if osc_cfg else "OFF")
+        + (f"{osc_idn or 'DSOX1102G'} @ {osc_cfg['device']} (mode={osc_cfg['mode']}, R_shunt={osc_cfg['shunt_ohm']} Ohm, Vdd={osc_cfg['vdd_v']} V)" if osc_cfg else "OFF")
     )
     print(f">> Logic Analyzer   : " + (f"ON @ {la_cfg['rate_hz'] // 1000} kHz (validation)" if la_cfg else "OFF"))
     print(f"{'=' * 75}\n")
 
-    # 2. Pre-build all unique firmware configurations
+    # 2. Pre-build all unique firmware configurations (.hex, .elf, .map + build_sizes.csv)
     hex_files: dict[tuple, str] = {}
+    build_sizes: list[dict] = []
     build_failures: list[dict] = []
     for c in unique_combos:
-        ok, hex_or_reason = build_firmware(
+        ok, hex_or_reason, sizes = build_firmware(
             c["algorithm"], c["variant"], c["optimization"], c["clock_mhz"], exp_dir
         )
         if ok:
             hex_files[combo_key(c)] = hex_or_reason
+            flash_b = sizes.get("flash_b")
+            static_sram_b = sizes.get("static_sram_b")
+            build_sizes.append(
+                {
+                    "algorithm": c["algorithm"],
+                    "variant": c["variant"],
+                    "optimization": c["optimization"],
+                    "clock_mhz": c["clock_mhz"],
+                    "text_b": sizes.get("text_b"),
+                    "data_b": sizes.get("data_b"),
+                    "bss_b": sizes.get("bss_b"),
+                    "flash_b": flash_b,
+                    "flash_kb": round(flash_b / 1024.0, 2) if flash_b is not None else None,
+                    "flash_free_pct": round(100.0 * (FLASH_TOTAL_B - flash_b) / FLASH_TOTAL_B, 2) if flash_b is not None else None,
+                    "static_sram_b": static_sram_b,
+                    "static_sram_free_pct": round(100.0 * (SRAM_TOTAL_B - static_sram_b) / SRAM_TOTAL_B, 2) if static_sram_b is not None else None,
+                }
+            )
             continue
         if not args.skip_unbuildable:
             return 1
@@ -409,6 +535,13 @@ def main() -> int:
                 "reason": hex_or_reason,
             }
         )
+
+    if build_sizes:
+        bs_path = os.path.join(exp_dir, "bin", "build_sizes.csv")
+        with open(bs_path, "w", newline="", encoding="utf-8") as fh:
+            writer = csv.DictWriter(fh, fieldnames=list(build_sizes[0].keys()))
+            writer.writeheader()
+            writer.writerows(build_sizes)
 
     if build_failures:
         bf_path = os.path.join(exp_dir, "raw", "build_failures.csv")
@@ -461,6 +594,7 @@ def main() -> int:
                     "clock_mhz": blk["clock_mhz"],
                     "operation": op_name,
                     "t_osc_ms": t_osc,
+                    "id_ref_ms": item.get("id_ref_ms"),
                     "t_pa0_ms": t_la,
                     "t_uart_ms": item["t_exec_ms"],
                     "cycles_pa0": cycles,
@@ -474,6 +608,7 @@ def main() -> int:
                     "power_mw_mean": item.get("power_mw_mean"),
                     "energy_uj": item.get("energy_uj"),
                     "shunt_ohm": item.get("shunt_ohm"),
+                    "osc_clipped_samples": item.get("osc_clipped_samples"),
                     "mcu_temp_c": item.get("mcu_temp_c"),
                     "payload_bytes": item.get("payload_bytes", 0),
                     "kem_validated": item.get("kem_validated"),
@@ -518,7 +653,10 @@ def main() -> int:
         )
         blk["started_at"] = datetime.datetime.now().isoformat()
         ok_coll, parsed_runs = False, []
+        baseline_path = os.path.join(exp_dir, "raw", "baseline_idle.json")
+        want_baseline = bool(osc_cfg) and not os.path.exists(baseline_path)
         for attempt in range(1, args.retries + 1):
+            blk["attempts"] = attempt
             if not flash_firmware(hex_files[key], port=port):
                 continue
             ok_coll, parsed_runs = run_hardware_collection(
@@ -529,6 +667,7 @@ def main() -> int:
                 osc_cfg=osc_cfg,
                 la_cfg=la_cfg,
                 suffix=suffix,
+                baseline_out=baseline_path if want_baseline else None,
             )
             if ok_coll and len(parsed_runs) >= expected_runs:
                 break
@@ -557,6 +696,26 @@ def main() -> int:
         sys.exit("!! No observations collected.")
 
     write_tidy_checkpoint(exp_dir, observations, unique_combos)
+
+    # Finalize metadata.json + SHA256SUMS for archival integrity
+    metadata["finished_at"] = datetime.datetime.now().isoformat()
+    metadata["duration_s"] = round(time.perf_counter() - t_campaign_start, 2)
+    metadata["status"] = "incomplete" if failed else "completed"
+    metadata["integrity"] = {
+        "blocks_planned": len(schedule),
+        "blocks_completed": sum(1 for b in schedule if b["status"] == "ok"),
+        "total_retries": sum(max(0, int(b.get("attempts") or 1) - 1) for b in schedule if b.get("attempts")),
+        "total_observations": len(observations),
+        "warmup_observations": sum(1 for o in observations if o.get("is_warmup")),
+        "measured_observations": sum(1 for o in observations if not o.get("is_warmup")),
+        "errors_truncated": sum(1 for o in observations if o.get("status") == "TRUNCATED"),
+        "errors_crypto_fail": sum(1 for o in observations if o.get("status") == "CRYPTO_FAIL"),
+        "osc_clipped_runs": sum(1 for o in observations if (o.get("osc_clipped_samples") or 0) > 0),
+    }
+    write_metadata(exp_dir, metadata)
+    sums_path = write_sha256sums(exp_dir)
+    print(f">> [INTEGRITY] metadata.json + {sums_path.name} written.")
+
     if failed:
         done = sum(b["status"] == "ok" for b in schedule)
         print(f"\n!! [INCOMPLETE] {done}/{len(schedule)} blocks completed. See {schedule_path}.", file=sys.stderr)

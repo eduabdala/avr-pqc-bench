@@ -20,6 +20,24 @@ import json
 import os
 
 
+def _detect_phase(exp_dir: str) -> str:
+    meta_path = os.path.join(exp_dir, "metadata.json")
+    if os.path.isfile(meta_path):
+        try:
+            with open(meta_path, encoding="utf-8") as fh:
+                phase = json.load(fh).get("phase")
+            if phase:
+                return str(phase)
+        except (OSError, json.JSONDecodeError):
+            pass
+    name = os.path.basename(exp_dir)
+    if "_final_" in name:
+        return "final"
+    if "_pilot_" in name:
+        return "pilot"
+    return "exploratory"
+
+
 def classify(exp_dir: str) -> dict:
     tel = sorted(glob.glob(os.path.join(exp_dir, "raw", "telemetry_*.json")))
     la_csvs = glob.glob(os.path.join(exp_dir, "raw", "la_*.csv"))
@@ -34,12 +52,15 @@ def classify(exp_dir: str) -> dict:
             has_osc_energy = True
     return {
         "experiment": os.path.basename(exp_dir),
+        "phase": _detect_phase(exp_dir),
         "source": "bench" if tel else "empty",
         "n_observations": n_obs,
         "telemetry_files": len(tel),
         "has_osc_data": has_osc_energy,
         "has_la_csv": bool(la_csvs),
         "has_experiment_csv": os.path.isfile(os.path.join(exp_dir, "experiment.csv")),
+        "has_metadata": os.path.isfile(os.path.join(exp_dir, "metadata.json")),
+        "has_code_snapshot": os.path.isfile(os.path.join(exp_dir, "code", "src_snapshot.tar.gz")),
     }
 
 
@@ -53,12 +74,15 @@ def main() -> None:
     out = os.path.join(args.root, "catalog.csv")
     fieldnames = [
         "experiment",
+        "phase",
         "source",
         "n_observations",
         "telemetry_files",
         "has_osc_data",
         "has_la_csv",
         "has_experiment_csv",
+        "has_metadata",
+        "has_code_snapshot",
     ]
     with open(out, "w", newline="", encoding="utf-8") as fh:
         writer = csv.DictWriter(fh, fieldnames=fieldnames)

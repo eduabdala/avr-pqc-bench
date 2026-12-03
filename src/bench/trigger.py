@@ -103,25 +103,32 @@ def main() -> int:
         default="kyber512",
         help="Target algorithm (default: kyber512)",
     )
+    parser.add_argument(
+        "--variant",
+        choices=("asm", "ref"),
+        default="ref",
+        help="Implementation variant for tight oscilloscope timebase sizing (default: ref)",
+    )
     parser.add_argument("--opt", default="-O3", help="Optimization hint for oscilloscope timebase sizing")
 
     # Keysight InfiniiVision DSOX1102G options (primary instrument)
     parser.add_argument("--osc-dev", default=None, help="USBTMC device for Keysight DSOX1102G (e.g. /dev/usbtmc0)")
     parser.add_argument(
         "--osc-mode",
-        choices=("shunt_trigger", "diff"),
-        default="shunt_trigger",
-        help="Scope wiring mode: shunt_trigger (CH1=shunt, CH2=PA0, default) or diff (CH1=S+, CH2=S-, EXT=PA0)",
+        choices=("highside_vdrop", "shunt_trigger", "diff"),
+        default="highside_vdrop",
+        help="Scope wiring mode: highside_vdrop (CH1=SUT +5V post-shunt, CH2=PA0), shunt_trigger (amp + PA0), or diff",
     )
     parser.add_argument("--shunt-ohm", type=float, default=10.0, help="Shunt resistor value in Ohms (default: 10.0)")
     parser.add_argument("--shunt-gain", type=float, default=1.0, help="Current-sense voltage gain (default: 1.0)")
     parser.add_argument("--vdd", type=float, default=5.0, help="Regulated SUT supply voltage in V (default: 5.0)")
     parser.add_argument("--osc-probe", type=float, default=1.0, help="Probe attenuation factor (default: 1.0)")
-    parser.add_argument("--osc-vscale", type=float, default=0.05, help="CH1 vertical scale in V/div (default: 0.05)")
+    parser.add_argument("--osc-vscale", type=float, default=0.10, help="CH1 vertical scale in V/div (default: 0.10)")
     parser.add_argument("--osc-trig-level", type=float, default=2.5, help="Trigger threshold on PA0 in V (default: 2.5)")
     parser.add_argument("--osc-points", type=int, default=20000, help="Waveform points per channel (default: 20000)")
     parser.add_argument("--osc-shunt-offset", type=float, default=0.0, help="Zero-current shunt offset in V")
     parser.add_argument("--osc-dir", default=None, help="Optional directory to save per-op osc_*.csv waveforms")
+    parser.add_argument("--baseline-out", default=None, help="Optional JSON path to record idle baseline capture")
 
     # Optional logic analyzer validation options (sigrok-cli)
     parser.add_argument("--la-out", default=None, help="Optional CSV path for sigrok logic analyzer validation trace")
@@ -166,8 +173,18 @@ def main() -> int:
             scope.configure()
             print(
                 f"[OSC] Connected: {idn} "
-                f"(mode={args.osc_mode}, R_shunt={args.shunt_ohm} Ohm, gain={args.shunt_gain}x)"
+                f"(mode={args.osc_mode}, R_shunt={args.shunt_ohm} Ohm, gain={args.shunt_gain}x, Vdd={args.vdd} V)"
             )
+            if args.baseline_out:
+                baseline = scope.capture_baseline_idle(duration_s=0.05)
+                os.makedirs(os.path.dirname(os.path.abspath(args.baseline_out)), exist_ok=True)
+                with open(args.baseline_out, "w", encoding="utf-8") as fh:
+                    json.dump(baseline, fh, indent=2)
+                print(
+                    f"[OSC] Idle baseline saved -> {args.baseline_out} "
+                    f"(I_idle={baseline.get('current_ma_idle_mean')} mA, "
+                    f"V_sut={baseline.get('v_sut_idle_v')} V, clipped={baseline.get('osc_clipped_samples')})"
+                )
         except OSError as exc:
             print(f"[OSC] ERROR initializing {args.osc_dev}: {exc}", file=sys.stderr)
             os.close(fd)
@@ -205,7 +222,7 @@ def main() -> int:
                     print(f"\n--- [{phase_tag} | Step {step_idx}/{total_steps}: {c} ({OP_NAMES[c]})] ---")
 
                 if scope is not None and c in ("K", "E", "D", "M"):
-                    scope.arm_single(expected_duration_ms(args.alg, c, args.opt))
+                    scope.arm_single(expected_duration_ms(args.alg, c, args.opt, variant=args.variant))
 
                 res = run_single_cmd(fd, c, args.port, args.baud, args.timeout, state, args.msg, alg=args.alg)
                 if res is None:
@@ -220,14 +237,28 @@ def main() -> int:
                         osc_metrics = scope.fetch_and_integrate(
                             window_ms=res["t_exec_ms"] if args.osc_mode == "diff" else None,
                             csv_out=csv_path,
-                            meta={"alg": args.alg, "op": OP_NAMES[c], "round": r_idx, "is_warmup": is_warmup},
+                            meta={
+                                "alg": args.alg,
+                                "variant": args.variant,
+                                "opt": args.opt,
+                                "op": OP_NAMES[c],
+                                "round": r_idx,
+                                "is_warmup": is_warmup,
+                            },
                         )
                         res.update(osc_metrics)
+                        if osc_metrics.get("osc_clipped_samples", 0) > 0:
+                            print(
+                                f"[OSC] WARNING: CH1 ADC clipping detected ({osc_metrics['osc_clipped_samples']} samples)! "
+                                "Increase v_scale_v in src/config.yaml.",
+                                file=sys.stderr,
+                            )
                         print(
                             f"[OSC] E_op={osc_metrics['energy_uj']} uJ | "
                             f"I_mean={osc_metrics['current_ma_mean']} mA | "
                             f"P_mean={osc_metrics['power_mw_mean']} mW"
                             + (f" | t_osc={osc_metrics['t_osc_ms']} ms" if osc_metrics["t_osc_ms"] is not None else "")
+                            + (f" | id_ref={osc_metrics['id_ref_ms']} ms" if osc_metrics.get("id_ref_ms") is not None else "")
                         )
                     else:
                         print(f"[OSC] WARNING: DSOX1102G timed out waiting for trigger on {c}", file=sys.stderr)

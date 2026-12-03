@@ -86,18 +86,23 @@ snakemake -j1 analysis       # Roda apenas o pipeline de dados (analysis/Snakefi
 snakemake -j1 slides         # Gera PDFs e HTMLs dos slides em docs/build/slides/ (make -C docs slides)
 snakemake -j1 sut_figures    # Regenera as figuras vetoriais e o fluxo animado do SUT (make -C docs sut-figures)
 snakemake -j1 paper          # Compila docs/build/paper/main.pdf (make -C docs paper [RESULTS_DIR=...])
-snakemake -j1 osc_check      # Verifica comunicação USBTMC (*IDN?) com o Keysight DSOX1102G
-snakemake -j1 osc_test       # Teste rápido de 1 rodada (K->E->D->M) com o Keysight DSOX1102G
-snakemake -j1 bench          # Executa a coleta na bancada (ATmega4809 + Keysight DSOX1102G)
-snakemake -j1 experiment     # Coleta completa na bancada + atualiza catálogo e análise
-snakemake -j1 experiment_O0  # Campanha complementar sem otimização (-O0 vs. controles -O3)
+snakemake -j1 osc_check        # Verifica comunicação USBTMC (*IDN?) com o Keysight DSOX1102G
+snakemake -j1 osc_test         # Teste rápido de 1 rodada (K->E->D->M) com o Keysight DSOX1102G
+snakemake -j1 bench            # Executa coleta piloto na bancada (ATmega4809 + Keysight DSOX1102G)
+snakemake -j1 experiment       # Coleta piloto na bancada + atualiza catálogo e análise
+snakemake -j1 experiment_final # Campanha final arquival (git limpo + code/ + .elf/.map + SHA256SUMS) + análise
+snakemake -j1 experiment_O0    # Campanha complementar sem otimização (-O0 vs. controles -O3)
 ```
 
 Parâmetros de coleta podem ser sobrescritos via `--config` (ou diretamente via `make -C src bench`), por exemplo:
 
 ```bash
-snakemake -j1 experiment --config port=/dev/ttyACM0 iterations=30 blocks=5 tag=minha_campanha
+snakemake -j1 osc_test --config alg=ecdh variant=asm opt=-O3 osc_mode=highside_vdrop vdd_v=5.0 shunt_ohm=10.0
+snakemake -j1 experiment --config port=/dev/ttyACM0 iterations=15 blocks=3 tag=piloto_dsox1102g
+snakemake -j1 experiment_final --config iterations=30 blocks=5 tag=definitiva
 ```
+
+> **Conexão elétrica segura (Keysight DSOX1102G + MT3608 + shunt high-side):** como os terras BNC de `CH1` e `CH2` são interligados ao terra da rede/USB, **conecte as duas garras GND exclusivamente ao GND comum** (nunca no lado `+5V` do shunt). No modo padrão `highside_vdrop` (`MT3608 +5V -> R_shunt -> pino +5V do Nano Every`): `CH1` mede o pino `+5V` do Nano Every (após o shunt, contra GND) e `CH2` mede `PA0` (`D2`, contra GND). Se usar amplificador de corrente referenciado a GND (ex.: INA180/INA240), use `osc_mode=shunt_trigger` com `shunt_gain=<ganho>`.
 
 - **Aleatorização em blocos:** as `-n` repetições de cada uma das 12 configurações são divididas em `--blocks` blocos (padrão 5 no `Snakefile`/`src/Makefile`, 1 na CLI) e a ordem de todos os blocos é sorteada com `--seed`. O `schedule.json` registra o plano e o status de cada bloco, e os arquivos brutos levam o sufixo `_bNN`.
 - **Campanha complementar (`-O0`):** `snakemake -j1 experiment_O0` mede `-O0` e controles `-O3` em blocos sorteados na mesma sessão. Configurações inviáveis (Kyber-512 `ref` e CTRU-Light `ref` excedem 48 KB de Flash; ECDH `asm` conflita com o registrador `Y`) ficam em `raw/build_failures.csv` e são puladas (`--skip-unbuildable --drop-unpaired --keep-going`). O resultado aparece na seção 10 de `analysis/analise.qmd`.

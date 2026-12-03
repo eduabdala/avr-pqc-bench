@@ -38,24 +38,34 @@ seed: null        # null = draw a fresh random seed on every run (logged in expe
 serial_port: "/dev/ttyACM0"
 baud: 115200
 
+# Experiment phase and provenance defaults ("pilot" for calibration, "final" for archival run)
+phase: "pilot"
+sut_power_boundary: "full_board_5v_battery_mt3608_shunt_usb_data_only"
+
 # Primary bench instrument: Keysight InfiniiVision DSOX1102G (USBTMC / SCPI)
-# Parallel 2-channel capture (default mode: "shunt_trigger"):
-#   CH1 -> shunt / current-sense voltage (energy)
-#   CH2 -> PA0 / D2 trigger & timing window (replaces logic analyzer)
+# Bench power path: Battery -> MT3608 step-up (S+) -> R_shunt -> Nano Every +5V pin (S-)
+# USB cable has +5V/VCC disconnected (D+, D-, GND only -> zero current leakage via USB).
+# Parallel 2-channel capture (ALL probe GND clips connected ONLY to common GND):
+#   - mode: "highside_vdrop" (default):
+#       CH1 -> Nano Every +5V pin (S-, post-shunt, referenced to common GND)
+#       CH2 -> PA0 / D2 trigger & timing window (replaces logic analyzer)
+#   - mode: "shunt_trigger" (if using a GND-referenced current-sense amp e.g. INA180/INA240):
+#       CH1 -> amplifier output (V_out = shunt_gain * I * R_shunt), CH2 -> PA0 / D2
+#   - mode: "diff" (CH1 = S+ MT3608 +5V, CH2 = S- Nano Every +5V, EXT = PA0 trigger)
 oscilloscope:
   enabled: true
   model: "Keysight InfiniiVision DSOX1102G"
   device: "/dev/usbtmc0"
-  mode: "shunt_trigger"   # "shunt_trigger" (CH1=shunt, CH2=PA0) or "diff" (CH1=S+, CH2=S-, EXT=PA0)
-  shunt_ohm: 10.0         # precision shunt resistor (Ohms)
-  shunt_gain: 1.0         # voltage gain (1.0 for direct shunt; e.g. 20.0/50.0 for INA180/current-sense amp)
-  vdd_v: 5.0              # regulated SUT supply rail (V)
-  probe_attenuation: 1.0  # probe attenuation factor (1.0 or 10.0)
-  v_scale_v: 0.05         # CH1 vertical scale (V/div)
+  mode: "highside_vdrop"  # "highside_vdrop" | "shunt_trigger" | "diff"
+  shunt_ohm: 10.0         # measured shunt (e.g. 10x 1 Ohm 1% metal film in series -> 10.0 Ohm)
+  shunt_gain: 1.0         # voltage gain (1.0 for direct shunt; e.g. 20.0/50.0 for INA180/INA240)
+  vdd_v: 5.30             # measured regulated MT3608 output S+ before shunt (~5.30 V -> ~5.00 V at board @ 10 Ohm)
+  probe_attenuation: 10.0 # probe switch setting (10.0 allows 5V offset at 0.10 V/div; if 1.0, use v_scale_v >= 0.20)
+  v_scale_v: 0.10         # CH1 vertical scale (V/div; 0.10 V/div w/ 10x probe gives 0.80 V HRES span)
   trig_level_v: 2.5       # rising-edge trigger threshold on PA0 (V)
   points: 20000           # waveform points per channel (16-bit WORD HRES)
   shunt_offset_v: 0.0     # optional calibrated zero-current offset (V)
-  save_waveforms: true    # persist per-operation raw/osc_*.csv traces
+  save_waveforms: true    # persist per-operation pure CSV raw/osc_*/osc_*.csv traces
 
 # Optional validation instrument: USB logic analyzer (sigrok-cli)
 logic_analyzer:

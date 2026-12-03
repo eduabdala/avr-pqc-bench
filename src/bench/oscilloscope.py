@@ -6,19 +6,24 @@ Talks SCPI directly over the Linux kernel `usbtmc` character device
 acquisition (`:ACQuire:TYPE HRESolution`) with 16-bit (`WORD`) waveform transfer
 to maximize vertical precision on millisecond-scale PQC executions.
 
-Supported wiring modes:
-  - diff (default, matches the testbed schematic):
-      CHAN1 -> TP2 (S+, high side of R_shunt)
-      CHAN2 -> TP3 (S-, SUT side of R_shunt = V_SUT)
-      EXT   -> TP4 (D2 / PA0 rising-edge trigger)
-      Computes v_shunt(t) = V_CH1(t) - V_CH2(t), I(t) = v_shunt(t) / R_shunt,
-      P(t) = V_CH2(t) * I(t), and E_op = integral(P(t) dt) via trapezoidal rule.
+Supported wiring modes (ALL probe GND clips connect ONLY to common GND):
+  - highside_vdrop (recommended for MT3608 +5V -> R_shunt -> Nano Every +5V without amp):
+      CHAN1 -> Nano Every +5V pin (S-, post-shunt, referenced to common GND)
+      CHAN2 -> TP4 (D2 / PA0 trigger & measurement window, referenced to common GND)
+      Computes V_SUT(t) = V_CH1(t), v_shunt(t) = (vdd_v - V_CH1(t)) - shunt_offset_v,
+      I(t) = v_shunt(t) / R_shunt, P(t) = V_SUT(t) * I(t), E_op = integral(P(t) dt).
 
-  - shunt_trigger (single-ended shunt + direct PA0 capture on CHAN2):
-      CHAN1 -> v_shunt(t) (low-side shunt or current-sense amplifier output)
+  - shunt_trigger (high-side current-sense amplifier e.g. INA180/INA240 + PA0 on CHAN2):
+      CHAN1 -> amplifier output V_out = shunt_gain * v_shunt(t) (referenced to GND)
       CHAN2 -> TP4 (D2 / PA0 trigger & measurement window)
-      Automatically skips firmware ID pulses on CHAN2 to extract exact hardware
-      latency (t_osc_ms) and integrates E_op strictly over the [t0, t1] window.
+      Skips firmware ID pulses on CHAN2 to extract exact hardware latency (t_osc_ms)
+      and ID-pulse clock reference (id_ref_ms), integrating E_op strictly over [t0, t1].
+
+  - diff (direct differential high-side shunt with EXT trigger):
+      CHAN1 -> S+ (MT3608 +5V output before R_shunt, referenced to common GND)
+      CHAN2 -> S- (Nano Every +5V pin after R_shunt, referenced to common GND)
+      EXT   -> TP4 (D2 / PA0 rising-edge trigger)
+      Computes v_shunt(t) = (V_CH1(t) - V_CH2(t)) - shunt_offset_v.
 
 Quick connectivity check:
   python3 src/bench/oscilloscope.py --check --device /dev/usbtmc0
@@ -37,20 +42,33 @@ from dataclasses import dataclass
 # Keysight InfiniiVision 1000 X-Series (DSOX1102G) SCPI constants
 OPER_RUN_BIT = 1 << 3  # :OPERegister:CONDition? bit 3 (1 = running/armed, 0 = stopped)
 
-# Expected execution durations (ms) used to auto-size the horizontal timebase.
+# Expected execution durations (ms) per (algorithm, variant, command) used to size
+# the horizontal timebase tightly (maximizing sample-rate & vertical HRES bits).
 EXPECTED_OP_MS = {
-    ("kyber512", "K"): 600.0,
-    ("kyber512", "E"): 750.0,
-    ("kyber512", "D"): 750.0,
-    ("kyber512", "M"): 5.0,
-    ("ctru-light", "K"): 300.0,
-    ("ctru-light", "E"): 250.0,
-    ("ctru-light", "D"): 350.0,
-    ("ctru-light", "M"): 5.0,
-    ("ecdh", "K"): 8000.0,
-    ("ecdh", "E"): 16000.0,
-    ("ecdh", "D"): 8000.0,
-    ("ecdh", "M"): 5.0,
+    ("kyber512", "asm", "K"): 270.0,
+    ("kyber512", "asm", "E"): 350.0,
+    ("kyber512", "asm", "D"): 320.0,
+    ("kyber512", "asm", "M"): 5.0,
+    ("kyber512", "ref", "K"): 520.0,
+    ("kyber512", "ref", "E"): 660.0,
+    ("kyber512", "ref", "D"): 650.0,
+    ("kyber512", "ref", "M"): 5.0,
+    ("ctru-light", "asm", "K"): 95.0,
+    ("ctru-light", "asm", "E"): 85.0,
+    ("ctru-light", "asm", "D"): 150.0,
+    ("ctru-light", "asm", "M"): 5.0,
+    ("ctru-light", "ref", "K"): 210.0,
+    ("ctru-light", "ref", "E"): 140.0,
+    ("ctru-light", "ref", "D"): 290.0,
+    ("ctru-light", "ref", "M"): 5.0,
+    ("ecdh", "asm", "K"): 3500.0,
+    ("ecdh", "asm", "E"): 7000.0,
+    ("ecdh", "asm", "D"): 3500.0,
+    ("ecdh", "asm", "M"): 5.0,
+    ("ecdh", "ref", "K"): 7600.0,
+    ("ecdh", "ref", "E"): 15200.0,
+    ("ecdh", "ref", "D"): 7600.0,
+    ("ecdh", "ref", "M"): 5.0,
 }
 
 
@@ -104,6 +122,20 @@ def parse_ieee_block(raw: bytes) -> bytes:
     return payload
 
 
+def count_clipped_samples(payload: bytes, word_format: bool = True) -> int:
+    """Count ADC samples pinned at the vertical screen rails (saturation / clipping check)."""
+    if word_format:
+        raw_vals = array.array("H")
+        raw_vals.frombytes(payload)
+        if sys.byteorder != "little":
+            raw_vals.byteswap()
+        lo, hi = 1, 65534
+    else:
+        raw_vals = array.array("B", payload)
+        lo, hi = 1, 254
+    return sum(1 for v in raw_vals if v <= lo or v >= hi)
+
+
 def scale_waveform(payload: bytes, pre: WaveformPreamble, word_format: bool = True) -> tuple[list[float], list[float]]:
     """Convert raw 16-bit WORD (or 8-bit BYTE) samples into (time_s, voltage_v) lists."""
     if word_format:
@@ -131,17 +163,17 @@ def _trapezoid(y: list[float], x: list[float]) -> float:
     return total
 
 
-def detect_window_from_trigger_channel(
+def detect_window_and_id_ref(
     t: list[float],
     v_trig: list[float],
     threshold: float = 2.5,
-) -> tuple[float, float] | None:
-    """Find the measurement window [t0, t1] (seconds) on a captured PA0 trigger waveform.
+) -> tuple[float, float, float | None] | None:
+    """Find [t0, t1] (seconds) and optional ID-pulse clock reference `id_ref_ms` on PA0.
 
     Uses linear sub-sample interpolation at both rising and falling threshold crossings
     to eliminate discrete sample-grid quantization steps in latency distributions/QQ-plots.
-    Skips the short (~2–5 ms) firmware ID pulses before the window and returns the first
-    pulse following the ID sequence (or the longest HIGH pulse if no ID pulses precede it).
+    When firmware ID pulses (~1.5..6.0 ms) precede the window, `id_ref_ms` measures the
+    fixed-cycle span from the first ID rising edge to `t0`, tracking internal RC clock drift.
     """
     pulses: list[tuple[float, float]] = []
     in_high = False
@@ -173,16 +205,29 @@ def detect_window_from_trigger_channel(
         return None
 
     # Firmware emits 1..4 ID pulses of ~2..5.5 ms followed by the measurement window.
-    saw_id = False
+    first_id_rise: float | None = None
     for t0, t1 in pulses:
         dur_ms = (t1 - t0) * 1000.0
         if 1.5 <= dur_ms <= 6.0:
-            saw_id = True
-        elif saw_id and dur_ms >= 0.01:
-            return (t0, t1)
+            if first_id_rise is None:
+                first_id_rise = t0
+        elif first_id_rise is not None and dur_ms >= 0.01:
+            id_ref_ms = round((t0 - first_id_rise) * 1000.0, 4)
+            return (t0, t1, id_ref_ms)
 
     # Fallback when ID pulses are disabled or outside the capture: pick the longest pulse.
-    return max(pulses, key=lambda p: p[1] - p[0])
+    best = max(pulses, key=lambda p: p[1] - p[0])
+    return (best[0], best[1], None)
+
+
+def detect_window_from_trigger_channel(
+    t: list[float],
+    v_trig: list[float],
+    threshold: float = 2.5,
+) -> tuple[float, float] | None:
+    """Find the measurement window [t0, t1] (seconds) on a captured PA0 trigger waveform."""
+    found = detect_window_and_id_ref(t, v_trig, threshold=threshold)
+    return (found[0], found[1]) if found is not None else None
 
 
 def integrate_energy_diff(
@@ -236,10 +281,15 @@ def integrate_energy_diff(
     energy_j = _trapezoid(ps, ts)
     dur_s = ts[-1] - ts[0]
     win_s = (t_end - t_start) if (t_start is not None and t_end is not None and t_end > t_start) else dur_s
+    # Account for sub-sample boundary slivers [lo, ts[0]] and [ts[-1], hi] when edges are interpolated.
+    if t_start is not None and ts[0] > lo:
+        energy_j += ps[0] * (ts[0] - lo)
+    if t_end is not None and hi > ts[-1]:
+        energy_j += ps[-1] * (hi - ts[-1])
     mean_i_a = sum(cur_a) / len(cur_a)
     peak_i_a = max(cur_a)
     mean_v = sum(vsut) / len(vsut)
-    mean_p_w = energy_j / dur_s if dur_s > 0 else (sum(ps) / len(ps))
+    mean_p_w = energy_j / win_s if win_s > 0 else (sum(ps) / len(ps))
 
     return {
         "window_ms": round(win_s * 1000.0, 4),
@@ -263,13 +313,14 @@ def integrate_energy_shunt_trigger(
     trig_threshold_v: float = 2.5,
     shunt_offset_v: float = 0.0,
 ) -> dict:
-    """Compute latency and energy in parallel when CH1 = shunt/sense voltage and CH2 = PA0."""
+    """Compute latency, id_ref_ms, and energy when CH1 = shunt/amp voltage and CH2 = PA0."""
     if shunt_gain <= 0:
         raise ValueError(f"shunt_gain must be positive, got {shunt_gain}")
-    win = detect_window_from_trigger_channel(t, v_trig, threshold=trig_threshold_v)
-    if win is None:
+    found = detect_window_and_id_ref(t, v_trig, threshold=trig_threshold_v)
+    if found is None:
         return {
             "window_ms": math.nan,
+            "id_ref_ms": None,
             "energy_uj": math.nan,
             "power_mw_mean": math.nan,
             "current_ma_mean": math.nan,
@@ -277,11 +328,11 @@ def integrate_energy_shunt_trigger(
             "v_sut_v_mean": math.nan,
             "n_samples": 0,
         }
-    t0, t1 = win
+    t0, t1, id_ref_ms = found
     v_drop = [(vs - shunt_offset_v) / shunt_gain for vs in v_shunt]
     v_sut_est = [vdd_v - vd for vd in v_drop]
     v_ch1_equiv = [vdd_v for _ in v_shunt]
-    return integrate_energy_diff(
+    res = integrate_energy_diff(
         t,
         v_ch1_equiv,
         v_sut_est,
@@ -290,6 +341,52 @@ def integrate_energy_shunt_trigger(
         t_end=t1,
         shunt_offset_v=0.0,
     )
+    res["id_ref_ms"] = id_ref_ms
+    return res
+
+
+def integrate_energy_highside_vdrop(
+    t: list[float],
+    v_sut_rail: list[float],
+    v_trig: list[float],
+    shunt_ohm: float,
+    vdd_v: float = 5.0,
+    *,
+    trig_threshold_v: float = 2.5,
+    shunt_offset_v: float = 0.0,
+) -> dict:
+    """Compute latency, id_ref_ms, and energy for high-side shunt with CH1 = S- (SUT +5V rail) and CH2 = PA0.
+
+    Wiring (100% GND-referenced, safe from USB ground-loop shorts):
+      [Regulated Vdd (e.g. MT3608 +5V)] --- [R_shunt] --- [CH1 / Arduino +5V pin]
+      [PA0 / D2] ---------------------------------------- [CH2]
+      [Common GND] -------------------------------------- [CH1 GND & CH2 GND]
+    """
+    found = detect_window_and_id_ref(t, v_trig, threshold=trig_threshold_v)
+    if found is None:
+        return {
+            "window_ms": math.nan,
+            "id_ref_ms": None,
+            "energy_uj": math.nan,
+            "power_mw_mean": math.nan,
+            "current_ma_mean": math.nan,
+            "current_ma_peak": math.nan,
+            "v_sut_v_mean": math.nan,
+            "n_samples": 0,
+        }
+    t0, t1, id_ref_ms = found
+    v_supply = [vdd_v for _ in v_sut_rail]
+    res = integrate_energy_diff(
+        t,
+        v_supply,
+        v_sut_rail,
+        shunt_ohm,
+        t_start=t0,
+        t_end=t1,
+        shunt_offset_v=shunt_offset_v,
+    )
+    res["id_ref_ms"] = id_ref_ms
+    return res
 
 
 def save_osc_csv(
@@ -381,8 +478,10 @@ class KeysightDSOX1102G:
         points: int = 20000,
         shunt_offset_v: float = 0.0,
     ):
-        if mode not in ("diff", "shunt_trigger"):
-            raise ValueError(f"Unsupported oscilloscope mode '{mode}'; use 'diff' or 'shunt_trigger'.")
+        if mode not in ("diff", "shunt_trigger", "highside_vdrop"):
+            raise ValueError(
+                f"Unsupported oscilloscope mode '{mode}'; use 'highside_vdrop', 'shunt_trigger', or 'diff'."
+            )
         self.device = device
         self.mode = mode
         self.shunt_ohm = shunt_ohm
@@ -413,12 +512,18 @@ class KeysightDSOX1102G:
         io.write(":TIMebase:MODE MAIN")
         io.write(":TIMebase:REFerence LEFT")
 
-        # Channel 1: high-side S+ (diff) or shunt voltage (shunt_trigger)
+        # Channel 1: high-side S+ (diff), post-shunt SUT rail S- (highside_vdrop), or amp/shunt (shunt_trigger)
         io.write(":CHANnel1:DISPlay ON")
         io.write(f":CHANnel1:PROBe {self.probe_attenuation}")
         io.write(":CHANnel1:COUPling DC")
         io.write(f":CHANnel1:SCALe {self.v_scale_v}")
-        ch1_offset = self.vdd_v if self.mode == "diff" else (2.0 * self.v_scale_v)
+        if self.mode == "diff":
+            ch1_offset = self.vdd_v
+        elif self.mode == "highside_vdrop":
+            # Center CH1 just below Vdd so voltage drops across R_shunt stay inside the 8-div HRES window.
+            ch1_offset = self.vdd_v - 2.0 * self.v_scale_v
+        else:
+            ch1_offset = 2.0 * self.v_scale_v
         io.write(f":CHANnel1:OFFSet {ch1_offset}")
 
         # Channel 2: SUT rail S- (diff) or PA0 trigger window (shunt_trigger)
@@ -470,14 +575,57 @@ class KeysightDSOX1102G:
             time.sleep(0.02)
         return False
 
-    def read_channel(self, channel: int) -> tuple[list[float], list[float], WaveformPreamble]:
-        """Download full scaled (time_s, volts) trace for CHANnel1 or CHANnel2."""
+    def read_channel(self, channel: int) -> tuple[list[float], list[float], WaveformPreamble, int]:
+        """Download full scaled (time_s, volts, preamble, clipped_samples) trace for CHANnel1/2."""
         self._io.write(f":WAVeform:SOURce CHANnel{channel}")
         self._io.write(f":WAVeform:POINts {self.points}")
         pre = WaveformPreamble.parse(self._io.query(":WAVeform:PREamble?"))
         payload = self._io.query_binary_block(":WAVeform:DATA?")
+        clipped = count_clipped_samples(payload, word_format=True)
         t, v = scale_waveform(payload, pre, word_format=True)
-        return t, v, pre
+        return t, v, pre, clipped
+
+    def capture_baseline_idle(self, duration_s: float = 0.05) -> dict:
+        """Capture a short untriggered baseline while the SUT is idle in uart_rx()."""
+        io = self._io
+        io.write(":STOP")
+        io.write(f":TIMebase:RANGe {duration_s:.6g}")
+        io.write(":TIMebase:POSition 0")
+        io.write(":TRIGger:SWEep AUTO")
+        io.write(":DIGitize CHANnel1,CHANnel2")
+        io.write(":TRIGger:SWEep NORMal")
+
+        t1, v1, pre1, clip1 = self.read_channel(1)
+        _, v2, _, clip2 = self.read_channel(2)
+        if not v1:
+            return {"status": "empty"}
+
+        v1_mean = sum(v1) / len(v1)
+        v1_sd = math.sqrt(sum((x - v1_mean) ** 2 for x in v1) / max(1, len(v1) - 1))
+        if self.mode == "highside_vdrop":
+            v_sut = v1_mean
+            i_ma = ((self.vdd_v - v1_mean) - self.shunt_offset_v) / self.shunt_ohm * 1000.0
+        elif self.mode == "diff":
+            v2_mean = sum(v2) / len(v2)
+            v_sut = v2_mean
+            i_ma = ((v1_mean - v2_mean) - self.shunt_offset_v) / self.shunt_ohm * 1000.0
+        else:
+            v_drop = (v1_mean - self.shunt_offset_v) / self.shunt_gain
+            v_sut = self.vdd_v - v_drop
+            i_ma = (v_drop / self.shunt_ohm) * 1000.0
+        return {
+            "instrument": self.idn or "Keysight DSOX1102G",
+            "mode": self.mode,
+            "duration_s": duration_s,
+            "n_samples": len(v1),
+            "sample_rate_hz": round(1.0 / pre1.x_increment, 1) if pre1.x_increment > 0 else None,
+            "v_ch1_idle_mean_v": round(v1_mean, 5),
+            "v_ch1_idle_sd_v": round(v1_sd, 5),
+            "v_sut_idle_v": round(v_sut, 4),
+            "current_ma_idle_mean": round(i_ma, 3),
+            "power_mw_idle_mean": round(v_sut * i_ma, 3),
+            "osc_clipped_samples": clip1 + (clip2 if self.mode == "diff" else 0),
+        }
 
     def fetch_and_integrate(
         self,
@@ -488,10 +636,22 @@ class KeysightDSOX1102G:
         meta: dict | None = None,
     ) -> dict:
         """Download CH1/CH2 after acquisition, integrate energy, and optionally save CSV."""
-        t1, v1, pre1 = self.read_channel(1)
-        _, v2, _ = self.read_channel(2)
+        t1, v1, pre1, clip1 = self.read_channel(1)
+        _, v2, _, clip2 = self.read_channel(2)
 
-        if self.mode == "shunt_trigger":
+        if self.mode == "highside_vdrop":
+            metrics = integrate_energy_highside_vdrop(
+                t1,
+                v1,
+                v2,
+                self.shunt_ohm,
+                self.vdd_v,
+                trig_threshold_v=self.trig_level_v,
+                shunt_offset_v=self.shunt_offset_v,
+            )
+            metrics["t_osc_ms"] = metrics["window_ms"]
+            clipped = clip1
+        elif self.mode == "shunt_trigger":
             metrics = integrate_energy_shunt_trigger(
                 t1,
                 v1,
@@ -503,6 +663,7 @@ class KeysightDSOX1102G:
                 shunt_offset_v=self.shunt_offset_v,
             )
             metrics["t_osc_ms"] = metrics["window_ms"]
+            clipped = clip1
         else:
             t0 = 0.0 if t_start_s is None else t_start_s
             t_end = (t0 + window_ms / 1000.0) if window_ms is not None else None
@@ -516,25 +677,32 @@ class KeysightDSOX1102G:
                 shunt_offset_v=self.shunt_offset_v,
             )
             metrics["t_osc_ms"] = None
+            metrics["id_ref_ms"] = None
+            clipped = clip1 + clip2
 
         metrics["shunt_ohm"] = self.shunt_ohm
         metrics["osc_mode"] = self.mode
         metrics["osc_sample_rate_hz"] = round(1.0 / pre1.x_increment, 1) if pre1.x_increment > 0 else None
+        metrics["osc_clipped_samples"] = clipped
 
         if csv_out:
             full_meta = {
                 "instrument": self.idn or "Keysight DSOX1102G",
                 "mode": self.mode,
                 "shunt_ohm": self.shunt_ohm,
+                "vdd_v": self.vdd_v,
                 "x_increment_s": pre1.x_increment,
+                "clipped_samples": clipped,
                 **(meta or {}),
             }
             save_osc_csv(csv_out, t1, v1, v2, full_meta)
         return metrics
 
 
-def expected_duration_ms(alg: str, cmd: str, opt: str = "-O3") -> float:
-    base = EXPECTED_OP_MS.get((alg, cmd), 1000.0)
+def expected_duration_ms(alg: str, cmd: str, opt: str = "-O3", variant: str = "ref") -> float:
+    base = EXPECTED_OP_MS.get((alg, variant, cmd))
+    if base is None:
+        base = EXPECTED_OP_MS.get((alg, "ref", cmd), 1000.0)
     return base * 3.0 if opt == "-O0" else base
 
 
