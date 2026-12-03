@@ -94,18 +94,41 @@ snakemake -j1 experiment_final # Campanha final arquival (git limpo + code/ + .e
 snakemake -j1 experiment_O0    # Campanha complementar sem otimização (-O0 vs. controles -O3)
 ```
 
-Parâmetros de coleta podem ser sobrescritos via `--config` (ou diretamente via `make -C src bench`), por exemplo:
+### Passo a passo da execução na bancada (sempre dentro do Nix)
 
-```bash
-snakemake -j1 osc_test --config alg=ecdh variant=asm opt=-O3 osc_mode=highside_vdrop vdd_v=5.0 shunt_ohm=10.0
-snakemake -j1 experiment --config port=/dev/ttyACM0 iterations=15 blocks=3 tag=piloto_dsox1102g
-snakemake -j1 experiment_final --config iterations=30 blocks=5 tag=definitiva
-```
+O guia completo de montagem elétrica, calibração e auditoria está em [`docs/notes/bench-runbook.md`](docs/notes/bench-runbook.md). Resumo operacional:
 
-> **Conexão elétrica segura (Keysight DSOX1102G + MT3608 + shunt high-side):** como os terras BNC de `CH1` e `CH2` são interligados ao terra da rede/USB, **conecte as duas garras GND exclusivamente ao GND comum** (nunca no lado `+5V` do shunt). No modo padrão `highside_vdrop` (`MT3608 +5V -> R_shunt -> pino +5V do Nano Every`): `CH1` mede o pino `+5V` do Nano Every (após o shunt, contra GND) e `CH2` mede `PA0` (`D2`, contra GND). Se usar amplificador de corrente referenciado a GND (ex.: INA180/INA240), use `osc_mode=shunt_trigger` com `shunt_gain=<ganho>`.
+1. **Entrar no ambiente Nix** (na raiz do repositório — o flake está em `./src`):
+   ```bash
+   nix develop ./src --extra-experimental-features "nix-command flakes"
+   ```
+2. **Montagem elétrica (fronteira `full_board_5v_battery_mt3608_shunt_usb_data_only`):**
+   - **Alimentação:** `Bateria → MT3608 (S+) → R_shunt → pino +5V do Nano Every (S-)`.
+   - **Cabo USB:** fio `+5V`/VCC removido (mantendo apenas `D+`, `D-` e `GND`), garantindo zero fuga de corrente pela USB.
+   - **Shunt recomendado sem amplificador:** `10× 1 Ω 1%` em série (`10,0 Ω`, $S^+ \approx 5{,}30\text{ V} \Rightarrow S^- \approx 5{,}00\text{ V}$).
+   - **Garras GND das sondas:** conectar `CH1` GND e `CH2` GND (ou GND do analisador lógico) **exclusivamente no GND comum** (nunca no lado `+5V` do shunt).
+3. **Cenário A — Piloto de validação com analisador lógico 24 MHz (8 canais, sem osciloscópio):**
+   ```bash
+   ls /dev/ttyACM* && sigrok-cli --scan
+   snakemake -j1 experiment --config use_osc=0 use_la=1 la_rate=1000000 iterations=10 blocks=2 warmup=3 tag=piloto_bateria_la
+   ```
+   *(Usa `1 MHz` = `1 µs`, 10× melhor que as baterias `#17`–`#19` de 100 kHz, mantendo o tamanho dos blocos longos de ECDH gerenciável em memória/disco; `decode_la_pulses()` detecta automaticamente qual canal `D0`–`D7` está ligado ao `PA0`.)*
+4. **Cenário B — Validação e Campanha Final com Keysight InfiniiVision DSOX1102G (`CH1` = `S-` pós-shunt, `CH2` = `PA0` em paralelo):**
+   ```bash
+   # Conferir USBTMC e testar 1 rodada (ex.: ECDH asm + escala vertical sem clipping)
+   snakemake -j1 osc_check
+   snakemake -j1 osc_test --config alg=ecdh variant=asm opt=-O3 osc_mode=highside_vdrop vdd_v=5.30 shunt_ohm=10.0
 
-- **Aleatorização em blocos:** as `-n` repetições de cada uma das 12 configurações são divididas em `--blocks` blocos (padrão 5 no `Snakefile`/`src/Makefile`, 1 na CLI) e a ordem de todos os blocos é sorteada com `--seed`. O `schedule.json` registra o plano e o status de cada bloco, e os arquivos brutos levam o sufixo `_bNN`.
-- **Campanha complementar (`-O0`):** `snakemake -j1 experiment_O0` mede `-O0` e controles `-O3` em blocos sorteados na mesma sessão. Configurações inviáveis (Kyber-512 `ref` e CTRU-Light `ref` excedem 48 KB de Flash; ECDH `asm` conflita com o registrador `Y`) ficam em `raw/build_failures.csv` e são puladas (`--skip-unbuildable --drop-unpaired --keep-going`). O resultado aparece na seção 10 de `analysis/analise.qmd`.
+   # Piloto lapidado com DSOX1102G (calibra escala, warm-up e N final)
+   snakemake -j1 experiment --config iterations=15 blocks=3 warmup=3 osc_mode=highside_vdrop vdd_v=5.30 shunt_ohm=10.0 tag=piloto_dsox1102g
+
+   # Campanha final arquival (exige git limpo; gera metadata.json + code/ + .elf/.map + SHA256SUMS)
+   snakemake -j1 experiment_final --config iterations=30 blocks=5 warmup=3 osc_mode=highside_vdrop vdd_v=5.30 shunt_ohm=10.0 tag=definitiva
+   ```
+   *(No DSOX1102G em `highside_vdrop`, use a chave da sonda em **`10×`** com `v_scale_v: 0.10`; se usar sonda em `1×`, aumente para `v_scale_v: 0.20` para permitir offset em ~5 V.)*
+
+- **Aleatorização em blocos e warm-up salvo:** as `-n` repetições de cada uma das 12 configurações são divididas em `--blocks` blocos sorteados (`experiment.csv` / `schedule.json`), precedidos por `warmup` rodadas extras gravadas integralmente com `is_warmup=true` nos dados brutos e descartadas apenas no tratamento (`analysis/prepare.py`).
+- **Campanha complementar (`-O0`):** `snakemake -j1 experiment_O0` mede `-O0` e controles `-O3` em blocos sorteados na mesma sessão. Configurações inviáveis ficam em `raw/build_failures.csv` e são puladas (`--skip-unbuildable --drop-unpaired --keep-going`). O resultado aparece na seção 10 de `analysis/analise.qmd`.
 
 ---
 
@@ -118,8 +141,9 @@ snakemake -j1 experiment_final --config iterations=30 blocks=5 tag=definitiva
 | `src/flake.nix`, `src/flake.lock` | Ambiente declarativo Nix (`nix develop ./src`): `avr-gcc 13.2.0`, `avrdude`, `sigrok-cli`, Snakemake, Python (`numpy`, `pandas`, `pyyaml`, `matplotlib`, `pillow`, `pyDOE3`), R (`tidyverse`, `patchwork`, `ggdist`, `car`, `emmeans`, `tikzDevice`), Quarto, TeX Live e Node.js |
 | `src/Makefile`, `src/config.yaml` | Orquestração do experimento (firmwares, DoE e coleta física) e matriz de fatores |
 | `src/bench/design.py` | Gera `experiment.csv` (tidy e sempre aleatorizado a partir de `src/config.yaml`, via `pyDOE3`) |
-| `src/bench/firmware.py` | Compilação `.hex` (`avr-gcc`), leitura de Flash e gravação UPDI (`avrdude`) |
-| `src/bench/oscilloscope.py` | Driver USBTMC/SCPI para **Keysight InfiniiVision DSOX1102G** (`HRESolution` 16-bit, modos `diff` e `shunt_trigger`) e integrador trapezoidal de energia |
+| `src/bench/firmware.py` | Compilação `.hex`/`.elf`/`.map` (`avr-gcc`), `avr-size` (`build_sizes.csv`) e gravação UPDI (`avrdude`) |
+| `src/bench/oscilloscope.py` | Driver USBTMC/SCPI para **Keysight InfiniiVision DSOX1102G** (`HRESolution` 16-bit, modos `highside_vdrop`, `shunt_trigger` e `diff`, interpolação sub-amostra, `id_ref_ms`, detecção de *clipping* e integrador trapezoidal) |
+| `src/bench/provenance.py` | Empacotamento arquival reprodutível: `metadata.json`, snapshot `code/src_snapshot.tar.gz` e `SHA256SUMS` |
 | `src/bench/serial_io.py`, `logic_analyzer.py`, `crypto_check.py` | Transporte UART POSIX, validação opcional via `sigrok-cli` e conferência ECDH P-256 no host |
 | `src/bench/trigger.py` | CLI enxuta de disparo serial + Keysight DSOX1102G (e LA opcional para validação) |
 | `src/bench/run_experiment.py` | Executor de bancada: lê/gera `experiment.csv`, compila, grava blocos sorteados e salva `raw/observations.csv` tidy |

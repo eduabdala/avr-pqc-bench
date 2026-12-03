@@ -69,7 +69,7 @@ osc-check:
 
 osc-test:
 	python3 bench/trigger.py BM $(PORT) -n 1 --warmup $(WARMUP) \
-		--alg $(ALG) --variant $(VARIANT) --opt $(OPT) \
+		--alg $(ALG) --variant $(VARIANT) --opt=$(OPT) \
 		--osc-dev $(OSC_DEV) --osc-mode $(OSC_MODE) \
 		--shunt-ohm $(SHUNT_OHM) --shunt-gain $(SHUNT_GAIN) --vdd $(VDD_V)
 

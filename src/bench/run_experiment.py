@@ -139,6 +139,7 @@ def run_hardware_collection(
     exp_dir: str,
     blk: dict,
     *,
+    workload_cfg: dict | None = None,
     osc_cfg: dict | None = None,
     la_cfg: dict | None = None,
     suffix: str = "",
@@ -151,6 +152,11 @@ def run_hardware_collection(
     json_path = os.path.join(exp_dir, "raw", f"telemetry_{prefix}.json")
     log_path = os.path.join(exp_dir, "raw", f"console_{prefix}.log")
 
+    wl = workload_cfg or {}
+    seq_cmd = str(wl.get("sequence", "BM"))
+    msg_payload = str(wl.get("msg_payload", "Sensor Temp: 24.8C"))
+    inter_delay = float(wl.get("inter_cmd_delay_s", 0.05))
+
     timeout_sec = 35.0 if blk["algorithm"] == "ecdh" else 15.0
     if blk["optimization"] == "-O0":
         timeout_sec *= 4
@@ -158,20 +164,21 @@ def run_hardware_collection(
     cmd = [
         sys.executable,
         TRIGGER_SCRIPT,
-        "BM",
+        seq_cmd,
         port,
         "-n",
         str(repeats),
         "--warmup",
         str(blk.get("warmup", 0)),
         "--msg",
-        "Sensor Temp: 24.8C",
+        msg_payload,
+        "--delay",
+        str(inter_delay),
         "--alg",
         blk["algorithm"],
         "--variant",
         blk["variant"],
-        "--opt",
-        blk["optimization"],
+        f"--opt={blk['optimization']}",
         "--timeout",
         str(timeout_sec),
         "--json-out",
@@ -435,6 +442,16 @@ def main() -> int:
     unique_combos = list(seen.values())
     exp_name = os.path.basename(exp_dir)
 
+    wl_raw = dict(cfg.get("workload") or {})
+    workload_cfg = {
+        "type": wl_raw.get("type", "synthetic_protocol_benchmark"),
+        "sequence": wl_raw.get("sequence", "BM"),
+        "msg_payload": wl_raw.get("msg_payload", "Sensor Temp: 24.8C"),
+        "msg_bytes": len(str(wl_raw.get("msg_payload", "Sensor Temp: 24.8C")).encode("utf-8")),
+        "inter_cmd_delay_s": float(wl_raw.get("inter_cmd_delay_s", 0.05)),
+        "entropy_source": wl_raw.get("entropy_source", "host_os_urandom_outside_window"),
+    }
+
     metadata = {
         "schema_version": 2,
         "experiment_id": exp_name,
@@ -471,6 +488,7 @@ def main() -> int:
             "logic_analyzer_enabled": bool(la_cfg),
             "logic_analyzer": la_cfg,
         },
+        "workload": workload_cfg,
         "design": {
             "seed": plan[0]["seed"],
             "n_configs": len(unique_combos),
@@ -664,6 +682,7 @@ def main() -> int:
                 blk["repetitions"],
                 exp_dir,
                 blk,
+                workload_cfg=workload_cfg,
                 osc_cfg=osc_cfg,
                 la_cfg=la_cfg,
                 suffix=suffix,

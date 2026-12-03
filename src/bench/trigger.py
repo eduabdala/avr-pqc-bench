@@ -135,6 +135,7 @@ def main() -> int:
     parser.add_argument("--la-rate", type=int, default=1000000, help="Logic analyzer sample rate in Hz (default: 1000000)")
     parser.add_argument("--la-driver", default="fx2lafw", help="sigrok-cli driver (default: fx2lafw)")
     args = parser.parse_args()
+    args.opt = args.opt if args.opt.startswith("-") else f"-{args.opt}"
 
     seq = resolve_sequence(args.cmd)
     if not seq:
