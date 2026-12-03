@@ -125,7 +125,7 @@ rule bench:
         blocks=config.get("blocks", 5),
         phase=config.get("phase", "pilot"),
         tag=config.get("tag", "dsox1102g"),
-        snapshot_code=_flag01(config.get("snapshot_code"), False),
+        snapshot_code=_flag01(config.get("snapshot_code"), True),
     shell:
         "make -C src bench PORT={params.port} PHASE={params.phase} USE_OSC={params.use_osc} OSC_DEV={params.osc_dev} OSC_MODE={params.osc_mode} SHUNT_OHM={params.shunt_ohm} SHUNT_GAIN={params.shunt_gain} VDD_V={params.vdd_v} USE_LA={params.use_la} LA_RATE={params.la_rate} ITERATIONS={params.n} WARMUP={params.warmup} SEED={params.seed} BLOCKS={params.blocks} SNAPSHOT_CODE={params.snapshot_code} TAG={params.tag}"
 
@@ -147,7 +147,7 @@ rule experiment:
         blocks=config.get("blocks", 5),
         phase=config.get("phase", "pilot"),
         tag=config.get("tag", "dsox1102g"),
-        snapshot_code=_flag01(config.get("snapshot_code"), False),
+        snapshot_code=_flag01(config.get("snapshot_code"), True),
     shell:
         r"""
         make -C src bench PORT={params.port} PHASE={params.phase} USE_OSC={params.use_osc} OSC_DEV={params.osc_dev} OSC_MODE={params.osc_mode} SHUNT_OHM={params.shunt_ohm} SHUNT_GAIN={params.shunt_gain} VDD_V={params.vdd_v} USE_LA={params.use_la} LA_RATE={params.la_rate} ITERATIONS={params.n} WARMUP={params.warmup} SEED={params.seed} BLOCKS={params.blocks} SNAPSHOT_CODE={params.snapshot_code} TAG={params.tag}

@@ -39,7 +39,7 @@ O método de Jain é explicitamente cíclico: os gráficos diagnósticos de cada
 
 ### Seleção e caracterização do *workload* (Jain, Cap. 4–5)
 
-Seguindo os critérios de seleção de carga de trabalho de Raj Jain (*Cap. 4 — Types of Workloads* e *Cap. 5 — The Art of Workload Selection*), o *workload* do experimento é declarado em `src/config.yaml` (`workload:`) e registrado em `metadata.json`:
+Seguindo os critérios de seleção de carga de trabalho de Raj Jain (*Cap. 4 — Types of Workloads* e *Cap. 5 — The Art of Workload Selection*), o *workload* do experimento é declarado em `src/config.yaml` (`workload:`) e registrado em `metadata.csv`:
 
 - **Tipo (Cap. 4):** *benchmark* sintético de protocolo criptográfico (*synthetic protocol benchmark*), mais completo que um *kernel* isolado (exercita todo o ciclo de estabelecimento e uso de chave com validação ponta a ponta), mas isolado de pilhas de rede/TLS completas (inviáveis em 6 KB de SRAM e fontes de ruído externo).
 - **Serviços exercitados (Cap. 5.1):** `KeyGen` (K), `Encaps` (E), `Decaps` (D) e `MsgCrypt` (M, cifragem de telemetria IoT de 18 bytes `"Sensor Temp: 24.8C"`). No ECDH `secp256r1`, o mapeamento `K = make_key`, `E = make_key + shared_secret`, `D = shared_secret` estabelece equivalência funcional de serviço de troca de chaves.

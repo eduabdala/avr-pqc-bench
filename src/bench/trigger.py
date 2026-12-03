@@ -15,6 +15,7 @@ Examples:
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import math
 import os
@@ -96,7 +97,8 @@ def main() -> int:
     parser.add_argument("--delay", type=float, default=0.05, help="Delay between commands in seconds (default: 0.05)")
     parser.add_argument("--baud", type=int, default=115200, help="UART baud rate (default: 115200)")
     parser.add_argument("--timeout", type=float, default=10.0, help="Per-operation timeout in seconds (default: 10.0)")
-    parser.add_argument("--json-out", default=None, help="Output JSON path for per-operation telemetry")
+    parser.add_argument("--csv-out", default=None, help="Output CSV path for per-operation telemetry")
+    parser.add_argument("--json-out", default=None, help="Optional legacy JSON path for per-operation telemetry")
     parser.add_argument(
         "--alg",
         choices=("kyber512", "ctru-light", "ecdh"),
@@ -128,7 +130,7 @@ def main() -> int:
     parser.add_argument("--osc-points", type=int, default=20000, help="Waveform points per channel (default: 20000)")
     parser.add_argument("--osc-shunt-offset", type=float, default=0.0, help="Zero-current shunt offset in V")
     parser.add_argument("--osc-dir", default=None, help="Optional directory to save per-op osc_*.csv waveforms")
-    parser.add_argument("--baseline-out", default=None, help="Optional JSON path to record idle baseline capture")
+    parser.add_argument("--baseline-out", default=None, help="Optional CSV path to record idle baseline capture")
 
     # Optional logic analyzer validation options (sigrok-cli)
     parser.add_argument("--la-out", default=None, help="Optional CSV path for sigrok logic analyzer validation trace")
@@ -179,8 +181,14 @@ def main() -> int:
             if args.baseline_out:
                 baseline = scope.capture_baseline_idle(duration_s=0.05)
                 os.makedirs(os.path.dirname(os.path.abspath(args.baseline_out)), exist_ok=True)
-                with open(args.baseline_out, "w", encoding="utf-8") as fh:
-                    json.dump(baseline, fh, indent=2)
+                if args.baseline_out.endswith(".json"):
+                    with open(args.baseline_out, "w", encoding="utf-8") as fh:
+                        json.dump(baseline, fh, indent=2)
+                else:
+                    with open(args.baseline_out, "w", newline="", encoding="utf-8") as fh:
+                        writer = csv.DictWriter(fh, fieldnames=list(baseline.keys()))
+                        writer.writeheader()
+                        writer.writerow(baseline)
                 print(
                     f"[OSC] Idle baseline saved -> {args.baseline_out} "
                     f"(I_idle={baseline.get('current_ma_idle_mean')} mA, "
@@ -282,6 +290,19 @@ def main() -> int:
 
         if is_battery:
             _print_battery_summary(results, args.repeat, seq, warmup=args.warmup)
+
+        if args.csv_out and results:
+            os.makedirs(os.path.dirname(os.path.abspath(args.csv_out)), exist_ok=True)
+            fieldnames: list[str] = []
+            for row in results:
+                for k in row.keys():
+                    if k not in fieldnames:
+                        fieldnames.append(k)
+            with open(args.csv_out, "w", newline="", encoding="utf-8") as fh:
+                writer = csv.DictWriter(fh, fieldnames=fieldnames)
+                writer.writeheader()
+                writer.writerows(results)
+            print(f"[DATA] Telemetry saved -> {args.csv_out}")
 
         if args.json_out:
             os.makedirs(os.path.dirname(os.path.abspath(args.json_out)), exist_ok=True)

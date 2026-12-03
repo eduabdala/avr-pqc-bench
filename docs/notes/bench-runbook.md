@@ -34,7 +34,7 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 
 ## 2. Physical Bench Wiring & Power Boundary
 
-The SUT power boundary recorded in `metadata.json` is **`full_board_5v_battery_mt3608_shunt_usb_data_only`**:
+The SUT power boundary recorded in `metadata.csv` is **`full_board_5v_battery_mt3608_shunt_usb_data_only`**:
 
 ```text
                        S+ (regulated MT3608 output, measured with multimeter -> vdd_v)
@@ -102,7 +102,7 @@ snakemake -j1 experiment --config \
 - If USB bandwidth warnings appear, lower to `la_rate=500000` (`2 µs` resolution).
 
 ### What to verify after Scenario A finishes
-1. Open `data/experiments/exp_*_pilot_piloto_bateria_la_*/metadata.json`:
+1. Open `data/experiments/exp_*_pilot_piloto_bateria_la_*/metadata.csv`:
    - `errors_truncated == 0`
    - `errors_crypto_fail == 0` (confirms `ecdh asm` passes 100% validation!)
    - `warmup_observations` and `measured_observations` match expectations.
@@ -143,7 +143,7 @@ snakemake -j1 experiment --config \
   tag=piloto_dsox1102g
 ```
 
-Inspect `raw/baseline_idle.json`, `metadata.json` (`osc_clipped_runs == 0`), warm-up stability (`is_warmup == True` rows), and Jain Cap. 13.9 required sample size $n = (100\, z\, s / (r\, \bar{y}))^2$ for both latency and `energy_uj`.
+Inspect `raw/baseline_idle.csv`, `metadata.csv` (`osc_clipped_runs == 0`), warm-up stability (`is_warmup == True` rows), and Jain Cap. 13.9 required sample size $n = (100\, z\, s / (r\, \bar{y}))^2$ for both latency and `energy_uj`.
 
 ### Step 3: Archival Final Campaign (`experiment_final`)
 
@@ -157,12 +157,12 @@ snakemake -j1 experiment_final --config \
   tag=definitiva
 ```
 
-This produces a self-contained archival bundle under `data/experiments/exp_<ts>_final_definitiva_<id>/`:
-- `metadata.json` (git HEAD, Nix `flake.lock` hash, `avr-gcc`/`avrdude`/OS versions, SUT power boundary, DSOX1102G `*IDN?`, integrity counters)
-- `config.yaml`, `experiment.csv`, `schedule.json`, `SHA256SUMS`
+This produces a self-contained pure-CSV archival bundle under `data/experiments/exp_<ts>_final_definitiva_<id>/`:
+- `metadata.csv` (tidy `section,key,value`: git HEAD, Nix `flake.lock` hash, `avr-gcc`/`avrdude`/OS versions, SUT power boundary, DSOX1102G `*IDN?`, integrity counters)
+- `config.yaml`, `experiment.csv`, `schedule.csv`, `SHA256SUMS`
 - `code/` (`git_commit.txt`, `git_diff.patch`, `src_snapshot.tar.gz`)
 - `bin/` (`.hex`, `.elf`, `.map`, `build_sizes.csv`)
-- `raw/` (`observations.csv`, `baseline_idle.json`, `telemetry_*.json`, `console_*.log`, pure CSV `osc_*/osc_*.csv` traces)
+- `raw/` (`observations.csv`, `baseline_idle.csv`, `telemetry_*.csv`, `console_*.log`, pure CSV `osc_*/osc_*.csv` traces)
 
 And automatically updates `data/experiments/catalog.csv`, `data/results/`, and `analysis/analise.html` (prioritizing `phase == "final"`).
 
@@ -178,7 +178,7 @@ snakemake -j1 paper slides
 ## 5. Workload, Block Sizing, Warm-up & Duration Budget (Jain Steps 7–8)
 
 ### Workload definition & Jain Ch. 4–5 justification (1 round = `BM`)
-Under Raj Jain's taxonomy (Ch. 4–5), this is a **synthetic protocol benchmark** declared in `src/config.yaml` (`workload:`) and persisted in `metadata.json`:
+Under Raj Jain's taxonomy (Ch. 4–5), this is a **synthetic protocol benchmark** declared in `src/config.yaml` (`workload:`) and persisted in `metadata.csv`:
 - **Services exercised:** full `K (KeyGen)` → `E (Encaps)` → `D (Decaps)` → `M (MsgCrypt, 18-byte IoT telemetry payload "Sensor Temp: 24.8C")` with end-to-end secret validation (functional service equivalence for ECDH `secp256r1`).
 - **Level of detail:** fixed intra-round order `K → E → D → M` (required by cryptographic data dependencies between `pk`, `ct`, and `ss`), while inter-configuration blocks are randomized; measuring each service individually allows composing arbitrary IoT session profiles (ephemeral 1:1:1 vs. static-key 1:N).
 - **Representativeness & repeatability:** fresh host entropy (`os.urandom`) is injected via `'S'` (`64 B` for Kyber-512/ECDH, `128 B` for CTRU-Light) **outside** the `PA0` window and logged in `rng_seed` for bit-exact replay; die temperature (`'T'`, `mcu_temp_c`) is read once per round outside `PA0`, with a fixed `--delay 0.05` (50 ms) between commands.

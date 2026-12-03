@@ -543,6 +543,11 @@ plano_cfg <- function(e) {
     s <- read_csv(arq_csv, show_col_types = FALSE) |> arrange(block_order)
     return(unique(paste(s$algorithm, s$variant, s$optimization)))
   }
+  arq_sched <- file.path(DIRS$exp, e, "schedule.csv")
+  if (file.exists(arq_sched)) {
+    s <- read_csv(arq_sched, show_col_types = FALSE) |> arrange(block_order)
+    return(unique(paste(s$algorithm, s$variant, s$optimization)))
+  }
   arq <- file.path(DIRS$exp, e, "schedule.json")
   if (!file.exists(arq)) return(NA_character_)
   s <- jsonlite::read_json(arq, simplifyVector = TRUE)

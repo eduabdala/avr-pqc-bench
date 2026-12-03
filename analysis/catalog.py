@@ -21,6 +21,15 @@ import os
 
 
 def _detect_phase(exp_dir: str) -> str:
+    meta_csv = os.path.join(exp_dir, "metadata.csv")
+    if os.path.isfile(meta_csv):
+        try:
+            with open(meta_csv, newline="", encoding="utf-8") as fh:
+                for row in csv.DictReader(fh):
+                    if row.get("key") == "phase" and row.get("value"):
+                        return str(row["value"])
+        except OSError:
+            pass
     meta_path = os.path.join(exp_dir, "metadata.json")
     if os.path.isfile(meta_path):
         try:
@@ -38,18 +47,30 @@ def _detect_phase(exp_dir: str) -> str:
     return "exploratory"
 
 
+def _read_telemetry_records(path: str) -> list[dict]:
+    if path.endswith(".csv"):
+        with open(path, newline="", encoding="utf-8") as fh:
+            return list(csv.DictReader(fh))
+    with open(path, encoding="utf-8") as fh:
+        return json.load(fh)
+
+
 def classify(exp_dir: str) -> dict:
-    tel = sorted(glob.glob(os.path.join(exp_dir, "raw", "telemetry_*.json")))
+    tel_csv = sorted(glob.glob(os.path.join(exp_dir, "raw", "telemetry_*.csv")))
+    tel_json = sorted(glob.glob(os.path.join(exp_dir, "raw", "telemetry_*.json")))
+    tel = tel_csv if tel_csv else tel_json
     la_csvs = glob.glob(os.path.join(exp_dir, "raw", "la_*.csv"))
     osc_dirs = glob.glob(os.path.join(exp_dir, "raw", "osc_*"))
     n_obs = 0
     has_osc_energy = bool(osc_dirs)
     for f in tel:
-        with open(f, encoding="utf-8") as fh:
-            recs = json.load(fh)
+        recs = _read_telemetry_records(f)
         n_obs += len(recs)
-        if not has_osc_energy and any(r.get("energy_uj") is not None for r in recs):
+        if not has_osc_energy and any(r.get("energy_uj") not in (None, "") for r in recs):
             has_osc_energy = True
+    has_meta = os.path.isfile(os.path.join(exp_dir, "metadata.csv")) or os.path.isfile(
+        os.path.join(exp_dir, "metadata.json")
+    )
     return {
         "experiment": os.path.basename(exp_dir),
         "phase": _detect_phase(exp_dir),
@@ -59,7 +80,7 @@ def classify(exp_dir: str) -> dict:
         "has_osc_data": has_osc_energy,
         "has_la_csv": bool(la_csvs),
         "has_experiment_csv": os.path.isfile(os.path.join(exp_dir, "experiment.csv")),
-        "has_metadata": os.path.isfile(os.path.join(exp_dir, "metadata.json")),
+        "has_metadata": has_meta,
         "has_code_snapshot": os.path.isfile(os.path.join(exp_dir, "code", "src_snapshot.tar.gz")),
     }
 

@@ -48,6 +48,7 @@ workload:
 
 # Experiment phase and provenance defaults ("pilot" for calibration, "final" for archival run)
 phase: "pilot"
+snapshot_code: true   # always freeze code/src_snapshot.tar.gz (~0.4 MB) for full rebuildability
 sut_power_boundary: "full_board_5v_battery_mt3608_shunt_usb_data_only"
 
 # Primary bench instrument: Keysight InfiniiVision DSOX1102G (USBTMC / SCPI)

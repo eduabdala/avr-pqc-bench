@@ -122,12 +122,12 @@ O guia completo de montagem elétrica, calibração e auditoria está em [`docs/
    # Piloto lapidado com DSOX1102G (calibra escala, warm-up e N final)
    snakemake -j1 experiment --config iterations=15 blocks=3 warmup=3 osc_mode=highside_vdrop vdd_v=5.30 shunt_ohm=10.0 tag=piloto_dsox1102g
 
-   # Campanha final arquival (exige git limpo; gera metadata.json + code/ + .elf/.map + SHA256SUMS)
+   # Campanha final arquival (exige git limpo; gera metadata.csv + code/ + .elf/.map + SHA256SUMS)
    snakemake -j1 experiment_final --config iterations=30 blocks=5 warmup=3 osc_mode=highside_vdrop vdd_v=5.30 shunt_ohm=10.0 tag=definitiva
    ```
    *(No DSOX1102G em `highside_vdrop`, use a chave da sonda em **`10×`** com `v_scale_v: 0.10`; se usar sonda em `1×`, aumente para `v_scale_v: 0.20` para permitir offset em ~5 V.)*
 
-- **Aleatorização em blocos e warm-up salvo:** as `-n` repetições de cada uma das 12 configurações são divididas em `--blocks` blocos sorteados (`experiment.csv` / `schedule.json`), precedidos por `warmup` rodadas extras gravadas integralmente com `is_warmup=true` nos dados brutos e descartadas apenas no tratamento (`analysis/prepare.py`).
+- **Aleatorização em blocos e warm-up salvo:** as `-n` repetições de cada uma das 12 configurações são divididas em `--blocks` blocos sorteados (`experiment.csv` / `schedule.csv`), precedidos por `warmup` rodadas extras gravadas integralmente com `is_warmup=true` nos dados brutos e descartadas apenas no tratamento (`analysis/prepare.py`).
 - **Campanha complementar (`-O0`):** `snakemake -j1 experiment_O0` mede `-O0` e controles `-O3` em blocos sorteados na mesma sessão. Configurações inviáveis ficam em `raw/build_failures.csv` e são puladas (`--skip-unbuildable --drop-unpaired --keep-going`). O resultado aparece na seção 10 de `analysis/analise.qmd`.
 
 ---
@@ -143,7 +143,7 @@ O guia completo de montagem elétrica, calibração e auditoria está em [`docs/
 | `src/bench/design.py` | Gera `experiment.csv` (tidy e sempre aleatorizado a partir de `src/config.yaml`, via `pyDOE3`) |
 | `src/bench/firmware.py` | Compilação `.hex`/`.elf`/`.map` (`avr-gcc`), `avr-size` (`build_sizes.csv`) e gravação UPDI (`avrdude`) |
 | `src/bench/oscilloscope.py` | Driver USBTMC/SCPI para **Keysight InfiniiVision DSOX1102G** (`HRESolution` 16-bit, modos `highside_vdrop`, `shunt_trigger` e `diff`, interpolação sub-amostra, `id_ref_ms`, detecção de *clipping* e integrador trapezoidal) |
-| `src/bench/provenance.py` | Empacotamento arquival reprodutível: `metadata.json`, snapshot `code/src_snapshot.tar.gz` e `SHA256SUMS` |
+| `src/bench/provenance.py` | Empacotamento arquival reprodutível: `metadata.csv`, snapshot `code/src_snapshot.tar.gz` e `SHA256SUMS` |
 | `src/bench/serial_io.py`, `logic_analyzer.py`, `crypto_check.py` | Transporte UART POSIX, validação opcional via `sigrok-cli` e conferência ECDH P-256 no host |
 | `src/bench/trigger.py` | CLI enxuta de disparo serial + Keysight DSOX1102G (e LA opcional para validação) |
 | `src/bench/run_experiment.py` | Executor de bancada: lê/gera `experiment.csv`, compila, grava blocos sorteados e salva `raw/observations.csv` tidy |

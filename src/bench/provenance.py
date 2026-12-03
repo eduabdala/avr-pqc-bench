@@ -1,15 +1,15 @@
 """Reproducibility and provenance utilities for self-contained experiment bundles.
 
 Generates:
-  - metadata.json      (git commit, toolchain versions, SUT boundary, scope *IDN?, integrity counts)
+  - metadata.csv       (tidy section,key,value table: git commit, toolchain, SUT boundary, scope *IDN?, integrity)
   - code/              (git_commit.txt, git_diff.patch, src_snapshot.tar.gz)
   - SHA256SUMS         (deterministic SHA-256 checksums for all artifacts inside exp_dir)
 """
 
 from __future__ import annotations
 
+import csv
 import hashlib
-import json
 import os
 import platform
 import shutil
@@ -84,25 +84,42 @@ def write_code_snapshot(exp_dir: str | Path, repo_root: str | Path, git_info: di
     patch_path = code_dir / "git_diff.patch"
     patch_path.write_text(info.get("diff_patch") or "", encoding="utf-8")
 
-    # Archive src/, Snakefile, and analysis/ (excluding build outputs & __pycache__)
+    # Archive everything required to rebuild firmwares and re-run analysis from scratch
+    # (Snakefile, src/ incl. flake.nix/flake.lock/firmware/.dfp/pqc, analysis/, README.md, LICENSE).
     archive_path = code_dir / "src_snapshot.tar.gz"
     skip_dirs = {"build", "__pycache__", ".snakemake", "node_modules", ".git"}
 
     def _tar_filter(tarinfo: tarfile.TarInfo) -> tarfile.TarInfo | None:
         parts = set(Path(tarinfo.name).parts)
-        if parts & skip_dirs or tarinfo.name.endswith(".pyc"):
+        if parts & skip_dirs or tarinfo.name.endswith(".pyc") or tarinfo.name.endswith(".html"):
             return None
         return tarinfo
 
     with tarfile.open(archive_path, "w:gz") as tar:
-        for rel in ("Snakefile", "src", "analysis"):
+        for rel in ("Snakefile", "README.md", "LICENSE", "src", "analysis"):
             src_item = root / rel
             if src_item.exists():
                 tar.add(src_item, arcname=rel, filter=_tar_filter)
 
+    rebuild_txt = code_dir / "REBUILD.txt"
+    rebuild_txt.write_text(
+        "# How to rebuild this campaign from scratch\n"
+        "# 1. Verify archive integrity\n"
+        "sha256sum -c SHA256SUMS\n\n"
+        "# 2. Extract frozen source snapshot into a clean directory\n"
+        "mkdir -p rebuild && tar -xzf code/src_snapshot.tar.gz -C rebuild\n"
+        "cd rebuild\n\n"
+        "# 3. Enter the exact pinned Nix toolchain (src/flake.nix + src/flake.lock)\n"
+        "nix develop ./src --extra-experimental-features 'nix-command flakes'\n\n"
+        "# 4. Rebuild all 12 ATmega4809 firmwares and compare against ../bin/*.hex\n"
+        "snakemake -j1 firmware\n",
+        encoding="utf-8",
+    )
+
     return {
         "git_commit_file": str(commit_txt.relative_to(exp_path)),
         "git_diff_file": str(patch_path.relative_to(exp_path)),
+        "rebuild_file": str(rebuild_txt.relative_to(exp_path)),
         "src_snapshot_file": str(archive_path.relative_to(exp_path)),
         "src_snapshot_sha256": file_sha256(archive_path),
     }
@@ -131,10 +148,37 @@ def collect_host_info(repo_root: str | Path) -> dict:
     }
 
 
+def _flatten_metadata_rows(metadata: dict) -> list[dict[str, str]]:
+    """Flatten nested metadata dict into tidy (section, key, value) rows."""
+    rows: list[dict[str, str]] = []
+
+    def _walk(section: str, prefix: str, obj: object) -> None:
+        if isinstance(obj, dict):
+            for k, v in obj.items():
+                next_key = f"{prefix}.{k}" if prefix else str(k)
+                if isinstance(v, dict):
+                    _walk(section, next_key, v)
+                else:
+                    rows.append({"section": section, "key": next_key, "value": "" if v is None else str(v)})
+        else:
+            rows.append({"section": section, "key": prefix, "value": "" if obj is None else str(obj)})
+
+    for top_k, top_v in metadata.items():
+        if isinstance(top_v, dict):
+            _walk(str(top_k), "", top_v)
+        else:
+            rows.append({"section": "campaign", "key": str(top_k), "value": "" if top_v is None else str(top_v)})
+    return rows
+
+
 def write_metadata(exp_dir: str | Path, metadata: dict) -> Path:
-    """Write exp_dir/metadata.json with stable indentation."""
-    out = Path(exp_dir) / "metadata.json"
-    out.write_text(json.dumps(metadata, indent=2, sort_keys=False) + "\n", encoding="utf-8")
+    """Write exp_dir/metadata.csv as a tidy (section, key, value) table."""
+    out = Path(exp_dir) / "metadata.csv"
+    rows = _flatten_metadata_rows(metadata)
+    with open(out, "w", newline="", encoding="utf-8") as fh:
+        writer = csv.DictWriter(fh, fieldnames=["section", "key", "value"])
+        writer.writeheader()
+        writer.writerows(rows)
     return out
 
 

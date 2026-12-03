@@ -26,7 +26,7 @@ Arduino Nano Every (ATmega4809 @ 20 MHz, 6 KB de SRAM e 48 KB de Flash).
 O fluxo tem duas etapas:
 
 1. `analysis/prepare.py` lê os arquivos brutos de `data/experiments/`
-   (`experiment.csv`, `raw/observations.csv`, `raw/telemetry_*.json`,
+   (`experiment.csv`, `raw/observations.csv`, `raw/telemetry_*.csv` / `.json`,
    `raw/osc_*.csv`, `raw/la_*.csv` e `bin/*.hex`), preserva o histórico completo
    (incluindo rodadas de *warm-up* marcadas com `is_warmup = true`) e grava as
    bases *tidy* tratadas (já com *warm-up* filtrado) em `data/results/processed/`.

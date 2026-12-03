@@ -74,6 +74,7 @@ OBS_FIELDS = [
     "id_ref_ms",
     "t_pa0_ms",
     "t_uart_ms",
+    "t_total_ms",
     "cycles_pa0",
     "stack_peak_b",
     "sram_headroom_pct",
@@ -113,6 +114,54 @@ def create_experiment_dir(
     return str(exp_dir)
 
 
+def _coerce_telemetry_row(row: dict) -> dict:
+    """Convert CSV string values from raw/telemetry_*.csv back into Python native types."""
+    out = dict(row)
+    for k in (
+        "t_exec_ms",
+        "t_total_ms",
+        "t_la_ms",
+        "t_osc_ms",
+        "id_ref_ms",
+        "sram_headroom",
+        "current_ma_mean",
+        "current_ma_peak",
+        "v_sut_v_mean",
+        "power_mw_mean",
+        "energy_uj",
+        "shunt_ohm",
+        "mcu_temp_c",
+        "osc_sample_rate_hz",
+        "window_ms",
+    ):
+        if k in out:
+            v = out[k]
+            out[k] = None if v in ("", None) else float(v)
+    for k in ("stack_peak", "sram_total", "payload_bytes", "cycles_la", "kem_rc", "osc_clipped_samples", "n_samples"):
+        if k in out:
+            v = out[k]
+            out[k] = None if v in ("", None) else int(float(v))
+    for k in ("is_warmup", "kem_validated", "msg_validated", "ecdh_host_check"):
+        if k in out:
+            v = out[k]
+            if isinstance(v, bool):
+                out[k] = v
+            elif v in ("", None):
+                out[k] = None
+            else:
+                out[k] = str(v).strip().lower() == "true"
+    return out
+
+
+def read_telemetry_file(path: str) -> list[dict]:
+    """Load per-block telemetry from CSV (primary) or legacy JSON."""
+    if path.endswith(".json"):
+        with open(path, encoding="utf-8") as fh:
+            return json.load(fh)
+    with open(path, newline="", encoding="utf-8") as fh:
+        return [_coerce_telemetry_row(r) for r in csv.DictReader(fh)]
+
+
 def write_schedule(path: str, schedule: list[dict]) -> None:
     keys = [
         "block_order",
@@ -129,8 +178,11 @@ def write_schedule(path: str, schedule: list[dict]) -> None:
         "started_at",
         "finished_at",
     ]
-    with open(path, "w", encoding="utf-8") as fh:
-        json.dump([{k: blk.get(k) for k in keys} for blk in schedule], fh, indent=2)
+    with open(path, "w", newline="", encoding="utf-8") as fh:
+        writer = csv.DictWriter(fh, fieldnames=keys, extrasaction="ignore")
+        writer.writeheader()
+        for blk in schedule:
+            writer.writerow({k: blk.get(k) for k in keys})
 
 
 def run_hardware_collection(
@@ -145,11 +197,11 @@ def run_hardware_collection(
     suffix: str = "",
     baseline_out: str | None = None,
 ) -> tuple[bool, list[dict]]:
-    """Invoke trigger.py for one block and preserve raw telemetry, scope/LA traces, and logs."""
+    """Invoke trigger.py for one block and preserve raw telemetry CSV, scope/LA traces, and logs."""
     opt_clean = blk["optimization"].lstrip("-")
     clk_label = int(blk["clock_mhz"]) if float(blk["clock_mhz"]).is_integer() else blk["clock_mhz"]
     prefix = f"{blk['algorithm']}_{blk['variant']}_{opt_clean}_{clk_label}MHz{suffix}"
-    json_path = os.path.join(exp_dir, "raw", f"telemetry_{prefix}.json")
+    tel_csv_path = os.path.join(exp_dir, "raw", f"telemetry_{prefix}.csv")
     log_path = os.path.join(exp_dir, "raw", f"console_{prefix}.log")
 
     wl = workload_cfg or {}
@@ -181,8 +233,8 @@ def run_hardware_collection(
         f"--opt={blk['optimization']}",
         "--timeout",
         str(timeout_sec),
-        "--json-out",
-        json_path,
+        "--csv-out",
+        tel_csv_path,
     ]
     if osc_cfg:
         cmd.extend(
@@ -239,12 +291,11 @@ def run_hardware_collection(
     if res.returncode != 0:
         print(f"!! Trigger error:\n{res.stderr}", file=sys.stderr)
         return False, []
-    if not os.path.exists(json_path):
-        print(f"!! Expected telemetry file not found: {json_path}", file=sys.stderr)
+    if not os.path.exists(tel_csv_path):
+        print(f"!! Expected telemetry file not found: {tel_csv_path}", file=sys.stderr)
         return False, []
 
-    with open(json_path, encoding="utf-8") as fh:
-        return True, json.load(fh)
+    return True, read_telemetry_file(tel_csv_path)
 
 
 def write_tidy_checkpoint(exp_dir: str, observations: list[dict], unique_combos: list[dict]) -> None:
@@ -303,7 +354,8 @@ def main() -> int:
     ap.add_argument("--phase", choices=["pilot", "final", "exploratory"], default=None, help="Experiment phase (default: config.yaml phase)")
     ap.add_argument("--tag", default="", help="Optional label appended to campaign directory name")
     ap.add_argument("--notes", default="", help="Optional operator notes recorded in metadata.json")
-    ap.add_argument("--snapshot-code", action="store_true", help="Freeze src/, Snakefile, analysis/ + git diff in exp_dir/code/ (always on for --phase final)")
+    ap.add_argument("--snapshot-code", dest="snapshot_code", action="store_true", default=None, help="Freeze src/, Snakefile, analysis/ + git diff in exp_dir/code/ (default: config.yaml snapshot_code=true)")
+    ap.add_argument("--no-snapshot-code", dest="snapshot_code", action="store_false", help="Disable code/ snapshot (ignored for --phase final)")
     ap.add_argument("--require-clean-git", action="store_true", help="Abort if git working tree has uncommitted changes (always on for --phase final unless --allow-dirty-git)")
     ap.add_argument("--allow-dirty-git", action="store_true", help="Permit --phase final even with uncommitted changes")
 
@@ -329,7 +381,8 @@ def main() -> int:
 
     cfg = load_config(args.config)
     phase = args.phase or str(cfg.get("phase", "pilot"))
-    do_snapshot = bool(args.snapshot_code or phase == "final")
+    cfg_snap = bool(cfg.get("snapshot_code", True))
+    do_snapshot = True if phase == "final" else (cfg_snap if args.snapshot_code is None else bool(args.snapshot_code))
     require_clean = bool((args.require_clean_git or phase == "final") and not args.allow_dirty_git)
     port = args.port or cfg.get("serial_port", "/dev/ttyACM0")
 
@@ -432,7 +485,7 @@ def main() -> int:
         {**row, "status": "pending", "attempts": 0, "started_at": None, "finished_at": None}
         for row in plan
     ]
-    schedule_path = os.path.join(exp_dir, "schedule.json")
+    schedule_path = os.path.join(exp_dir, "schedule.csv")
     write_schedule(schedule_path, schedule)
 
     n_blocks = max(row["block"] for row in plan)
@@ -615,6 +668,7 @@ def main() -> int:
                     "id_ref_ms": item.get("id_ref_ms"),
                     "t_pa0_ms": t_la,
                     "t_uart_ms": item["t_exec_ms"],
+                    "t_total_ms": item.get("t_total_ms"),
                     "cycles_pa0": cycles,
                     "stack_peak_b": item["stack_peak"],
                     "sram_headroom_pct": item.get(
@@ -651,12 +705,13 @@ def main() -> int:
         opt_clean = blk["optimization"].lstrip("-")
         clk_label = int(blk["clock_mhz"]) if float(blk["clock_mhz"]).is_integer() else blk["clock_mhz"]
         prefix = f"{blk['algorithm']}_{blk['variant']}_{opt_clean}_{clk_label}MHz{suffix}"
-        tel_path = os.path.join(exp_dir, "raw", f"telemetry_{prefix}.json")
+        tel_csv = os.path.join(exp_dir, "raw", f"telemetry_{prefix}.csv")
+        tel_json = os.path.join(exp_dir, "raw", f"telemetry_{prefix}.json")
+        tel_existing = tel_csv if os.path.exists(tel_csv) else (tel_json if os.path.exists(tel_json) else None)
         expected_runs = 4 * (blk.get("warmup", 0) + blk["repetitions"])
 
-        if args.resume and os.path.exists(tel_path):
-            with open(tel_path, encoding="utf-8") as fh:
-                existing = json.load(fh)
+        if args.resume and tel_existing:
+            existing = read_telemetry_file(tel_existing)
             if len(existing) >= expected_runs:
                 print(f">> [RESUME] Skipping completed block {prefix} ({len(existing)} obs)")
                 _append_observations(existing, blk)
@@ -671,7 +726,7 @@ def main() -> int:
         )
         blk["started_at"] = datetime.datetime.now().isoformat()
         ok_coll, parsed_runs = False, []
-        baseline_path = os.path.join(exp_dir, "raw", "baseline_idle.json")
+        baseline_path = os.path.join(exp_dir, "raw", "baseline_idle.csv")
         want_baseline = bool(osc_cfg) and not os.path.exists(baseline_path)
         for attempt in range(1, args.retries + 1):
             blk["attempts"] = attempt
@@ -733,7 +788,7 @@ def main() -> int:
     }
     write_metadata(exp_dir, metadata)
     sums_path = write_sha256sums(exp_dir)
-    print(f">> [INTEGRITY] metadata.json + {sums_path.name} written.")
+    print(f">> [INTEGRITY] metadata.csv + {sums_path.name} written.")
 
     if failed:
         done = sum(b["status"] == "ok" for b in schedule)

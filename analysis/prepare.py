@@ -42,7 +42,7 @@ LA_EXP = "exp_20261108_155653_bench_campanha_completa_la_nix_8289"
 OPS = {"K": "keygen", "E": "encaps", "D": "decaps", "M": "msgcrypt"}
 TELEMETRY = re.compile(
     r"telemetry_(?P<alg>kyber512|ctru-light|ecdh)_(?P<variant>asm|ref)"
-    r"(?:_(?P<opt>O[0-3sgz])_(?P<clk>[\d.]+)MHz)?(?:_b(?P<block>\d+))?\.json"
+    r"(?:_(?P<opt>O[0-3sgz])_(?P<clk>[\d.]+)MHz)?(?:_b(?P<block>\d+))?\.(?:csv|json)"
 )
 CONFIG = ["algorithm", "variant", "optimization", "clock_mhz"]
 HEX = re.compile(
@@ -63,6 +63,13 @@ def find_root(start: Path) -> Path:
     return root
 
 
+def _read_telemetry(path: str) -> list[dict]:
+    if path.endswith(".csv"):
+        return pd.read_csv(path).replace({np.nan: None}).to_dict(orient="records")
+    with open(path, encoding="utf-8") as fh:
+        return json.load(fh)
+
+
 def load_history(exp_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
     cat = pd.read_csv(exp_dir / "catalog.csv")
     bench_exps = cat.loc[cat.source == "bench", "experiment"].tolist()
@@ -70,7 +77,9 @@ def load_history(exp_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
     rows, campaigns = [], []
     for idx, e in enumerate(bench_exps, start=1):
         obs_csv = exp_dir / e / "raw" / "observations.csv"
-        files = sorted(glob.glob(str(exp_dir / e / "raw" / "telemetry_*.json")))
+        files_csv = sorted(glob.glob(str(exp_dir / e / "raw" / "telemetry_*.csv")))
+        files_json = sorted(glob.glob(str(exp_dir / e / "raw" / "telemetry_*.json")))
+        files = files_csv if files_csv else files_json
         la_files = sorted(glob.glob(str(exp_dir / e / "raw" / "la_*.csv")))
         algs_e, opts_e, n_e, has_t_la, has_osc = set(), set(), 0, False, False
 
@@ -102,8 +111,7 @@ def load_history(exp_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
                 algs_e.add(m["alg"])
                 opt = "-" + (m["opt"] or "O3")
                 opts_e.add(opt)
-                with open(f, encoding="utf-8") as fh:
-                    data = json.load(fh)
+                data = _read_telemetry(f)
                 n_e += len(data)
                 for i, r in enumerate(data):
                     t_exec = float(r["t_exec_ms"])
@@ -202,8 +210,7 @@ def add_telemetry_fields(obs: pd.DataFrame, files: list[str]) -> pd.DataFrame:
         if tem_bloco and g["block"]:
             sel &= obs.block == int(g["block"])
         idx = obs.loc[sel].sort_values("run_order").index
-        with open(f, encoding="utf-8") as fh:
-            tel = json.load(fh)
+        tel = _read_telemetry(f)
         if len(tel) != len(idx):
             print(f"[prepare] aviso: {os.path.basename(f)} tem {len(tel)} registros e o "
                   f"observations.csv {len(idx)}; campos da telemetria não copiados")

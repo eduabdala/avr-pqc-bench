@@ -24,14 +24,14 @@ NOTES          ?=
 ALG            ?= kyber512
 VARIANT        ?= asm
 OPT            ?= -O3
-SNAPSHOT_CODE  ?= 0
+SNAPSHOT_CODE  ?= 1
 EXPERIMENT_OUT ?= ../data/results/processed/experiment.csv
 
 OSC_FLAGS      := $(if $(filter 0 false no,$(USE_OSC)),--no-osc,--osc-dev $(OSC_DEV) --osc-mode $(OSC_MODE) --shunt-ohm $(SHUNT_OHM) --shunt-gain $(SHUNT_GAIN) --vdd $(VDD_V))
 LA_FLAGS       := $(if $(filter 1 true yes,$(USE_LA)),--use-la --la-rate $(LA_RATE),--no-la)
 SEED_FLAG      := $(if $(SEED),--seed $(SEED),)
 NOTES_FLAG     := $(if $(NOTES),--notes "$(NOTES)",)
-SNAP_FLAG      := $(if $(filter 1 true yes,$(SNAPSHOT_CODE)),--snapshot-code,)
+SNAP_FLAG      := $(if $(filter 0 false no,$(SNAPSHOT_CODE)),--no-snapshot-code,--snapshot-code)
 
 FW_DIR         := firmware/atmega4809
 FW_BUILD       := $(FW_DIR)/build
