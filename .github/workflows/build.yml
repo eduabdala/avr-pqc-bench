@@ -14,13 +14,14 @@ jobs:
     name: Pipeline Reprodutível (Nix + Snakemake)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Instalar Nix (flakes habilitados)
-        uses: DeterminateSystems/nix-installer-action@main
-
-      - name: Cache da Nix store
-        uses: DeterminateSystems/magic-nix-cache-action@main
+        uses: cachix/install-nix-action@v32
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Executar pipeline completo (firmwares, análise, slides e paper)
         run: |
@@ -31,7 +32,7 @@ jobs:
           '
 
       - name: Publicar relatório de análise (HTML)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: analise-html
           path: analysis/analise.html
@@ -39,7 +40,7 @@ jobs:
           retention-days: 90
 
       - name: Publicar slides (PDF)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: slides-pdf
           path: docs/build/slides/*.pdf
@@ -47,7 +48,7 @@ jobs:
           retention-days: 90
 
       - name: Publicar paper (PDF)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: paper-pdf
           path: docs/build/paper/main.pdf
@@ -63,7 +64,7 @@ jobs:
       contents: write
     steps:
       - name: Baixar artefatos
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           path: entregaveis
 
