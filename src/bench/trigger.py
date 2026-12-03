@@ -19,10 +19,26 @@ import csv
 import json
 import math
 import os
+import random
 import statistics
+import string
 import sys
 import time
 from pathlib import Path
+
+MSG_ALPHABET = string.ascii_letters + string.digits + "_.:-"
+
+
+def make_msg_payload(size: int, *, random_content: bool = True, fallback: str = "Sensor Temp: 24.8C") -> str:
+    """Build an exact-length printable ASCII payload (1..64 B) for MsgCrypt."""
+    n = max(1, min(64, int(size)))
+    if random_content:
+        raw = os.urandom(n)
+        alpha_len = len(MSG_ALPHABET)
+        return "".join(MSG_ALPHABET[b % alpha_len] for b in raw)
+    base = fallback or "Sensor Temp: 24.8C"
+    reps = (n + len(base) - 1) // len(base)
+    return (base * reps)[:n]
 
 _SRC_DIR = str(Path(__file__).resolve().parent.parent)
 if _SRC_DIR not in sys.path:
@@ -94,6 +110,18 @@ def main() -> int:
         help="Extra warm-up rounds recorded with is_warmup=true BEFORE measured -n rounds (filtered in analysis)",
     )
     parser.add_argument("--msg", default="Hello Kyber512 on ATmega4809!", help="Plaintext payload for M command")
+    parser.add_argument(
+        "--msg-sizes",
+        nargs="+",
+        type=int,
+        default=None,
+        help="Balanced payload size levels (1..64 B) executed in randomized order on every M step (e.g. 16 32 64)",
+    )
+    parser.add_argument(
+        "--msg-random",
+        action="store_true",
+        help="Generate fresh random printable ASCII message content on every M execution",
+    )
     parser.add_argument("--delay", type=float, default=0.05, help="Delay between commands in seconds (default: 0.05)")
     parser.add_argument("--baud", type=int, default=115200, help="UART baud rate (default: 115200)")
     parser.add_argument("--timeout", type=float, default=10.0, help="Per-operation timeout in seconds (default: 10.0)")
@@ -144,11 +172,18 @@ def main() -> int:
         print(f"Error: invalid command '{args.cmd}'. Use K, E, D, M, P, B, BM, or a sequence.", file=sys.stderr)
         return 1
 
+    if args.msg_sizes:
+        for sz in args.msg_sizes:
+            if not (1 <= sz <= 64):
+                print(f"Error: --msg-sizes values must be in 1..64 B (msg_buf SRAM limit), got {sz}.", file=sys.stderr)
+                return 1
+
     if args.timeout <= 10.0 and args.alg == "ecdh":
         args.timeout = 35.0
 
     total_rounds = args.warmup + args.repeat
-    total_steps = len(seq) * total_rounds
+    steps_per_round = sum(len(args.msg_sizes) if (c == "M" and args.msg_sizes) else 1 for c in seq)
+    total_steps = steps_per_round * total_rounds
     is_battery = total_steps > 1
 
     try:
@@ -218,6 +253,7 @@ def main() -> int:
 
     results: list[dict] = []
     state: dict = {}
+    sys_rng = random.SystemRandom()
     try:
         step_idx = 0
         for r_idx in range(1, total_rounds + 1):
@@ -225,15 +261,37 @@ def main() -> int:
             phase_tag = f"WARMUP {r_idx}/{args.warmup}" if is_warmup else f"Round {r_idx - args.warmup}/{args.repeat}"
             csv_prefix = f"osc_w{r_idx:03d}" if is_warmup else f"osc_r{r_idx - args.warmup:03d}"
             mcu_temp_c = read_mcu_temp_c(fd, timeout=0.5) if any(c in ("K", "E", "D") for c in seq) else None
+
+            round_steps: list[tuple[str, int | None]] = []
             for c in seq:
+                if c == "M" and args.msg_sizes:
+                    shuffled_sizes = list(args.msg_sizes)
+                    sys_rng.shuffle(shuffled_sizes)
+                    for sz in shuffled_sizes:
+                        round_steps.append(("M", sz))
+                else:
+                    round_steps.append((c, None))
+
+            for c, msg_sz in round_steps:
                 step_idx += 1
+                if c == "M":
+                    if msg_sz is not None:
+                        step_msg = make_msg_payload(msg_sz, random_content=args.msg_random, fallback=args.msg)
+                    elif args.msg_random:
+                        step_msg = make_msg_payload(len(args.msg.encode("utf-8")), random_content=True, fallback=args.msg)
+                    else:
+                        step_msg = args.msg
+                else:
+                    step_msg = args.msg
+
                 if is_battery:
-                    print(f"\n--- [{phase_tag} | Step {step_idx}/{total_steps}: {c} ({OP_NAMES[c]})] ---")
+                    sz_tag = f" {len(step_msg)}B" if (c == "M" and args.msg_sizes) else ""
+                    print(f"\n--- [{phase_tag} | Step {step_idx}/{total_steps}: {c} ({OP_NAMES[c]}{sz_tag})] ---")
 
                 if scope is not None and c in ("K", "E", "D", "M"):
                     scope.arm_single(expected_duration_ms(args.alg, c, args.opt, variant=args.variant))
 
-                res = run_single_cmd(fd, c, args.port, args.baud, args.timeout, state, args.msg, alg=args.alg)
+                res = run_single_cmd(fd, c, args.port, args.baud, args.timeout, state, step_msg, alg=args.alg)
                 if res is None:
                     return 2
                 res["is_warmup"] = is_warmup
@@ -242,7 +300,8 @@ def main() -> int:
 
                 if scope is not None and c in ("K", "E", "D", "M"):
                     if scope.wait_complete(timeout_s=args.timeout):
-                        csv_path = os.path.join(args.osc_dir, f"{csv_prefix}_{c}.csv") if args.osc_dir else None
+                        op_tag = f"M_{len(step_msg)}B" if (c == "M" and args.msg_sizes) else c
+                        csv_path = os.path.join(args.osc_dir, f"{csv_prefix}_{op_tag}.csv") if args.osc_dir else None
                         osc_metrics = scope.fetch_and_integrate(
                             window_ms=res["t_exec_ms"] if args.osc_mode == "diff" else None,
                             csv_out=csv_path,
@@ -251,6 +310,7 @@ def main() -> int:
                                 "variant": args.variant,
                                 "opt": args.opt,
                                 "op": OP_NAMES[c],
+                                "payload_bytes": len(step_msg) if c == "M" else res.get("payload_bytes", 0),
                                 "round": r_idx,
                                 "is_warmup": is_warmup,
                             },

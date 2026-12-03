@@ -34,6 +34,41 @@ write_csv(summ, file.path(DIRS$out, "summary_bench.csv"), na = "")
 summ |> mutate(across(where(is.double), \(x) round(x, 2)))
 ```
 
+```{r msgcrypt-scaling}
+# Quando a campanha varia o tamanho da mensagem (Opção B: níveis balanceados/sorteados ex.: 16, 32, 64 B),
+# resume e plota o escalonamento linear do MsgCrypt por payload_bytes separadamente dos KEMs.
+msg_df <- df |> filter(operation == "msgcrypt", !is.na(payload_bytes))
+if (n_distinct(msg_df$payload_bytes) > 1) {
+  summ_msg <- msg_df |>
+    group_by(algorithm, variant, optimization, payload_bytes) |>
+    summarise(
+      n = n(),
+      mean_us = mean(t_exec_ms) * 1000,
+      sd_us = sd(t_exec_ms) * 1000,
+      median_us = median(t_exec_ms) * 1000,
+      energy_uj = if (any(!is.na(energy_uj))) mean(energy_uj, na.rm = TRUE) else NA_real_,
+      .groups = "drop"
+    )
+  write_csv(summ_msg, file.path(DIRS$out, "summary_msgcrypt.csv"), na = "")
+  print(summ_msg |> mutate(across(where(is.double), \(x) round(x, 2))))
+
+  fig_msg_scaling <- function() {
+    d <- summ_msg |>
+      mutate(alg = factor(LABEL[algorithm], levels = ALG_NIVEIS),
+             cfg = paste0(variant, " (", optimization, ")"))
+    ggplot(d, aes(payload_bytes, mean_us, colour = alg, shape = alg)) +
+      geom_line(linewidth = 0.4) +
+      geom_errorbar(aes(ymin = mean_us - sd_us, ymax = mean_us + sd_us), width = 1.5, linewidth = 0.3) +
+      geom_point(size = 1.6) +
+      facet_wrap(~cfg, nrow = 1) +
+      scale_colour_manual(values = PAL) +
+      scale_x_continuous(breaks = sort(unique(d$payload_bytes))) +
+      labs(x = "Tamanho da mensagem em MsgCrypt (bytes)", y = tx("Latência ($\\mu$s)", "Latência (µs)"))
+  }
+  mostrar(salvar(fig_msg_scaling, "msgcrypt_scaling", alt = 2.0, tikz = FALSE))
+}
+```
+
 ## 5. Ocupação de memória Flash
 
 O gráfico a seguir compara a ocupação de memória Flash (extraída dos `.hex`

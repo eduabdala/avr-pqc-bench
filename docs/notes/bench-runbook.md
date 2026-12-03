@@ -179,7 +179,7 @@ snakemake -j1 paper slides
 
 ### Workload definition & Jain Ch. 4–5 justification (1 round = `BM`)
 Under Raj Jain's taxonomy (Ch. 4–5), this is a **synthetic protocol benchmark** declared in `src/config.yaml` (`workload:`) and persisted in `metadata.csv`:
-- **Services exercised:** full `K (KeyGen)` → `E (Encaps)` → `D (Decaps)` → `M (MsgCrypt, 18-byte IoT telemetry payload "Sensor Temp: 24.8C")` with end-to-end secret validation (functional service equivalence for ECDH `secp256r1`).
+- **Services exercised:** full `K (KeyGen)` → `E (Encaps)` → `D (Decaps)` → `M (MsgCrypt)` with end-to-end secret validation (functional service equivalence for ECDH `secp256r1`). On every round, `M` executes the balanced payload levels `{16, 32, 64}` B (within the 64 B `msg_buf` SRAM ceiling) in randomized order with fresh random printable ASCII content, verified byte-for-byte on the host and analyzed as separate homogeneous cells by `payload_bytes`.
 - **Level of detail:** fixed intra-round order `K → E → D → M` (required by cryptographic data dependencies between `pk`, `ct`, and `ss`), while inter-configuration blocks are randomized; measuring each service individually allows composing arbitrary IoT session profiles (ephemeral 1:1:1 vs. static-key 1:N).
 - **Representativeness & repeatability:** fresh host entropy (`os.urandom`) is injected via `'S'` (`64 B` for Kyber-512/ECDH, `128 B` for CTRU-Light) **outside** the `PA0` window and logged in `rng_seed` for bit-exact replay; die temperature (`'T'`, `mcu_temp_c`) is read once per round outside `PA0`, with a fixed `--delay 0.05` (50 ms) between commands.
 

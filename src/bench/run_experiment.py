@@ -207,6 +207,8 @@ def run_hardware_collection(
     wl = workload_cfg or {}
     seq_cmd = str(wl.get("sequence", "BM"))
     msg_payload = str(wl.get("msg_payload", "Sensor Temp: 24.8C"))
+    msg_sizes = [int(s) for s in (wl.get("msg_sizes") or [])]
+    msg_random = bool(wl.get("msg_random_content", True))
     inter_delay = float(wl.get("inter_cmd_delay_s", 0.05))
 
     timeout_sec = 35.0 if blk["algorithm"] == "ecdh" else 15.0
@@ -236,6 +238,10 @@ def run_hardware_collection(
         "--csv-out",
         tel_csv_path,
     ]
+    if msg_sizes:
+        cmd.extend(["--msg-sizes", *[str(s) for s in msg_sizes]])
+    if msg_random:
+        cmd.append("--msg-random")
     if osc_cfg:
         cmd.extend(
             [
@@ -496,14 +502,21 @@ def main() -> int:
     exp_name = os.path.basename(exp_dir)
 
     wl_raw = dict(cfg.get("workload") or {})
+    wl_msg_sizes = [int(s) for s in (wl_raw.get("msg_sizes") or [])]
     workload_cfg = {
         "type": wl_raw.get("type", "synthetic_protocol_benchmark"),
         "sequence": wl_raw.get("sequence", "BM"),
+        "msg_sizes": wl_msg_sizes,
+        "msg_random_content": bool(wl_raw.get("msg_random_content", True)),
         "msg_payload": wl_raw.get("msg_payload", "Sensor Temp: 24.8C"),
-        "msg_bytes": len(str(wl_raw.get("msg_payload", "Sensor Temp: 24.8C")).encode("utf-8")),
         "inter_cmd_delay_s": float(wl_raw.get("inter_cmd_delay_s", 0.05)),
         "entropy_source": wl_raw.get("entropy_source", "host_os_urandom_outside_window"),
     }
+    workload_meta = {
+        **workload_cfg,
+        "msg_sizes": ",".join(str(s) for s in wl_msg_sizes) if wl_msg_sizes else str(len(workload_cfg["msg_payload"])),
+    }
+    ops_per_round = 3 + (len(wl_msg_sizes) if wl_msg_sizes else 1)
 
     metadata = {
         "schema_version": 2,
@@ -541,7 +554,7 @@ def main() -> int:
             "logic_analyzer_enabled": bool(la_cfg),
             "logic_analyzer": la_cfg,
         },
-        "workload": workload_cfg,
+        "workload": workload_meta,
         "design": {
             "seed": plan[0]["seed"],
             "n_configs": len(unique_combos),
@@ -643,7 +656,7 @@ def main() -> int:
             if is_warmup:
                 rep_num = None
             else:
-                k = (key, op_name)
+                k = (key, op_name, item.get("payload_bytes")) if op_name == "msgcrypt" else (key, op_name)
                 rep_counter[k] = rep_counter.get(k, 0) + 1
                 rep_num = rep_counter[k]
             t_osc = item.get("t_osc_ms")
@@ -708,7 +721,7 @@ def main() -> int:
         tel_csv = os.path.join(exp_dir, "raw", f"telemetry_{prefix}.csv")
         tel_json = os.path.join(exp_dir, "raw", f"telemetry_{prefix}.json")
         tel_existing = tel_csv if os.path.exists(tel_csv) else (tel_json if os.path.exists(tel_json) else None)
-        expected_runs = 4 * (blk.get("warmup", 0) + blk["repetitions"])
+        expected_runs = ops_per_round * (blk.get("warmup", 0) + blk["repetitions"])
 
         if args.resume and tel_existing:
             existing = read_telemetry_file(tel_existing)

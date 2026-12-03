@@ -41,9 +41,11 @@ baud: 115200
 # Formal workload specification (Raj Jain, Ch. 4–5)
 workload:
   type: "synthetic_protocol_benchmark"
-  sequence: "BM"                   # K -> E -> D -> M (1:1:1:1 ephemeral session with end-to-end validation)
-  msg_payload: "Sensor Temp: 24.8C" # 18-byte IoT sensor telemetry sample for MsgCrypt
-  inter_cmd_delay_s: 0.05          # fixed pause between consecutive commands (MCU idle in uart_rx)
+  sequence: "BM"                    # K -> E -> D -> M (ephemeral session with end-to-end validation)
+  msg_sizes: [16, 32, 64]           # balanced randomized payload levels per round (<= 64 B msg_buf SRAM limit)
+  msg_random_content: true          # fresh random printable ASCII content per M (verifies no stale buffer)
+  msg_payload: "Sensor Temp: 24.8C" # fallback fixed payload if msg_sizes is empty
+  inter_cmd_delay_s: 0.05           # fixed pause between consecutive commands (MCU idle in uart_rx)
   entropy_source: "host_os_urandom_outside_window"
 
 # Experiment phase and provenance defaults ("pilot" for calibration, "final" for archival run)

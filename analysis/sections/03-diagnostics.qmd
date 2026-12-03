@@ -125,23 +125,35 @@ if (!"is_warmup" %in% names(hist_diag)) hist_diag$is_warmup <- FALSE
 # Ordem real de execução: timestamp dentro da bateria. Cada trecho contíguo da
 # mesma configuração (firmware gravado uma vez) é um bloco.
 # Usa t_osc_ms (DSOX1102G) quando presente, ou t_la_ms (LA) nas baterias #17-#19.
+# Quando uma campanha varia o tamanho de MsgCrypt (ex.: 16, 32, 64 B), cada nível
+# de payload_bytes forma sua própria célula homogênea (`op_celula`) para os 4-plots.
 bat <- hist_diag |>
   filter(status == "OK", !coalesce(as.logical(is_warmup), FALSE)) |>
   mutate(t_hw_ms = coalesce(t_osc_ms, t_la_ms)) |>
   group_by(experiment) |>
   filter(n() >= BAT_MIN_OBS, mean(!is.na(t_hw_ms)) >= 0.95) |>
   filter(!is.na(t_hw_ms)) |>
+  mutate(
+    .n_msg_sz = n_distinct(payload_bytes[operation == "msgcrypt"], na.rm = TRUE),
+    op_celula = if_else(
+      operation == "msgcrypt" & .n_msg_sz > 1 & !is.na(payload_bytes),
+      paste0("MsgCrypt (", as.integer(payload_bytes), " B)"),
+      unname(OP_ROTULO[operation])
+    )
+  ) |>
+  select(-.n_msg_sz) |>
   arrange(timestamp, .by_group = TRUE) |>
   mutate(ordem = row_number(),
          cfg = paste(algorithm, variant, optimization),
          bloco = cumsum(cfg != lag(cfg, default = first(cfg))) + 1L) |>
-  group_by(across(all_of(CELULA)), .add = TRUE) |>
+  group_by(across(all_of(CELULA)), op_celula, .add = TRUE) |>
   mutate(i = row_number(), y = t_hw_ms, y_ant = lag(y)) |>
   ungroup() |>
   left_join(camp |> select(experiment, campanha, data_hora), by = "experiment") |>
   mutate(bateria = factor(paste0(campanha, " (", data_hora, ")"), levels = niveis_bateria),
          alg = factor(LABEL[algorithm], levels = ALG_NIVEIS),
          op = factor(OP_ROTULO[operation], levels = OP_ROTULO),
+         op_celula = fct_relevel(factor(op_celula), intersect(unname(OP_ROTULO), unique(op_celula))),
          rotulo_cfg = paste(alg, variant, optimization))
 
 .p <- function(expr) tryCatch(suppressWarnings(expr), error = \(e) NA_real_)
@@ -173,7 +185,7 @@ diag_celula <- function(y) {
 }
 
 diag_bat <- bat |>
-  group_by(bateria, experiment, across(all_of(CELULA)), alg, op, rotulo_cfg) |>
+  group_by(bateria, experiment, across(all_of(CELULA)), alg, op, op_celula, rotulo_cfg) |>
   summarise(diag_celula(y), .groups = "drop") |>
   mutate(across(c(lb_p, tend_p, metades_p), \(p) p.adjust(p, "holm"), .names = "{.col}_holm"),
          .by = bateria) |>
@@ -183,11 +195,11 @@ diag_bat <- bat |>
                    (is.na(metades_p_holm) | metades_p_holm > 0.05),
     normal = !is.na(shapiro_p) & shapiro_p > 0.05,
     normal_modo_princ = !is.na(shapiro_p_modo_princ) & shapiro_p_modo_princ > 0.05,
-    # O msgcrypt (0,02 ms) varia só pela quantização de 0,01 ms: mais repetições
+    # O msgcrypt (0,02-0,07 ms) varia só pela quantização instrumental: mais repetições
     # não melhoram a resolução, então ele não entra no critério.
     n_suficiente = operation == "msgcrypt" | n >= n_necessario
   ) |>
-  arrange(bateria, alg, variant, optimization, op)
+  arrange(bateria, alg, variant, optimization, op_celula)
 write_csv(diag_bat, file.path(DIRS$out, "diag_4plot.csv"), na = "")
 
 # Resumo cronológico por bateria: quantas células violam cada hipótese.
@@ -220,7 +232,7 @@ Os gráficos abaixo têm uma aba por bateria e uma figura por configuração
 #| results: asis
 fig_4plot <- function(d, est) {
   cor_alg <- PAL[[as.character(d$alg[[1]])]]
-  facetas <- facet_wrap(~op, ncol = 1, scales = "free")
+  facetas <- facet_wrap(~op_celula, ncol = 1, scales = "free")
   eixo_ms <- \(x) br(x, if (max(abs(x), na.rm = TRUE) < 1) 3 else 2)
   rot <- est |>
     mutate(t_seq = paste0("rho = ", br(tend_rho, 2), "  p(Holm) = ", signif(tend_p_holm, 2)),
@@ -279,7 +291,7 @@ for (b in levels(droplevels(bat$bateria))) {
     est <- filter(diag_bat, bateria == b, rotulo_cfg == cfg_b)
     arq <- file.path(DIAG_DIR, paste0("4plot_", str_extract(b, "\\d+"), "_",
                                       str_replace_all(first(d$cfg), "[ -]+", "_"), ".png"))
-    salvar_diag(fig_4plot(d, est), arq, larg = 11, alt = 7.5)
+    salvar_diag(fig_4plot(d, est), arq, larg = 11, alt = max(7.5, 1.85 * n_distinct(d$op_celula)))
     cat("![", b, " · ", cfg_b, "](", caminho_md(arq), "){width=100%}\n\n", sep = "")
   }
 }
