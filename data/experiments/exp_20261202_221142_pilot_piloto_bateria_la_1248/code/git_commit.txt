@@ -1,7 +1,0 @@
-commit: 008ff5ef7cf46c65d15965db7ff21625cc676b36
-branch: main
-dirty: True
-
-# git status --porcelain
-?? data/experiments/exp_20261202_220108_pilot_piloto_bateria_la_4264/
-?? data/experiments/exp_20261202_220228_pilot_piloto_bateria_la_7235/

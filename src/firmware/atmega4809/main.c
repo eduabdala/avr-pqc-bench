@@ -219,10 +219,14 @@ void harness_rng_read(uint8_t *buf, size_t n) {
 }
 
 static void adc_entropy_init(void) {
-    /* Configure ADC0 on internal temperature sensor with 1.1 V VREF, but keep
-     * ADC0 disabled until needed so it does not draw current inside PA0 window. */
+    /* Configure ADC0 on internal temperature sensor with 1.1 V VREF per
+     * ATmega4809 datasheet §30.3.2.6 (625 kHz ADC clock, >= 32 ADC-cycle init
+     * delay, extended SAMPCTRL = 31 for the high-impedance temperature sensor).
+     * Keep ADC0 disabled until needed so it draws zero current inside PA0. */
     VREF.CTRLA = (VREF.CTRLA & ~VREF_ADC0REFSEL_gm) | VREF_ADC0REFSEL_1V1_gc;
-    ADC0.CTRLC = ADC_PRESC_DIV16_gc | ADC_REFSEL_INTREF_gc | ADC_SAMPCAP_bm;
+    ADC0.CTRLC = ADC_PRESC_DIV32_gc | ADC_REFSEL_INTREF_gc | ADC_SAMPCAP_bm;
+    ADC0.CTRLD = ADC_INITDLY_DLY32_gc;
+    ADC0.SAMPCTRL = 31;
     ADC0.MUXPOS = ADC_MUXPOS_TEMPSENSE_gc;
     ADC0.CTRLA = 0;
 }
@@ -265,6 +269,7 @@ static void do_seed(void) {
  * using SIGROW.TEMPSENSE0/1 with the 1.1 V internal reference (outside PA0). */
 static int16_t adc_temp_c_x10(void) {
     ADC0.CTRLA = ADC_ENABLE_bm;
+    delay_ms_approx(1);  /* allow 1.1 V internal VREF & temp sensor to settle */
     /* Discard first conversion after enabling ADC, average next 4 conversions. */
     ADC0.COMMAND = ADC_STCONV_bm;
     while (!(ADC0.INTFLAGS & ADC_RESRDY_bm)) { }

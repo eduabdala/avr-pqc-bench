@@ -16,13 +16,15 @@ SRAM_TOTAL_B = 6144    # ATmega4809: 6 KiB
 
 
 def query_tool_version(cmd: list[str]) -> str | None:
-    """Return the first non-empty version line of a CLI tool (or None if unavailable)."""
+    """Return the version line of a CLI tool (preferring lines mentioning 'version')."""
     try:
         res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=5)
-        for line in res.stdout.splitlines():
-            line = line.strip()
-            if line:
+        lines = [line.strip() for line in res.stdout.splitlines() if line.strip()]
+        for line in lines:
+            if "version" in line.lower() and not line.lower().startswith("usage:"):
                 return line
+        if lines:
+            return lines[0]
     except (OSError, subprocess.SubprocessError):
         pass
     return None
