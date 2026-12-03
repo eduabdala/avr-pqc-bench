@@ -6,11 +6,14 @@ VARS           := asm ref
 OPTS           := O3 Os
 
 PORT           ?= /dev/ttyACM0
+USE_OSC        ?= 1
 OSC_DEV        ?= /dev/usbtmc0
 OSC_MODE       ?= highside_vdrop
 SHUNT_OHM      ?= 10.0
 SHUNT_GAIN     ?= 1.0
-VDD_V          ?= 5.0
+VDD_V          ?= 5.30
+USE_LA         ?= 0
+LA_RATE        ?= 1000000
 ITERATIONS     ?= 30
 BLOCKS         ?= 5
 WARMUP         ?= 3
@@ -24,6 +27,8 @@ OPT            ?= -O3
 SNAPSHOT_CODE  ?= 0
 EXPERIMENT_OUT ?= ../data/results/processed/experiment.csv
 
+OSC_FLAGS      := $(if $(filter 0 false no,$(USE_OSC)),--no-osc,--osc-dev $(OSC_DEV) --osc-mode $(OSC_MODE) --shunt-ohm $(SHUNT_OHM) --shunt-gain $(SHUNT_GAIN) --vdd $(VDD_V))
+LA_FLAGS       := $(if $(filter 1 true yes,$(USE_LA)),--use-la --la-rate $(LA_RATE),--no-la)
 SEED_FLAG      := $(if $(SEED),--seed $(SEED),)
 NOTES_FLAG     := $(if $(NOTES),--notes "$(NOTES)",)
 SNAP_FLAG      := $(if $(filter 1 true yes,$(SNAPSHOT_CODE)),--snapshot-code,)
@@ -71,24 +76,21 @@ osc-test:
 bench:
 	python3 bench/run_experiment.py \
 		--config config.yaml --port $(PORT) --phase $(PHASE) \
-		--osc-dev $(OSC_DEV) --osc-mode $(OSC_MODE) \
-		--shunt-ohm $(SHUNT_OHM) --shunt-gain $(SHUNT_GAIN) --vdd $(VDD_V) \
+		$(OSC_FLAGS) $(LA_FLAGS) \
 		-n $(ITERATIONS) --blocks $(BLOCKS) --warmup $(WARMUP) $(SEED_FLAG) \
 		$(SNAP_FLAG) $(NOTES_FLAG) --tag $(TAG)
 
 bench-final:
 	python3 bench/run_experiment.py \
 		--config config.yaml --port $(PORT) --phase final \
-		--osc-dev $(OSC_DEV) --osc-mode $(OSC_MODE) \
-		--shunt-ohm $(SHUNT_OHM) --shunt-gain $(SHUNT_GAIN) --vdd $(VDD_V) \
+		$(OSC_FLAGS) $(LA_FLAGS) \
 		-n $(ITERATIONS) --blocks $(BLOCKS) --warmup $(WARMUP) $(SEED_FLAG) \
 		$(NOTES_FLAG) --tag $(TAG)
 
 bench-O0:
 	python3 bench/run_experiment.py \
 		--config config.yaml --port $(PORT) --phase $(PHASE) \
-		--osc-dev $(OSC_DEV) --osc-mode $(OSC_MODE) \
-		--shunt-ohm $(SHUNT_OHM) --shunt-gain $(SHUNT_GAIN) --vdd $(VDD_V) \
+		$(OSC_FLAGS) $(LA_FLAGS) \
 		--opts O0 O3 -n $(ITERATIONS) --blocks $(BLOCKS) --warmup $(WARMUP) $(SEED_FLAG) \
 		--skip-unbuildable --drop-unpaired --keep-going \
 		$(SNAP_FLAG) $(NOTES_FLAG) --tag O0_vs_O3 || echo "!! -O0 campaign incomplete (see schedule.json)"
