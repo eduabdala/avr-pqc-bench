@@ -1,0 +1,5 @@
+
+--- STDERR ---
+[LA] sigrok-cli exited early: No devices found.
+[LA] ERROR: failed to start logic analyzer; battery aborted.
+     - Enter `nix develop ./src` and verify `sigrok-cli --scan`.

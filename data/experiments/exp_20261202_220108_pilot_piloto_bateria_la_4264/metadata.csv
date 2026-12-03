@@ -1,0 +1,49 @@
+section,key,value
+campaign,schema_version,2
+campaign,experiment_id,exp_20261202_220108_pilot_piloto_bateria_la_4264
+campaign,phase,pilot
+campaign,operator_notes,
+campaign,started_at,2026-12-02T22:01:08.011623
+campaign,finished_at,
+campaign,duration_s,
+campaign,status,running
+git,commit,008ff5ef7cf46c65d15965db7ff21625cc676b36
+git,branch,main
+git,dirty,False
+git,code_snapshot.git_commit_file,code/git_commit.txt
+git,code_snapshot.git_diff_file,code/git_diff.patch
+git,code_snapshot.rebuild_file,code/REBUILD.txt
+git,code_snapshot.src_snapshot_file,code/src_snapshot.tar.gz
+git,code_snapshot.src_snapshot_sha256,af6ba36bfef8925f1d5569685af63fb341dab807e9d3fe8fdf71cc5a35958c9f
+host,hostname,eduabdala
+host,os,Linux-6.8.0-151-generic-x86_64-with-glibc2.39
+host,kernel,6.8.0-151-generic
+host,machine,x86_64
+host,python_version,3.11.10
+host,nix_flake_lock_sha256,f9c5e91dcbc62b4c9c2dc0da933ea58c5a460126db35d3335508a01a11def2d0
+toolchain,avr_gcc,avr-gcc (GCC) 13.2.0
+toolchain,avrdude,Usage: avrdude [options]
+toolchain,make,GNU Make 4.4.1
+sut,mcu,atmega4809
+sut,board,Arduino Nano Every
+sut,serial_port,/dev/ttyACM0
+sut,baud,115200
+sut,fuses_written,fuse2=0x02 (20 MHz internal RC)
+sut,power_boundary,full_board_5v_battery_mt3608_shunt_usb_data_only
+instrument,oscilloscope_enabled,False
+instrument,osc_idn,
+instrument,oscilloscope,
+instrument,logic_analyzer_enabled,True
+instrument,logic_analyzer.rate_hz,1000000
+instrument,logic_analyzer.driver,fx2lafw
+workload,type,synthetic_protocol_benchmark
+workload,sequence,BM
+workload,msg_payload,Sensor Temp: 24.8C
+workload,msg_bytes,18
+workload,inter_cmd_delay_s,0.05
+workload,entropy_source,host_os_urandom_outside_window
+design,seed,1413809359
+design,n_configs,12
+design,n_blocks_per_config,2
+design,total_blocks,24
+design,warmup_per_block,3

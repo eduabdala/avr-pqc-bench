@@ -1,0 +1,191 @@
+[LA] Validation capture started via sigrok-cli (fx2lafw) @ 1000 kHz...
+
+--- [WARMUP 1/3 | Step 1/32: K (KeyGen)] ---
+Operation      : K (KeyGen) | /dev/ttyACM0 @ 115200 bps | ACK='k'
+UART latency   : 3280.96 ms (total 3291.20 ms, 64 B)
+Stack peak     : 776 B / 6144 B (87.4% free)
+
+--- [WARMUP 1/3 | Step 2/32: E (Encaps)] ---
+Operation      : E (Encaps) | /dev/ttyACM0 @ 115200 bps | ACK='e'
+UART latency   : 6551.04 ms (total 6564.06 ms, 96 B)
+Stack peak     : 814 B / 6144 B (86.8% free)
+
+--- [WARMUP 1/3 | Step 3/32: D (Decaps)] ---
+Operation      : D (Decaps) | /dev/ttyACM0 @ 115200 bps | ACK='d'
+UART latency   : 3295.53 ms (total 3301.54 ms, 32 B)
+Stack peak     : 738 B / 6144 B (88.0% free)
+KEM validation : OK
+
+--- [WARMUP 1/3 | Step 4/32: M (MsgCrypt)] ---
+Operation      : M (MsgCrypt) | /dev/ttyACM0 @ 115200 bps | ACK='m'
+UART latency   : 39.87 ms (total 45.04 ms, 18 B)
+Stack peak     : 72 B / 6144 B (98.8% free)
+Msg validation : OK (18 B)
+
+--- [WARMUP 2/3 | Step 5/32: K (KeyGen)] ---
+Operation      : K (KeyGen) | /dev/ttyACM0 @ 115200 bps | ACK='k'
+UART latency   : 3280.88 ms (total 3290.69 ms, 64 B)
+Stack peak     : 776 B / 6144 B (87.4% free)
+
+--- [WARMUP 2/3 | Step 6/32: E (Encaps)] ---
+Operation      : E (Encaps) | /dev/ttyACM0 @ 115200 bps | ACK='e'
+UART latency   : 6550.91 ms (total 6564.03 ms, 96 B)
+Stack peak     : 814 B / 6144 B (86.8% free)
+
+--- [WARMUP 2/3 | Step 7/32: D (Decaps)] ---
+Operation      : D (Decaps) | /dev/ttyACM0 @ 115200 bps | ACK='d'
+UART latency   : 3295.46 ms (total 3301.31 ms, 32 B)
+Stack peak     : 738 B / 6144 B (88.0% free)
+KEM validation : OK
+
+--- [WARMUP 2/3 | Step 8/32: M (MsgCrypt)] ---
+Operation      : M (MsgCrypt) | /dev/ttyACM0 @ 115200 bps | ACK='m'
+UART latency   : 39.79 ms (total 44.92 ms, 18 B)
+Stack peak     : 72 B / 6144 B (98.8% free)
+Msg validation : OK (18 B)
+
+--- [WARMUP 3/3 | Step 9/32: K (KeyGen)] ---
+Operation      : K (KeyGen) | /dev/ttyACM0 @ 115200 bps | ACK='k'
+UART latency   : 3280.78 ms (total 3291.23 ms, 64 B)
+Stack peak     : 776 B / 6144 B (87.4% free)
+
+--- [WARMUP 3/3 | Step 10/32: E (Encaps)] ---
+Operation      : E (Encaps) | /dev/ttyACM0 @ 115200 bps | ACK='e'
+UART latency   : 6549.50 ms (total 6562.54 ms, 96 B)
+Stack peak     : 814 B / 6144 B (86.8% free)
+
+--- [WARMUP 3/3 | Step 11/32: D (Decaps)] ---
+Operation      : D (Decaps) | /dev/ttyACM0 @ 115200 bps | ACK='d'
+UART latency   : 3294.35 ms (total 3300.11 ms, 32 B)
+Stack peak     : 738 B / 6144 B (88.0% free)
+KEM validation : OK
+
+--- [WARMUP 3/3 | Step 12/32: M (MsgCrypt)] ---
+Operation      : M (MsgCrypt) | /dev/ttyACM0 @ 115200 bps | ACK='m'
+UART latency   : 39.83 ms (total 44.97 ms, 18 B)
+Stack peak     : 72 B / 6144 B (98.8% free)
+Msg validation : OK (18 B)
+
+--- [Round 1/5 | Step 13/32: K (KeyGen)] ---
+Operation      : K (KeyGen) | /dev/ttyACM0 @ 115200 bps | ACK='k'
+UART latency   : 3281.50 ms (total 3291.53 ms, 64 B)
+Stack peak     : 776 B / 6144 B (87.4% free)
+
+--- [Round 1/5 | Step 14/32: E (Encaps)] ---
+Operation      : E (Encaps) | /dev/ttyACM0 @ 115200 bps | ACK='e'
+UART latency   : 6551.79 ms (total 6564.71 ms, 96 B)
+Stack peak     : 814 B / 6144 B (86.8% free)
+
+--- [Round 1/5 | Step 15/32: D (Decaps)] ---
+Operation      : D (Decaps) | /dev/ttyACM0 @ 115200 bps | ACK='d'
+UART latency   : 3295.63 ms (total 3301.27 ms, 32 B)
+Stack peak     : 738 B / 6144 B (88.0% free)
+KEM validation : OK
+
+--- [Round 1/5 | Step 16/32: M (MsgCrypt)] ---
+Operation      : M (MsgCrypt) | /dev/ttyACM0 @ 115200 bps | ACK='m'
+UART latency   : 39.77 ms (total 44.91 ms, 18 B)
+Stack peak     : 72 B / 6144 B (98.8% free)
+Msg validation : OK (18 B)
+
+--- [Round 2/5 | Step 17/32: K (KeyGen)] ---
+Operation      : K (KeyGen) | /dev/ttyACM0 @ 115200 bps | ACK='k'
+UART latency   : 3280.48 ms (total 3290.71 ms, 64 B)
+Stack peak     : 776 B / 6144 B (87.4% free)
+
+--- [Round 2/5 | Step 18/32: E (Encaps)] ---
+Operation      : E (Encaps) | /dev/ttyACM0 @ 115200 bps | ACK='e'
+UART latency   : 6551.63 ms (total 6564.66 ms, 96 B)
+Stack peak     : 814 B / 6144 B (86.8% free)
+
+--- [Round 2/5 | Step 19/32: D (Decaps)] ---
+Operation      : D (Decaps) | /dev/ttyACM0 @ 115200 bps | ACK='d'
+UART latency   : 3295.76 ms (total 3301.38 ms, 32 B)
+Stack peak     : 738 B / 6144 B (88.0% free)
+KEM validation : OK
+
+--- [Round 2/5 | Step 20/32: M (MsgCrypt)] ---
+Operation      : M (MsgCrypt) | /dev/ttyACM0 @ 115200 bps | ACK='m'
+UART latency   : 39.56 ms (total 44.90 ms, 18 B)
+Stack peak     : 72 B / 6144 B (98.8% free)
+Msg validation : OK (18 B)
+
+--- [Round 3/5 | Step 21/32: K (KeyGen)] ---
+Operation      : K (KeyGen) | /dev/ttyACM0 @ 115200 bps | ACK='k'
+UART latency   : 3283.23 ms (total 3293.26 ms, 64 B)
+Stack peak     : 776 B / 6144 B (87.4% free)
+
+--- [Round 3/5 | Step 22/32: E (Encaps)] ---
+Operation      : E (Encaps) | /dev/ttyACM0 @ 115200 bps | ACK='e'
+UART latency   : 6553.24 ms (total 6566.02 ms, 96 B)
+Stack peak     : 814 B / 6144 B (86.8% free)
+
+--- [Round 3/5 | Step 23/32: D (Decaps)] ---
+Operation      : D (Decaps) | /dev/ttyACM0 @ 115200 bps | ACK='d'
+UART latency   : 3293.62 ms (total 3299.62 ms, 32 B)
+Stack peak     : 738 B / 6144 B (88.0% free)
+KEM validation : OK
+
+--- [Round 3/5 | Step 24/32: M (MsgCrypt)] ---
+Operation      : M (MsgCrypt) | /dev/ttyACM0 @ 115200 bps | ACK='m'
+UART latency   : 39.74 ms (total 44.92 ms, 18 B)
+Stack peak     : 72 B / 6144 B (98.8% free)
+Msg validation : OK (18 B)
+
+--- [Round 4/5 | Step 25/32: K (KeyGen)] ---
+Operation      : K (KeyGen) | /dev/ttyACM0 @ 115200 bps | ACK='k'
+UART latency   : 3280.55 ms (total 3290.72 ms, 64 B)
+Stack peak     : 776 B / 6144 B (87.4% free)
+
+--- [Round 4/5 | Step 26/32: E (Encaps)] ---
+Operation      : E (Encaps) | /dev/ttyACM0 @ 115200 bps | ACK='e'
+UART latency   : 6551.53 ms (total 6564.59 ms, 96 B)
+Stack peak     : 814 B / 6144 B (86.8% free)
+
+--- [Round 4/5 | Step 27/32: D (Decaps)] ---
+Operation      : D (Decaps) | /dev/ttyACM0 @ 115200 bps | ACK='d'
+UART latency   : 3294.50 ms (total 3300.71 ms, 32 B)
+Stack peak     : 738 B / 6144 B (88.0% free)
+KEM validation : OK
+
+--- [Round 4/5 | Step 28/32: M (MsgCrypt)] ---
+Operation      : M (MsgCrypt) | /dev/ttyACM0 @ 115200 bps | ACK='m'
+UART latency   : 39.65 ms (total 44.89 ms, 18 B)
+Stack peak     : 72 B / 6144 B (98.8% free)
+Msg validation : OK (18 B)
+
+--- [Round 5/5 | Step 29/32: K (KeyGen)] ---
+Operation      : K (KeyGen) | /dev/ttyACM0 @ 115200 bps | ACK='k'
+UART latency   : 3281.92 ms (total 3291.88 ms, 64 B)
+Stack peak     : 776 B / 6144 B (87.4% free)
+
+--- [Round 5/5 | Step 30/32: E (Encaps)] ---
+Operation      : E (Encaps) | /dev/ttyACM0 @ 115200 bps | ACK='e'
+UART latency   : 6551.75 ms (total 6564.13 ms, 96 B)
+Stack peak     : 814 B / 6144 B (86.8% free)
+
+--- [Round 5/5 | Step 31/32: D (Decaps)] ---
+Operation      : D (Decaps) | /dev/ttyACM0 @ 115200 bps | ACK='d'
+UART latency   : 3294.58 ms (total 3300.51 ms, 32 B)
+Stack peak     : 738 B / 6144 B (88.0% free)
+KEM validation : OK
+
+--- [Round 5/5 | Step 32/32: M (MsgCrypt)] ---
+Operation      : M (MsgCrypt) | /dev/ttyACM0 @ 115200 bps | ACK='m'
+UART latency   : 39.96 ms (total 44.99 ms, 18 B)
+Stack peak     : 72 B / 6144 B (98.8% free)
+Msg validation : OK (18 B)
+
+[LA] Saved validation trace -> /home/eduabdala/git/avr-pqc-bench/data/experiments/exp_20261202_223115_pilot_piloto_bateria_la_5871/raw/la_ecdh_asm_O3_20MHz_b01.csv (107929600 samples, active channel D0)
+
+======================================================================================
+BATTERY SUMMARY (5x K -> E -> D -> M + 3 warm-up tagged)
+======================================================================================
+Op                N   Mean (ms)   Min (ms)   Max (ms)      Stack
+--------------------------------------------------------------------------------------
+K (KeyGen)        5     3281.54    3280.48    3283.23      776 B
+E (Encaps)        5     6551.99    6551.53    6553.24      814 B
+D (Decaps)        5     3294.82    3293.62    3295.76      738 B
+M (MsgCrypt)      5       39.74      39.56      39.96       72 B
+======================================================================================
+[DATA] Telemetry saved -> /home/eduabdala/git/avr-pqc-bench/data/experiments/exp_20261202_223115_pilot_piloto_bateria_la_5871/raw/telemetry_ecdh_asm_O3_20MHz_b01.csv
