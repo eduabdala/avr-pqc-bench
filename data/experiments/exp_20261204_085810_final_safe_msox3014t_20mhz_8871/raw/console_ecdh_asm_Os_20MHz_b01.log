@@ -1,0 +1,493 @@
+[OSC] Connected: KEYSIGHT TECHNOLOGIES,MSO-X 3014T,MY57250661,07.60.2023080430 (mode=three_channel, R_shunt=10.0 Ohm, gain=1.0x, Vdd=5.3 V)
+
+--- [WARMUP 1/2 | Step 1/72: K (KeyGen)] ---
+Operation      : K (KeyGen) | /dev/ttyACM0 @ 115200 bps | ACK='k'
+UART latency   : 3298.15 ms (total 3309.15 ms, 64 B)
+Stack peak     : 656 B / 6144 B (89.3% free)
+[OSC] E_op=610765.684 uJ | I_mean=38.022 mA | P_mean=186.29 mW | t_osc=3278.5775 ms
+
+--- [WARMUP 1/2 | Step 2/72: E (Encaps)] ---
+Operation      : E (Encaps) | /dev/ttyACM0 @ 115200 bps | ACK='e'
+UART latency   : 6581.83 ms (total 6595.57 ms, 96 B)
+Stack peak     : 694 B / 6144 B (88.7% free)
+[OSC] E_op=1222245.818 uJ | I_mean=38.062 mA | P_mean=186.473 mW | t_osc=6554.5292 ms | id_ref=17.0987 ms
+
+--- [WARMUP 1/2 | Step 3/72: D (Decaps)] ---
+Operation      : D (Decaps) | /dev/ttyACM0 @ 115200 bps | ACK='d'
+UART latency   : 3310.87 ms (total 3317.28 ms, 32 B)
+Stack peak     : 618 B / 6144 B (89.9% free)
+KEM validation : OK
+[OSC] E_op=610208.431 uJ | I_mean=38.028 mA | P_mean=186.276 mW | t_osc=3275.8381 ms | id_ref=24.7171 ms
+
+--- [WARMUP 1/2 | Step 4/72: M (MsgCrypt 32B)] ---
+Operation      : M (MsgCrypt) | /dev/ttyACM0 @ 115200 bps | ACK='m'
+UART latency   : 45.31 ms (total 52.28 ms, 32 B)
+Stack peak     : 36 B / 6144 B (99.4% free)
+Msg validation : OK (32 B)
+[OSC] E_op=7.299 uJ | I_mean=38.241 mA | P_mean=187.22 mW | t_osc=0.039 ms | id_ref=32.3309 ms
+
+--- [WARMUP 1/2 | Step 5/72: M (MsgCrypt 64B)] ---
+Operation      : M (MsgCrypt) | /dev/ttyACM0 @ 115200 bps | ACK='m'
+UART latency   : 48.28 ms (total 59.66 ms, 64 B)
+Stack peak     : 36 B / 6144 B (99.4% free)
+Msg validation : OK (64 B)
+[OSC] E_op=14.432 uJ | I_mean=38.179 mA | P_mean=186.947 mW | t_osc=0.0772 ms | id_ref=32.33 ms
+
+--- [WARMUP 1/2 | Step 6/72: M (MsgCrypt 16B)] ---
+Operation      : M (MsgCrypt) | /dev/ttyACM0 @ 115200 bps | ACK='m'
+UART latency   : 43.88 ms (total 49.49 ms, 16 B)
+Stack peak     : 36 B / 6144 B (99.4% free)
+Msg validation : OK (16 B)
+[OSC] E_op=3.68 uJ | I_mean=37.864 mA | P_mean=185.448 mW | t_osc=0.0198 ms | id_ref=32.3321 ms
+
+--- [WARMUP 2/2 | Step 7/72: K (KeyGen)] ---
+Operation      : K (KeyGen) | /dev/ttyACM0 @ 115200 bps | ACK='k'
+UART latency   : 3297.55 ms (total 3308.49 ms, 64 B)
+Stack peak     : 656 B / 6144 B (89.3% free)
+[OSC] E_op=610103.785 uJ | I_mean=37.992 mA | P_mean=186.125 mW | t_osc=3277.9329 ms
+
+--- [WARMUP 2/2 | Step 8/72: E (Encaps)] ---
+Operation      : E (Encaps) | /dev/ttyACM0 @ 115200 bps | ACK='e'
+UART latency   : 6579.69 ms (total 6593.37 ms, 96 B)
+Stack peak     : 694 B / 6144 B (88.7% free)
+[OSC] E_op=1221177.692 uJ | I_mean=38.046 mA | P_mean=186.374 mW | t_osc=6552.305 ms | id_ref=17.0714 ms
+
+--- [WARMUP 2/2 | Step 9/72: D (Decaps)] ---
+Operation      : D (Decaps) | /dev/ttyACM0 @ 115200 bps | ACK='d'
+UART latency   : 3312.48 ms (total 3319.04 ms, 32 B)
+Stack peak     : 618 B / 6144 B (89.9% free)
+KEM validation : OK
+[OSC] E_op=610819.676 uJ | I_mean=38.039 mA | P_mean=186.36 mW | t_osc=3277.6333 ms | id_ref=24.7209 ms
+
+--- [WARMUP 2/2 | Step 10/72: M (MsgCrypt 16B)] ---
+Operation      : M (MsgCrypt) | /dev/ttyACM0 @ 115200 bps | ACK='m'
+UART latency   : 43.88 ms (total 49.59 ms, 16 B)
+Stack peak     : 36 B / 6144 B (99.4% free)
+Msg validation : OK (16 B)
+[OSC] E_op=3.656 uJ | I_mean=38.029 mA | P_mean=186.331 mW | t_osc=0.0196 ms | id_ref=32.3244 ms
+
+--- [WARMUP 2/2 | Step 11/72: M (MsgCrypt 64B)] ---
+Operation      : M (MsgCrypt) | /dev/ttyACM0 @ 115200 bps | ACK='m'
+UART latency   : 48.20 ms (total 59.60 ms, 64 B)
+Stack peak     : 36 B / 6144 B (99.4% free)
+Msg validation : OK (64 B)
+[OSC] E_op=14.405 uJ | I_mean=38.049 mA | P_mean=186.393 mW | t_osc=0.0773 ms | id_ref=32.3233 ms
+
+--- [WARMUP 2/2 | Step 12/72: M (MsgCrypt 32B)] ---
+Operation      : M (MsgCrypt) | /dev/ttyACM0 @ 115200 bps | ACK='m'
+UART latency   : 45.26 ms (total 52.21 ms, 32 B)
+Stack peak     : 36 B / 6144 B (99.4% free)
+Msg validation : OK (32 B)
+[OSC] E_op=7.232 uJ | I_mean=37.831 mA | P_mean=185.28 mW | t_osc=0.039 ms | id_ref=32.3218 ms
+
+--- [Round 1/10 | Step 13/72: K (KeyGen)] ---
+Operation      : K (KeyGen) | /dev/ttyACM0 @ 115200 bps | ACK='k'
+UART latency   : 3295.76 ms (total 3306.83 ms, 64 B)
+Stack peak     : 656 B / 6144 B (89.3% free)
+[OSC] E_op=610434.279 uJ | I_mean=38.029 mA | P_mean=186.318 mW | t_osc=3276.2991 ms
+
+--- [Round 1/10 | Step 14/72: E (Encaps)] ---
+Operation      : E (Encaps) | /dev/ttyACM0 @ 115200 bps | ACK='e'
+UART latency   : 6578.07 ms (total 6591.82 ms, 96 B)
+Stack peak     : 694 B / 6144 B (88.7% free)
+[OSC] E_op=1220744.654 uJ | I_mean=38.035 mA | P_mean=186.35 mW | t_osc=6550.8211 ms | id_ref=17.0633 ms
+
+--- [Round 1/10 | Step 15/72: D (Decaps)] ---
+Operation      : D (Decaps) | /dev/ttyACM0 @ 115200 bps | ACK='d'
+UART latency   : 3310.84 ms (total 3317.54 ms, 32 B)
+Stack peak     : 618 B / 6144 B (89.9% free)
+KEM validation : OK
+[OSC] E_op=610024.296 uJ | I_mean=38.007 mA | P_mean=186.205 mW | t_osc=3276.0846 ms | id_ref=24.7115 ms
+
+--- [Round 1/10 | Step 16/72: M (MsgCrypt 16B)] ---
+Operation      : M (MsgCrypt) | /dev/ttyACM0 @ 115200 bps | ACK='m'
+UART latency   : 43.91 ms (total 49.50 ms, 16 B)
+Stack peak     : 36 B / 6144 B (99.4% free)
+Msg validation : OK (16 B)
+[OSC] E_op=3.6 uJ | I_mean=37.796 mA | P_mean=185.21 mW | t_osc=0.0194 ms | id_ref=32.3212 ms
+
+--- [Round 1/10 | Step 17/72: M (MsgCrypt 64B)] ---
+Operation      : M (MsgCrypt) | /dev/ttyACM0 @ 115200 bps | ACK='m'
+UART latency   : 48.10 ms (total 59.58 ms, 64 B)
+Stack peak     : 36 B / 6144 B (99.4% free)
+Msg validation : OK (64 B)
+[OSC] E_op=14.369 uJ | I_mean=38.016 mA | P_mean=186.208 mW | t_osc=0.0772 ms | id_ref=32.3107 ms
+
+--- [Round 1/10 | Step 18/72: M (MsgCrypt 32B)] ---
+Operation      : M (MsgCrypt) | /dev/ttyACM0 @ 115200 bps | ACK='m'
+UART latency   : 45.24 ms (total 52.23 ms, 32 B)
+Stack peak     : 36 B / 6144 B (99.4% free)
+Msg validation : OK (32 B)
+[OSC] E_op=7.243 uJ | I_mean=37.812 mA | P_mean=185.234 mW | t_osc=0.0391 ms | id_ref=32.3114 ms
+
+--- [Round 2/10 | Step 19/72: K (KeyGen)] ---
+Operation      : K (KeyGen) | /dev/ttyACM0 @ 115200 bps | ACK='k'
+UART latency   : 3296.17 ms (total 3307.16 ms, 64 B)
+Stack peak     : 656 B / 6144 B (89.3% free)
+[OSC] E_op=609973.116 uJ | I_mean=37.995 mA | P_mean=186.158 mW | t_osc=3276.6342 ms
+
+--- [Round 2/10 | Step 20/72: E (Encaps)] ---
+Operation      : E (Encaps) | /dev/ttyACM0 @ 115200 bps | ACK='e'
+UART latency   : 6580.02 ms (total 6593.83 ms, 96 B)
+Stack peak     : 694 B / 6144 B (88.7% free)
+[OSC] E_op=1220949.311 uJ | I_mean=38.031 mA | P_mean=186.327 mW | t_osc=6552.7335 ms | id_ref=17.0735 ms
+
+--- [Round 2/10 | Step 21/72: D (Decaps)] ---
+Operation      : D (Decaps) | /dev/ttyACM0 @ 115200 bps | ACK='d'
+UART latency   : 3311.84 ms (total 3318.56 ms, 32 B)
+Stack peak     : 618 B / 6144 B (89.9% free)
+KEM validation : OK
+[OSC] E_op=609948.633 uJ | I_mean=37.987 mA | P_mean=186.129 mW | t_osc=3277.0133 ms | id_ref=24.7161 ms
+
+--- [Round 2/10 | Step 22/72: M (MsgCrypt 16B)] ---
+Operation      : M (MsgCrypt) | /dev/ttyACM0 @ 115200 bps | ACK='m'
+UART latency   : 43.85 ms (total 49.51 ms, 16 B)
+Stack peak     : 36 B / 6144 B (99.4% free)
+Msg validation : OK (16 B)
+[OSC] E_op=3.607 uJ | I_mean=37.735 mA | P_mean=185.004 mW | t_osc=0.0195 ms | id_ref=32.3305 ms
+
+--- [Round 2/10 | Step 23/72: M (MsgCrypt 32B)] ---
+Operation      : M (MsgCrypt) | /dev/ttyACM0 @ 115200 bps | ACK='m'
+UART latency   : 45.31 ms (total 52.42 ms, 32 B)
+Stack peak     : 36 B / 6144 B (99.4% free)
+Msg validation : OK (32 B)
+[OSC] E_op=7.119 uJ | I_mean=37.746 mA | P_mean=185.037 mW | t_osc=0.0385 ms | id_ref=32.3311 ms
+
+--- [Round 2/10 | Step 24/72: M (MsgCrypt 64B)] ---
+Operation      : M (MsgCrypt) | /dev/ttyACM0 @ 115200 bps | ACK='m'
+UART latency   : 48.22 ms (total 59.60 ms, 64 B)
+Stack peak     : 36 B / 6144 B (99.4% free)
+Msg validation : OK (64 B)
+[OSC] E_op=14.378 uJ | I_mean=37.998 mA | P_mean=186.173 mW | t_osc=0.0772 ms | id_ref=32.3304 ms
+
+--- [Round 3/10 | Step 25/72: K (KeyGen)] ---
+Operation      : K (KeyGen) | /dev/ttyACM0 @ 115200 bps | ACK='k'
+UART latency   : 3295.75 ms (total 3306.72 ms, 64 B)
+Stack peak     : 656 B / 6144 B (89.3% free)
+[OSC] E_op=610113.794 uJ | I_mean=38.008 mA | P_mean=186.229 mW | t_osc=3276.1569 ms
+
+--- [Round 3/10 | Step 26/72: E (Encaps)] ---
+Operation      : E (Encaps) | /dev/ttyACM0 @ 115200 bps | ACK='e'
+UART latency   : 6580.52 ms (total 6594.27 ms, 96 B)
+Stack peak     : 694 B / 6144 B (88.7% free)
+[OSC] E_op=1221188.379 uJ | I_mean=38.036 mA | P_mean=186.349 mW | t_osc=6553.2239 ms | id_ref=17.0674 ms
+
+--- [Round 3/10 | Step 27/72: D (Decaps)] ---
+Operation      : D (Decaps) | /dev/ttyACM0 @ 115200 bps | ACK='d'
+UART latency   : 3310.71 ms (total 3317.40 ms, 32 B)
+Stack peak     : 618 B / 6144 B (89.9% free)
+KEM validation : OK
+[OSC] E_op=610509.741 uJ | I_mean=38.038 mA | P_mean=186.359 mW | t_osc=3275.9805 ms | id_ref=24.7156 ms
+
+--- [Round 3/10 | Step 28/72: M (MsgCrypt 32B)] ---
+Operation      : M (MsgCrypt) | /dev/ttyACM0 @ 115200 bps | ACK='m'
+UART latency   : 45.23 ms (total 52.38 ms, 32 B)
+Stack peak     : 36 B / 6144 B (99.4% free)
+Msg validation : OK (32 B)
+[OSC] E_op=7.256 uJ | I_mean=38.117 mA | P_mean=186.59 mW | t_osc=0.0389 ms | id_ref=32.32 ms
+
+--- [Round 3/10 | Step 29/72: M (MsgCrypt 16B)] ---
+Operation      : M (MsgCrypt) | /dev/ttyACM0 @ 115200 bps | ACK='m'
+UART latency   : 43.89 ms (total 49.44 ms, 16 B)
+Stack peak     : 36 B / 6144 B (99.4% free)
+Msg validation : OK (16 B)
+[OSC] E_op=3.586 uJ | I_mean=38.098 mA | P_mean=186.599 mW | t_osc=0.0192 ms | id_ref=32.3163 ms
+
+--- [Round 3/10 | Step 30/72: M (MsgCrypt 64B)] ---
+Operation      : M (MsgCrypt) | /dev/ttyACM0 @ 115200 bps | ACK='m'
+UART latency   : 48.17 ms (total 59.64 ms, 64 B)
+Stack peak     : 36 B / 6144 B (99.4% free)
+Msg validation : OK (64 B)
+[OSC] E_op=14.366 uJ | I_mean=37.999 mA | P_mean=186.085 mW | t_osc=0.0772 ms | id_ref=32.3232 ms
+
+--- [Round 4/10 | Step 31/72: K (KeyGen)] ---
+Operation      : K (KeyGen) | /dev/ttyACM0 @ 115200 bps | ACK='k'
+UART latency   : 3296.72 ms (total 3307.80 ms, 64 B)
+Stack peak     : 656 B / 6144 B (89.3% free)
+[OSC] E_op=610496.724 uJ | I_mean=38.024 mA | P_mean=186.284 mW | t_osc=3277.2328 ms
+
+--- [Round 4/10 | Step 32/72: E (Encaps)] ---
+Operation      : E (Encaps) | /dev/ttyACM0 @ 115200 bps | ACK='e'
+UART latency   : 6581.38 ms (total 6595.19 ms, 96 B)
+Stack peak     : 694 B / 6144 B (88.7% free)
+[OSC] E_op=1221893.158 uJ | I_mean=38.054 mA | P_mean=186.43 mW | t_osc=6554.1521 ms | id_ref=17.0749 ms
+
+--- [Round 4/10 | Step 33/72: D (Decaps)] ---
+Operation      : D (Decaps) | /dev/ttyACM0 @ 115200 bps | ACK='d'
+UART latency   : 3309.76 ms (total 3316.39 ms, 32 B)
+Stack peak     : 618 B / 6144 B (89.9% free)
+KEM validation : OK
+[OSC] E_op=609961.648 uJ | I_mean=38.0 mA | P_mean=186.186 mW | t_osc=3276.0886 ms | id_ref=24.7157 ms
+
+--- [Round 4/10 | Step 34/72: M (MsgCrypt 16B)] ---
+Operation      : M (MsgCrypt) | /dev/ttyACM0 @ 115200 bps | ACK='m'
+UART latency   : 43.81 ms (total 49.51 ms, 16 B)
+Stack peak     : 36 B / 6144 B (99.4% free)
+Msg validation : OK (16 B)
+[OSC] E_op=3.683 uJ | I_mean=37.889 mA | P_mean=185.566 mW | t_osc=0.0198 ms | id_ref=32.3199 ms
+
+--- [Round 4/10 | Step 35/72: M (MsgCrypt 64B)] ---
+Operation      : M (MsgCrypt) | /dev/ttyACM0 @ 115200 bps | ACK='m'
+UART latency   : 48.17 ms (total 59.65 ms, 64 B)
+Stack peak     : 36 B / 6144 B (99.4% free)
+Msg validation : OK (64 B)
+[OSC] E_op=14.376 uJ | I_mean=38.039 mA | P_mean=186.284 mW | t_osc=0.0772 ms | id_ref=32.3291 ms
+
+--- [Round 4/10 | Step 36/72: M (MsgCrypt 32B)] ---
+Operation      : M (MsgCrypt) | /dev/ttyACM0 @ 115200 bps | ACK='m'
+UART latency   : 45.32 ms (total 52.29 ms, 32 B)
+Stack peak     : 36 B / 6144 B (99.4% free)
+Msg validation : OK (32 B)
+[OSC] E_op=7.216 uJ | I_mean=37.921 mA | P_mean=185.821 mW | t_osc=0.0388 ms | id_ref=32.324 ms
+
+--- [Round 5/10 | Step 37/72: K (KeyGen)] ---
+Operation      : K (KeyGen) | /dev/ttyACM0 @ 115200 bps | ACK='k'
+UART latency   : 3294.52 ms (total 3305.56 ms, 64 B)
+Stack peak     : 656 B / 6144 B (89.3% free)
+[OSC] E_op=610091.704 uJ | I_mean=38.01 mA | P_mean=186.233 mW | t_osc=3275.9589 ms
+
+--- [Round 5/10 | Step 38/72: E (Encaps)] ---
+Operation      : E (Encaps) | /dev/ttyACM0 @ 115200 bps | ACK='e'
+UART latency   : 6578.95 ms (total 6592.62 ms, 96 B)
+Stack peak     : 694 B / 6144 B (88.7% free)
+[OSC] E_op=1221816.282 uJ | I_mean=38.056 mA | P_mean=186.432 mW | t_osc=6553.6721 ms | id_ref=17.0698 ms
+
+--- [Round 5/10 | Step 39/72: D (Decaps)] ---
+Operation      : D (Decaps) | /dev/ttyACM0 @ 115200 bps | ACK='d'
+UART latency   : 3309.41 ms (total 3315.95 ms, 32 B)
+Stack peak     : 618 B / 6144 B (89.9% free)
+KEM validation : OK
+[OSC] E_op=610866.237 uJ | I_mean=38.068 mA | P_mean=186.491 mW | t_osc=3275.5858 ms | id_ref=24.7171 ms
+
+--- [Round 5/10 | Step 40/72: M (MsgCrypt 16B)] ---
+Operation      : M (MsgCrypt) | /dev/ttyACM0 @ 115200 bps | ACK='m'
+UART latency   : 43.79 ms (total 49.52 ms, 16 B)
+Stack peak     : 36 B / 6144 B (99.4% free)
+Msg validation : OK (16 B)
+[OSC] E_op=3.555 uJ | I_mean=37.832 mA | P_mean=185.347 mW | t_osc=0.0192 ms | id_ref=32.3275 ms
+
+--- [Round 5/10 | Step 41/72: M (MsgCrypt 64B)] ---
+Operation      : M (MsgCrypt) | /dev/ttyACM0 @ 115200 bps | ACK='m'
+UART latency   : 48.20 ms (total 59.59 ms, 64 B)
+Stack peak     : 36 B / 6144 B (99.4% free)
+Msg validation : OK (64 B)
+[OSC] E_op=14.4 uJ | I_mean=38.104 mA | P_mean=186.627 mW | t_osc=0.0772 ms | id_ref=32.3218 ms
+
+--- [Round 5/10 | Step 42/72: M (MsgCrypt 32B)] ---
+Operation      : M (MsgCrypt) | /dev/ttyACM0 @ 115200 bps | ACK='m'
+UART latency   : 45.32 ms (total 52.25 ms, 32 B)
+Stack peak     : 36 B / 6144 B (99.4% free)
+Msg validation : OK (32 B)
+[OSC] E_op=7.24 uJ | I_mean=37.827 mA | P_mean=185.302 mW | t_osc=0.0391 ms | id_ref=32.3118 ms
+
+--- [Round 6/10 | Step 43/72: K (KeyGen)] ---
+Operation      : K (KeyGen) | /dev/ttyACM0 @ 115200 bps | ACK='k'
+UART latency   : 3294.85 ms (total 3305.91 ms, 64 B)
+Stack peak     : 656 B / 6144 B (89.3% free)
+[OSC] E_op=610230.357 uJ | I_mean=38.015 mA | P_mean=186.25 mW | t_osc=3276.404 ms
+
+--- [Round 6/10 | Step 44/72: E (Encaps)] ---
+Operation      : E (Encaps) | /dev/ttyACM0 @ 115200 bps | ACK='e'
+UART latency   : 6578.24 ms (total 6591.97 ms, 96 B)
+Stack peak     : 694 B / 6144 B (88.7% free)
+[OSC] E_op=1221174.918 uJ | I_mean=38.04 mA | P_mean=186.355 mW | t_osc=6552.9415 ms | id_ref=17.0761 ms
+
+--- [Round 6/10 | Step 45/72: D (Decaps)] ---
+Operation      : D (Decaps) | /dev/ttyACM0 @ 115200 bps | ACK='d'
+UART latency   : 3309.17 ms (total 3315.87 ms, 32 B)
+Stack peak     : 618 B / 6144 B (89.9% free)
+KEM validation : OK
+[OSC] E_op=609894.134 uJ | I_mean=38.009 mA | P_mean=186.206 mW | t_osc=3275.3717 ms | id_ref=24.7171 ms
+
+--- [Round 6/10 | Step 46/72: M (MsgCrypt 64B)] ---
+Operation      : M (MsgCrypt) | /dev/ttyACM0 @ 115200 bps | ACK='m'
+UART latency   : 48.10 ms (total 59.56 ms, 64 B)
+Stack peak     : 36 B / 6144 B (99.4% free)
+Msg validation : OK (64 B)
+[OSC] E_op=14.286 uJ | I_mean=37.773 mA | P_mean=185.101 mW | t_osc=0.0772 ms | id_ref=32.3249 ms
+
+--- [Round 6/10 | Step 47/72: M (MsgCrypt 16B)] ---
+Operation      : M (MsgCrypt) | /dev/ttyACM0 @ 115200 bps | ACK='m'
+UART latency   : 43.68 ms (total 49.61 ms, 16 B)
+Stack peak     : 36 B / 6144 B (99.4% free)
+Msg validation : OK (16 B)
+[OSC] E_op=3.57 uJ | I_mean=37.879 mA | P_mean=185.661 mW | t_osc=0.0192 ms | id_ref=32.3325 ms
+
+--- [Round 6/10 | Step 48/72: M (MsgCrypt 32B)] ---
+Operation      : M (MsgCrypt) | /dev/ttyACM0 @ 115200 bps | ACK='m'
+UART latency   : 45.29 ms (total 52.21 ms, 32 B)
+Stack peak     : 36 B / 6144 B (99.4% free)
+Msg validation : OK (32 B)
+[OSC] E_op=7.123 uJ | I_mean=37.828 mA | P_mean=185.28 mW | t_osc=0.0384 ms | id_ref=32.3263 ms
+
+--- [Round 7/10 | Step 49/72: K (KeyGen)] ---
+Operation      : K (KeyGen) | /dev/ttyACM0 @ 115200 bps | ACK='k'
+UART latency   : 3295.40 ms (total 3306.42 ms, 64 B)
+Stack peak     : 656 B / 6144 B (89.3% free)
+[OSC] E_op=609671.372 uJ | I_mean=37.975 mA | P_mean=186.053 mW | t_osc=3276.8687 ms
+
+--- [Round 7/10 | Step 50/72: E (Encaps)] ---
+Operation      : E (Encaps) | /dev/ttyACM0 @ 115200 bps | ACK='e'
+UART latency   : 6579.49 ms (total 6593.18 ms, 96 B)
+Stack peak     : 694 B / 6144 B (88.7% free)
+[OSC] E_op=1220380.8 uJ | I_mean=38.007 mA | P_mean=186.202 mW | t_osc=6554.0865 ms | id_ref=17.0984 ms
+
+--- [Round 7/10 | Step 51/72: D (Decaps)] ---
+Operation      : D (Decaps) | /dev/ttyACM0 @ 115200 bps | ACK='d'
+UART latency   : 3311.42 ms (total 3318.08 ms, 32 B)
+Stack peak     : 618 B / 6144 B (89.9% free)
+KEM validation : OK
+[OSC] E_op=610318.317 uJ | I_mean=38.006 mA | P_mean=186.206 mW | t_osc=3277.6431 ms | id_ref=24.7135 ms
+
+--- [Round 7/10 | Step 52/72: M (MsgCrypt 64B)] ---
+Operation      : M (MsgCrypt) | /dev/ttyACM0 @ 115200 bps | ACK='m'
+UART latency   : 48.06 ms (total 59.56 ms, 64 B)
+Stack peak     : 36 B / 6144 B (99.4% free)
+Msg validation : OK (64 B)
+[OSC] E_op=14.392 uJ | I_mean=38.056 mA | P_mean=186.362 mW | t_osc=0.0772 ms | id_ref=32.3305 ms
+
+--- [Round 7/10 | Step 53/72: M (MsgCrypt 32B)] ---
+Operation      : M (MsgCrypt) | /dev/ttyACM0 @ 115200 bps | ACK='m'
+UART latency   : 45.23 ms (total 52.23 ms, 32 B)
+Stack peak     : 36 B / 6144 B (99.4% free)
+Msg validation : OK (32 B)
+[OSC] E_op=7.298 uJ | I_mean=38.079 mA | P_mean=186.484 mW | t_osc=0.0391 ms | id_ref=32.317 ms
+
+--- [Round 7/10 | Step 54/72: M (MsgCrypt 16B)] ---
+Operation      : M (MsgCrypt) | /dev/ttyACM0 @ 115200 bps | ACK='m'
+UART latency   : 43.87 ms (total 49.74 ms, 16 B)
+Stack peak     : 36 B / 6144 B (99.4% free)
+Msg validation : OK (16 B)
+[OSC] E_op=3.61 uJ | I_mean=38.148 mA | P_mean=186.891 mW | t_osc=0.0193 ms | id_ref=32.327 ms
+
+--- [Round 8/10 | Step 55/72: K (KeyGen)] ---
+Operation      : K (KeyGen) | /dev/ttyACM0 @ 115200 bps | ACK='k'
+UART latency   : 3295.08 ms (total 3306.05 ms, 64 B)
+Stack peak     : 656 B / 6144 B (89.3% free)
+[OSC] E_op=610339.504 uJ | I_mean=38.023 mA | P_mean=186.281 mW | t_osc=3276.4419 ms
+
+--- [Round 8/10 | Step 56/72: E (Encaps)] ---
+Operation      : E (Encaps) | /dev/ttyACM0 @ 115200 bps | ACK='e'
+UART latency   : 6578.67 ms (total 6592.38 ms, 96 B)
+Stack peak     : 694 B / 6144 B (88.7% free)
+[OSC] E_op=1221070.905 uJ | I_mean=38.036 mA | P_mean=186.333 mW | t_osc=6553.1785 ms | id_ref=17.0819 ms
+
+--- [Round 8/10 | Step 57/72: D (Decaps)] ---
+Operation      : D (Decaps) | /dev/ttyACM0 @ 115200 bps | ACK='d'
+UART latency   : 3311.00 ms (total 3317.65 ms, 32 B)
+Stack peak     : 618 B / 6144 B (89.9% free)
+KEM validation : OK
+[OSC] E_op=610641.595 uJ | I_mean=38.034 mA | P_mean=186.339 mW | t_osc=3277.0484 ms | id_ref=24.7167 ms
+
+--- [Round 8/10 | Step 58/72: M (MsgCrypt 64B)] ---
+Operation      : M (MsgCrypt) | /dev/ttyACM0 @ 115200 bps | ACK='m'
+UART latency   : 48.16 ms (total 59.53 ms, 64 B)
+Stack peak     : 36 B / 6144 B (99.4% free)
+Msg validation : OK (64 B)
+[OSC] E_op=14.382 uJ | I_mean=38.054 mA | P_mean=186.384 mW | t_osc=0.0772 ms | id_ref=32.3242 ms
+
+--- [Round 8/10 | Step 59/72: M (MsgCrypt 32B)] ---
+Operation      : M (MsgCrypt) | /dev/ttyACM0 @ 115200 bps | ACK='m'
+UART latency   : 45.18 ms (total 52.27 ms, 32 B)
+Stack peak     : 36 B / 6144 B (99.4% free)
+Msg validation : OK (32 B)
+[OSC] E_op=7.218 uJ | I_mean=38.059 mA | P_mean=186.484 mW | t_osc=0.0387 ms | id_ref=32.3253 ms
+
+--- [Round 8/10 | Step 60/72: M (MsgCrypt 16B)] ---
+Operation      : M (MsgCrypt) | /dev/ttyACM0 @ 115200 bps | ACK='m'
+UART latency   : 43.87 ms (total 49.55 ms, 16 B)
+Stack peak     : 36 B / 6144 B (99.4% free)
+Msg validation : OK (16 B)
+[OSC] E_op=3.571 uJ | I_mean=37.735 mA | P_mean=184.73 mW | t_osc=0.0193 ms | id_ref=32.3192 ms
+
+--- [Round 9/10 | Step 61/72: K (KeyGen)] ---
+Operation      : K (KeyGen) | /dev/ttyACM0 @ 115200 bps | ACK='k'
+UART latency   : 3295.28 ms (total 3306.34 ms, 64 B)
+Stack peak     : 656 B / 6144 B (89.3% free)
+[OSC] E_op=609428.076 uJ | I_mean=37.96 mA | P_mean=185.989 mW | t_osc=3276.6829 ms
+
+--- [Round 9/10 | Step 62/72: E (Encaps)] ---
+Operation      : E (Encaps) | /dev/ttyACM0 @ 115200 bps | ACK='e'
+UART latency   : 6577.78 ms (total 6591.59 ms, 96 B)
+Stack peak     : 694 B / 6144 B (88.7% free)
+[OSC] E_op=1219910.34 uJ | I_mean=38.0 mA | P_mean=186.181 mW | t_osc=6552.2744 ms | id_ref=17.0889 ms
+
+--- [Round 9/10 | Step 63/72: D (Decaps)] ---
+Operation      : D (Decaps) | /dev/ttyACM0 @ 115200 bps | ACK='d'
+UART latency   : 3311.46 ms (total 3318.19 ms, 32 B)
+Stack peak     : 618 B / 6144 B (89.9% free)
+KEM validation : OK
+[OSC] E_op=610284.406 uJ | I_mean=38.007 mA | P_mean=186.204 mW | t_osc=3277.5079 ms | id_ref=24.7196 ms
+
+--- [Round 9/10 | Step 64/72: M (MsgCrypt 32B)] ---
+Operation      : M (MsgCrypt) | /dev/ttyACM0 @ 115200 bps | ACK='m'
+UART latency   : 45.32 ms (total 52.28 ms, 32 B)
+Stack peak     : 36 B / 6144 B (99.4% free)
+Msg validation : OK (32 B)
+[OSC] E_op=7.252 uJ | I_mean=38.0 mA | P_mean=186.024 mW | t_osc=0.039 ms | id_ref=32.3242 ms
+
+--- [Round 9/10 | Step 65/72: M (MsgCrypt 16B)] ---
+Operation      : M (MsgCrypt) | /dev/ttyACM0 @ 115200 bps | ACK='m'
+UART latency   : 43.80 ms (total 49.71 ms, 16 B)
+Stack peak     : 36 B / 6144 B (99.4% free)
+Msg validation : OK (16 B)
+[OSC] E_op=3.715 uJ | I_mean=38.081 mA | P_mean=186.598 mW | t_osc=0.0199 ms | id_ref=32.3299 ms
+
+--- [Round 9/10 | Step 66/72: M (MsgCrypt 64B)] ---
+Operation      : M (MsgCrypt) | /dev/ttyACM0 @ 115200 bps | ACK='m'
+UART latency   : 47.93 ms (total 59.57 ms, 64 B)
+Stack peak     : 36 B / 6144 B (99.4% free)
+Msg validation : OK (64 B)
+[OSC] E_op=14.389 uJ | I_mean=38.068 mA | P_mean=186.517 mW | t_osc=0.0771 ms | id_ref=32.3238 ms
+
+--- [Round 10/10 | Step 67/72: K (KeyGen)] ---
+Operation      : K (KeyGen) | /dev/ttyACM0 @ 115200 bps | ACK='k'
+UART latency   : 3294.95 ms (total 3305.95 ms, 64 B)
+Stack peak     : 656 B / 6144 B (89.3% free)
+[OSC] E_op=610198.748 uJ | I_mean=38.017 mA | P_mean=186.248 mW | t_osc=3276.2745 ms
+
+--- [Round 10/10 | Step 68/72: E (Encaps)] ---
+Operation      : E (Encaps) | /dev/ttyACM0 @ 115200 bps | ACK='e'
+UART latency   : 6578.75 ms (total 6592.39 ms, 96 B)
+Stack peak     : 694 B / 6144 B (88.7% free)
+[OSC] E_op=1220297.934 uJ | I_mean=38.009 mA | P_mean=186.218 mW | t_osc=6553.0624 ms | id_ref=17.0655 ms
+
+--- [Round 10/10 | Step 69/72: D (Decaps)] ---
+Operation      : D (Decaps) | /dev/ttyACM0 @ 115200 bps | ACK='d'
+UART latency   : 3309.71 ms (total 3316.28 ms, 32 B)
+Stack peak     : 618 B / 6144 B (89.9% free)
+KEM validation : OK
+[OSC] E_op=610158.927 uJ | I_mean=38.019 mA | P_mean=186.266 mW | t_osc=3275.731 ms | id_ref=24.7163 ms
+
+--- [Round 10/10 | Step 70/72: M (MsgCrypt 32B)] ---
+Operation      : M (MsgCrypt) | /dev/ttyACM0 @ 115200 bps | ACK='m'
+UART latency   : 45.18 ms (total 52.41 ms, 32 B)
+Stack peak     : 36 B / 6144 B (99.4% free)
+Msg validation : OK (32 B)
+[OSC] E_op=7.234 uJ | I_mean=37.856 mA | P_mean=185.533 mW | t_osc=0.039 ms | id_ref=32.3196 ms
+
+--- [Round 10/10 | Step 71/72: M (MsgCrypt 16B)] ---
+Operation      : M (MsgCrypt) | /dev/ttyACM0 @ 115200 bps | ACK='m'
+UART latency   : 43.77 ms (total 49.71 ms, 16 B)
+Stack peak     : 36 B / 6144 B (99.4% free)
+Msg validation : OK (16 B)
+[OSC] E_op=3.615 uJ | I_mean=38.037 mA | P_mean=186.33 mW | t_osc=0.0194 ms | id_ref=32.3237 ms
+
+--- [Round 10/10 | Step 72/72: M (MsgCrypt 64B)] ---
+Operation      : M (MsgCrypt) | /dev/ttyACM0 @ 115200 bps | ACK='m'
+UART latency   : 47.71 ms (total 59.59 ms, 64 B)
+Stack peak     : 36 B / 6144 B (99.4% free)
+Msg validation : OK (64 B)
+[OSC] E_op=14.387 uJ | I_mean=38.077 mA | P_mean=186.451 mW | t_osc=0.0772 ms | id_ref=32.3134 ms
+
+======================================================================================
+BATTERY SUMMARY (10x K -> E -> D -> M + 2 warm-up tagged)
+======================================================================================
+Op                N   Mean (ms)   Min (ms)   Max (ms)      Stack   Energy (uJ)  I_mean (mA)
+--------------------------------------------------------------------------------------
+K (KeyGen)       10     3276.50    3275.96    3277.23      656 B      610097.8        38.01
+E (Encaps)       10     6553.01    6550.82    6554.15      694 B     1220942.7        38.03
+D (Decaps)       10     3276.41    3275.37    3277.64      618 B      610260.8        38.02
+M (MsgCrypt)     30        0.05       0.02       0.08       36 B           8.4        37.96
+======================================================================================
+[DATA] Telemetry saved -> /home/eduabdala/git/avr-pqc-bench/data/experiments/exp_20261204_085810_final_safe_msox3014t_20mhz_8871/raw/telemetry_ecdh_asm_Os_20MHz_b01.csv

@@ -1,0 +1,1142 @@
+Archive member included to satisfy reference by file (symbol)
+
+/nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_udivmodsi4.o)
+                              build/main.o (__udivmodsi4)
+/nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_exit.o)
+                              .dfp/gcc/dev/atmega4809/avrxmega3/crtatmega4809.o (exit)
+/nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_tablejump2.o)
+                              build/main.o (__tablejump2__)
+/nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_clear_bss.o)
+                              build/main.o (__do_clear_bss)
+/nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_mulhisi3.o)
+                              build/ntt.o (__mulhisi3)
+/nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_umulhisi3.o)
+                              build/fips202.o (__umulhisi3)
+/nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_usmulhisi3.o)
+                              build/ntt.o (__usmulhisi3)
+/nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_muluhisi3.o)
+                              build/main.o (__muluhisi3)
+/nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_mulshisi3.o)
+                              build/main.o (__mulshisi3)
+/nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_negdi2.o)
+                              build/verify.o (__negdi2)
+/nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_prologue.o)
+                              build/fips202.o (__prologue_saves__)
+/nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_epilogue.o)
+                              build/fips202.o (__epilogue_restores__)
+/nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_ashldi3.o)
+                              build/fips202.o (__ashldi3)
+/nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_ashrdi3.o)
+                              build/fips202.o (__lshrdi3)
+/nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_rotldi3.o)
+                              build/fips202.o (__rotldi3)
+.dfp/gcc/dev/atmega4809/avrxmega3/libc.a(memset.o)
+                              build/main.o (memset)
+
+Discarded input sections
+
+ .data          0x00000000        0x0 .dfp/gcc/dev/atmega4809/avrxmega3/crtatmega4809.o
+ .bss           0x00000000        0x0 .dfp/gcc/dev/atmega4809/avrxmega3/crtatmega4809.o
+ .text          0x00000000        0x0 build/main.o
+ .data          0x00000000        0x0 build/main.o
+ .bss           0x00000000        0x0 build/main.o
+ .text          0x00000000        0x0 build/kem_kyber512.o
+ .data          0x00000000        0x0 build/kem_kyber512.o
+ .bss           0x00000000        0x0 build/kem_kyber512.o
+ .text          0x00000000        0x0 build/rng_glue.o
+ .data          0x00000000        0x0 build/rng_glue.o
+ .bss           0x00000000        0x0 build/rng_glue.o
+ .text          0x00000000        0x0 build/cbd.o
+ .data          0x00000000        0x0 build/cbd.o
+ .bss           0x00000000        0x0 build/cbd.o
+ .text          0x00000000        0x0 build/fips202.o
+ .data          0x00000000        0x0 build/fips202.o
+ .bss           0x00000000        0x0 build/fips202.o
+ .text.keccak_absorb
+                0x00000000      0x160 build/fips202.o
+ .text.shake128_init
+                0x00000000       0x16 build/fips202.o
+ .text.shake128_absorb
+                0x00000000       0x2c build/fips202.o
+ .text.shake128_finalize
+                0x00000000       0x92 build/fips202.o
+ .text.shake128_squeeze
+                0x00000000       0xd0 build/fips202.o
+ .text.shake256_init
+                0x00000000       0x16 build/fips202.o
+ .text.shake256_absorb
+                0x00000000       0x2c build/fips202.o
+ .text.shake256_finalize
+                0x00000000       0x92 build/fips202.o
+ .text.shake256_squeeze
+                0x00000000       0xd0 build/fips202.o
+ .text.shake256_absorb_once
+                0x00000000       0x1e build/fips202.o
+ .text.shake256_squeezeblocks
+                0x00000000       0xfa build/fips202.o
+ .text.shake128
+                0x00000000      0x282 build/fips202.o
+ .text          0x00000000        0x0 build/indcpa.o
+ .data          0x00000000        0x0 build/indcpa.o
+ .bss           0x00000000        0x0 build/indcpa.o
+ .text          0x00000000        0x0 build/kem.o
+ .data          0x00000000        0x0 build/kem.o
+ .bss           0x00000000        0x0 build/kem.o
+ .text          0x00000000        0x0 build/matacc.o
+ .data          0x00000000        0x0 build/matacc.o
+ .bss           0x00000000        0x0 build/matacc.o
+ .text          0x00000000        0x0 build/ntt.o
+ .data          0x00000000        0x0 build/ntt.o
+ .bss           0x00000000        0x0 build/ntt.o
+ .text          0x00000000        0x0 build/poly.o
+ .data          0x00000000        0x0 build/poly.o
+ .bss           0x00000000        0x0 build/poly.o
+ .text.poly_csubq
+                0x00000000       0x56 build/poly.o
+ .text.poly_getnoise_eta2
+                0x00000000       0x3a build/poly.o
+ .text          0x00000000        0x0 build/polyvec.o
+ .data          0x00000000        0x0 build/polyvec.o
+ .bss           0x00000000        0x0 build/polyvec.o
+ .text.polyvec_compress
+                0x00000000      0x1bc build/polyvec.o
+ .text.polyvec_decompress
+                0x00000000      0x10e build/polyvec.o
+ .text.polyvec_frombytes
+                0x00000000       0x28 build/polyvec.o
+ .text.polyvec_invntt_tomont
+                0x00000000       0x18 build/polyvec.o
+ .text.polyvec_basemul_acc_montgomery
+                0x00000000       0x42 build/polyvec.o
+ .text.polyvec_reduce
+                0x00000000       0x18 build/polyvec.o
+ .text.polyvec_add
+                0x00000000       0x30 build/polyvec.o
+ .text          0x00000000        0x0 build/reduce.o
+ .data          0x00000000        0x0 build/reduce.o
+ .bss           0x00000000        0x0 build/reduce.o
+ .text          0x00000000        0x0 build/symmetric-shake.o
+ .data          0x00000000        0x0 build/symmetric-shake.o
+ .bss           0x00000000        0x0 build/symmetric-shake.o
+ .text.kyber_shake256_rkprf
+                0x00000000       0x58 build/symmetric-shake.o
+ .text          0x00000000        0x0 build/verify.o
+ .data          0x00000000        0x0 build/verify.o
+ .bss           0x00000000        0x0 build/verify.o
+ .text.verify   0x00000000       0x48 build/verify.o
+ .text.cmov_int16
+                0x00000000       0x1e build/verify.o
+ .text          0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_udivmodsi4.o)
+ .data          0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_udivmodsi4.o)
+ .bss           0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_udivmodsi4.o)
+ .text.libgcc.mul
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_udivmodsi4.o)
+ .text.libgcc   0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_udivmodsi4.o)
+ .text.libgcc.prologue
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_udivmodsi4.o)
+ .text.libgcc.builtins
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_udivmodsi4.o)
+ .text.libgcc.fmul
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_udivmodsi4.o)
+ .text.libgcc.fixed
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_udivmodsi4.o)
+ .text          0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_exit.o)
+ .data          0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_exit.o)
+ .bss           0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_exit.o)
+ .text.libgcc.mul
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_exit.o)
+ .text.libgcc.div
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_exit.o)
+ .text.libgcc   0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_exit.o)
+ .text.libgcc.prologue
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_exit.o)
+ .text.libgcc.builtins
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_exit.o)
+ .text.libgcc.fmul
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_exit.o)
+ .text.libgcc.fixed
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_exit.o)
+ .text          0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_tablejump2.o)
+ .data          0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_tablejump2.o)
+ .bss           0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_tablejump2.o)
+ .text.libgcc.mul
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_tablejump2.o)
+ .text.libgcc.div
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_tablejump2.o)
+ .text.libgcc.prologue
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_tablejump2.o)
+ .text.libgcc.builtins
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_tablejump2.o)
+ .text.libgcc.fmul
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_tablejump2.o)
+ .text.libgcc.fixed
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_tablejump2.o)
+ .text          0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_clear_bss.o)
+ .data          0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_clear_bss.o)
+ .bss           0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_clear_bss.o)
+ .text.libgcc.mul
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_clear_bss.o)
+ .text.libgcc.div
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_clear_bss.o)
+ .text.libgcc   0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_clear_bss.o)
+ .text.libgcc.prologue
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_clear_bss.o)
+ .text.libgcc.builtins
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_clear_bss.o)
+ .text.libgcc.fmul
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_clear_bss.o)
+ .text.libgcc.fixed
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_clear_bss.o)
+ .text          0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_mulhisi3.o)
+ .data          0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_mulhisi3.o)
+ .bss           0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_mulhisi3.o)
+ .text.libgcc.div
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_mulhisi3.o)
+ .text.libgcc   0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_mulhisi3.o)
+ .text.libgcc.prologue
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_mulhisi3.o)
+ .text.libgcc.builtins
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_mulhisi3.o)
+ .text.libgcc.fmul
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_mulhisi3.o)
+ .text.libgcc.fixed
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_mulhisi3.o)
+ .text          0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_umulhisi3.o)
+ .data          0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_umulhisi3.o)
+ .bss           0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_umulhisi3.o)
+ .text.libgcc.div
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_umulhisi3.o)
+ .text.libgcc   0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_umulhisi3.o)
+ .text.libgcc.prologue
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_umulhisi3.o)
+ .text.libgcc.builtins
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_umulhisi3.o)
+ .text.libgcc.fmul
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_umulhisi3.o)
+ .text.libgcc.fixed
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_umulhisi3.o)
+ .text          0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_usmulhisi3.o)
+ .data          0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_usmulhisi3.o)
+ .bss           0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_usmulhisi3.o)
+ .text.libgcc.div
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_usmulhisi3.o)
+ .text.libgcc   0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_usmulhisi3.o)
+ .text.libgcc.prologue
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_usmulhisi3.o)
+ .text.libgcc.builtins
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_usmulhisi3.o)
+ .text.libgcc.fmul
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_usmulhisi3.o)
+ .text.libgcc.fixed
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_usmulhisi3.o)
+ .text          0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_muluhisi3.o)
+ .data          0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_muluhisi3.o)
+ .bss           0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_muluhisi3.o)
+ .text.libgcc.div
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_muluhisi3.o)
+ .text.libgcc   0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_muluhisi3.o)
+ .text.libgcc.prologue
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_muluhisi3.o)
+ .text.libgcc.builtins
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_muluhisi3.o)
+ .text.libgcc.fmul
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_muluhisi3.o)
+ .text.libgcc.fixed
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_muluhisi3.o)
+ .text          0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_mulshisi3.o)
+ .data          0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_mulshisi3.o)
+ .bss           0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_mulshisi3.o)
+ .text.libgcc.div
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_mulshisi3.o)
+ .text.libgcc   0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_mulshisi3.o)
+ .text.libgcc.prologue
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_mulshisi3.o)
+ .text.libgcc.builtins
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_mulshisi3.o)
+ .text.libgcc.fmul
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_mulshisi3.o)
+ .text.libgcc.fixed
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_mulshisi3.o)
+ .text          0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_negdi2.o)
+ .data          0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_negdi2.o)
+ .bss           0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_negdi2.o)
+ .text.libgcc.mul
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_negdi2.o)
+ .text.libgcc.div
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_negdi2.o)
+ .text.libgcc   0x00000000       0x20 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_negdi2.o)
+ .text.libgcc.prologue
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_negdi2.o)
+ .text.libgcc.builtins
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_negdi2.o)
+ .text.libgcc.fmul
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_negdi2.o)
+ .text.libgcc.fixed
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_negdi2.o)
+ .debug_line    0x00000000       0x69 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_negdi2.o)
+ .debug_line_str
+                0x00000000       0x57 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_negdi2.o)
+ .debug_info    0x00000000       0x24 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_negdi2.o)
+ .debug_abbrev  0x00000000       0x14 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_negdi2.o)
+ .debug_aranges
+                0x00000000       0x20 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_negdi2.o)
+ .debug_str     0x00000000       0x63 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_negdi2.o)
+ .text          0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_prologue.o)
+ .data          0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_prologue.o)
+ .bss           0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_prologue.o)
+ .text.libgcc.mul
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_prologue.o)
+ .text.libgcc.div
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_prologue.o)
+ .text.libgcc   0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_prologue.o)
+ .text.libgcc.builtins
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_prologue.o)
+ .text.libgcc.fmul
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_prologue.o)
+ .text.libgcc.fixed
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_prologue.o)
+ .text          0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_epilogue.o)
+ .data          0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_epilogue.o)
+ .bss           0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_epilogue.o)
+ .text.libgcc.mul
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_epilogue.o)
+ .text.libgcc.div
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_epilogue.o)
+ .text.libgcc   0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_epilogue.o)
+ .text.libgcc.builtins
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_epilogue.o)
+ .text.libgcc.fmul
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_epilogue.o)
+ .text.libgcc.fixed
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_epilogue.o)
+ .text          0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_ashldi3.o)
+ .data          0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_ashldi3.o)
+ .bss           0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_ashldi3.o)
+ .text.libgcc.mul
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_ashldi3.o)
+ .text.libgcc.div
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_ashldi3.o)
+ .text.libgcc   0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_ashldi3.o)
+ .text.libgcc.prologue
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_ashldi3.o)
+ .text.libgcc.fmul
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_ashldi3.o)
+ .text.libgcc.fixed
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_ashldi3.o)
+ .text          0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_ashrdi3.o)
+ .data          0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_ashrdi3.o)
+ .bss           0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_ashrdi3.o)
+ .text.libgcc.mul
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_ashrdi3.o)
+ .text.libgcc.div
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_ashrdi3.o)
+ .text.libgcc   0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_ashrdi3.o)
+ .text.libgcc.prologue
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_ashrdi3.o)
+ .text.libgcc.fmul
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_ashrdi3.o)
+ .text.libgcc.fixed
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_ashrdi3.o)
+ .text          0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_rotldi3.o)
+ .data          0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_rotldi3.o)
+ .bss           0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_rotldi3.o)
+ .text.libgcc.mul
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_rotldi3.o)
+ .text.libgcc.div
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_rotldi3.o)
+ .text.libgcc   0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_rotldi3.o)
+ .text.libgcc.prologue
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_rotldi3.o)
+ .text.libgcc.fmul
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_rotldi3.o)
+ .text.libgcc.fixed
+                0x00000000        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_rotldi3.o)
+ .text          0x00000000        0x0 .dfp/gcc/dev/atmega4809/avrxmega3/libc.a(memset.o)
+ .data          0x00000000        0x0 .dfp/gcc/dev/atmega4809/avrxmega3/libc.a(memset.o)
+ .bss           0x00000000        0x0 .dfp/gcc/dev/atmega4809/avrxmega3/libc.a(memset.o)
+
+Memory Configuration
+
+Name             Origin             Length             Attributes
+text             0x00000000         0x0000c000         xr
+data             0x00802800         0x00001800         rw!x
+eeprom           0x00810000         0x00000100         rw!x
+fuse             0x00820000         0x0000000a         rw!x
+lock             0x00830000         0x00000400         rw!x
+signature        0x00840000         0x00000400         rw!x
+user_signatures  0x00850000         0x00000400         rw!x
+*default*        0x00000000         0xffffffff
+
+Linker script and memory map
+
+Address of section .data set to 0x802800
+                0x00004000                        __RODATA_PM_OFFSET__ = 0x4000
+LOAD .dfp/gcc/dev/atmega4809/avrxmega3/crtatmega4809.o
+LOAD build/main.o
+LOAD build/kem_kyber512.o
+LOAD build/rng_glue.o
+LOAD build/cbd.o
+LOAD build/fips202.o
+LOAD build/indcpa.o
+LOAD build/kem.o
+LOAD build/matacc.o
+LOAD build/ntt.o
+LOAD build/poly.o
+LOAD build/polyvec.o
+LOAD build/reduce.o
+LOAD build/symmetric-shake.o
+LOAD build/verify.o
+START GROUP
+LOAD /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a
+LOAD .dfp/gcc/dev/atmega4809/avrxmega3/libm.a
+LOAD .dfp/gcc/dev/atmega4809/avrxmega3/libc.a
+LOAD .dfp/gcc/dev/atmega4809/avrxmega3/libatmega4809.a
+END GROUP
+                [0x0000c000]                      __TEXT_REGION_LENGTH__ = DEFINED (__TEXT_REGION_LENGTH__)?__TEXT_REGION_LENGTH__:0x100000
+                [0x00802800]                      __DATA_REGION_ORIGIN__ = DEFINED (__DATA_REGION_ORIGIN__)?__DATA_REGION_ORIGIN__:0x802000
+                [0x00001800]                      __DATA_REGION_LENGTH__ = DEFINED (__DATA_REGION_LENGTH__)?__DATA_REGION_LENGTH__:0xffa0
+                [0x00000100]                      __EEPROM_REGION_LENGTH__ = DEFINED (__EEPROM_REGION_LENGTH__)?__EEPROM_REGION_LENGTH__:0x10000
+                [0x0000000a]                      __FUSE_REGION_LENGTH__ = DEFINED (__FUSE_REGION_LENGTH__)?__FUSE_REGION_LENGTH__:0x400
+                0x00000400                        __LOCK_REGION_LENGTH__ = DEFINED (__LOCK_REGION_LENGTH__)?__LOCK_REGION_LENGTH__:0x400
+                0x00000400                        __SIGNATURE_REGION_LENGTH__ = DEFINED (__SIGNATURE_REGION_LENGTH__)?__SIGNATURE_REGION_LENGTH__:0x400
+                0x00000400                        __USER_SIGNATURE_REGION_LENGTH__ = DEFINED (__USER_SIGNATURE_REGION_LENGTH__)?__USER_SIGNATURE_REGION_LENGTH__:0x400
+                0x00004000                        __RODATA_PM_OFFSET__ = DEFINED (__RODATA_PM_OFFSET__)?__RODATA_PM_OFFSET__:0x8000
+
+.hash
+ *(.hash)
+
+.dynsym
+ *(.dynsym)
+
+.dynstr
+ *(.dynstr)
+
+.gnu.version
+ *(.gnu.version)
+
+.gnu.version_d
+ *(.gnu.version_d)
+
+.gnu.version_r
+ *(.gnu.version_r)
+
+.rel.init
+ *(.rel.init)
+
+.rela.init
+ *(.rela.init)
+
+.rel.text
+ *(.rel.text)
+ *(.rel.text.*)
+ *(.rel.gnu.linkonce.t*)
+
+.rela.text
+ *(.rela.text)
+ *(.rela.text.*)
+ *(.rela.gnu.linkonce.t*)
+
+.rel.fini
+ *(.rel.fini)
+
+.rela.fini
+ *(.rela.fini)
+
+.rel.rodata
+ *(.rel.rodata)
+ *(.rel.rodata.*)
+ *(.rel.gnu.linkonce.r*)
+
+.rela.rodata
+ *(.rela.rodata)
+ *(.rela.rodata.*)
+ *(.rela.gnu.linkonce.r*)
+
+.rel.data
+ *(.rel.data)
+ *(.rel.data.*)
+ *(.rel.gnu.linkonce.d*)
+
+.rela.data
+ *(.rela.data)
+ *(.rela.data.*)
+ *(.rela.gnu.linkonce.d*)
+
+.rel.ctors
+ *(.rel.ctors)
+
+.rela.ctors
+ *(.rela.ctors)
+
+.rel.dtors
+ *(.rel.dtors)
+
+.rela.dtors
+ *(.rela.dtors)
+
+.rel.got
+ *(.rel.got)
+
+.rela.got
+ *(.rela.got)
+
+.rel.bss
+ *(.rel.bss)
+
+.rela.bss
+ *(.rela.bss)
+
+.rel.plt
+ *(.rel.plt)
+
+.rela.plt
+ *(.rela.plt)
+
+.text           0x00000000     0xb2b2
+ *(.vectors)
+ .vectors       0x00000000       0xa0 .dfp/gcc/dev/atmega4809/avrxmega3/crtatmega4809.o
+                0x00000000                __vectors
+                0x00000000                __vector_default
+ *(.vectors)
+ *(.progmem.gcc*)
+                0x000000a0                        . = ALIGN (0x2)
+                0x000000a0                        __trampolines_start = .
+ *(.trampolines)
+ .trampolines   0x000000a0        0x0 linker stubs
+ *(.trampolines*)
+                0x000000a0                        __trampolines_end = .
+ *libprintf_flt.a:*(.progmem.data)
+ *libc.a:*(.progmem.data)
+ *(.progmem.*)
+                0x000000a0                        . = ALIGN (0x2)
+ *(.lowtext)
+ *(.lowtext*)
+                0x000000a0                        __ctors_start = .
+ *(.ctors)
+                0x000000a0                        __ctors_end = .
+                0x000000a0                        __dtors_start = .
+ *(.dtors)
+                0x000000a0                        __dtors_end = .
+ SORT_BY_NAME(*)(.ctors)
+ SORT_BY_NAME(*)(.dtors)
+ *(.init0)
+ .init0         0x000000a0        0x0 .dfp/gcc/dev/atmega4809/avrxmega3/crtatmega4809.o
+                0x000000a0                __init
+ *(.init0)
+ *(.init1)
+ *(.init1)
+ *(.init2)
+ .init2         0x000000a0        0xc .dfp/gcc/dev/atmega4809/avrxmega3/crtatmega4809.o
+ *(.init2)
+ *(.init3)
+ *(.init3)
+ *(.init4)
+ .init4         0x000000ac       0x10 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_clear_bss.o)
+                0x000000ac                __do_clear_bss
+ *(.init4)
+ *(.init5)
+ *(.init5)
+ *(.init6)
+ *(.init6)
+ *(.init7)
+ *(.init7)
+ *(.init8)
+ *(.init8)
+ *(.init9)
+ .init9         0x000000bc        0x6 .dfp/gcc/dev/atmega4809/avrxmega3/crtatmega4809.o
+ *(.init9)
+ *(.text)
+ .text          0x000000c2        0x2 .dfp/gcc/dev/atmega4809/avrxmega3/crtatmega4809.o
+                0x000000c2                __vector_38
+                0x000000c2                __vector_22
+                0x000000c2                __vector_28
+                0x000000c2                __vector_1
+                0x000000c2                __vector_32
+                0x000000c2                __vector_34
+                0x000000c2                __vector_24
+                0x000000c2                __vector_12
+                0x000000c2                __bad_interrupt
+                0x000000c2                __vector_6
+                0x000000c2                __vector_31
+                0x000000c2                __vector_35
+                0x000000c2                __vector_39
+                0x000000c2                __vector_3
+                0x000000c2                __vector_23
+                0x000000c2                __vector_30
+                0x000000c2                __vector_25
+                0x000000c2                __vector_11
+                0x000000c2                __vector_13
+                0x000000c2                __vector_17
+                0x000000c2                __vector_19
+                0x000000c2                __vector_7
+                0x000000c2                __vector_27
+                0x000000c2                __vector_5
+                0x000000c2                __vector_33
+                0x000000c2                __vector_37
+                0x000000c2                __vector_4
+                0x000000c2                __vector_9
+                0x000000c2                __vector_2
+                0x000000c2                __vector_21
+                0x000000c2                __vector_15
+                0x000000c2                __vector_36
+                0x000000c2                __vector_29
+                0x000000c2                __vector_8
+                0x000000c2                __vector_26
+                0x000000c2                __vector_14
+                0x000000c2                __vector_10
+                0x000000c2                __vector_16
+                0x000000c2                __vector_18
+                0x000000c2                __vector_20
+                0x000000c4                        . = ALIGN (0x2)
+ *(.text.*)
+ .text.stack_paint
+                0x000000c4       0x24 build/main.o
+ .text.harness_rng_read
+                0x000000e8       0x94 build/main.o
+                0x000000e8                harness_rng_read
+ .text.startup.main
+                0x0000017c      0xbc4 build/main.o
+                0x0000017c                main
+ .text.kem_keypair
+                0x00000d40        0x6 build/kem_kyber512.o
+                0x00000d40                kem_keypair
+ .text.kem_enc  0x00000d46        0x6 build/kem_kyber512.o
+                0x00000d46                kem_enc
+ .text.kem_dec  0x00000d4c        0x6 build/kem_kyber512.o
+                0x00000d4c                kem_dec
+ .text.randombytes
+                0x00000d52        0x8 build/rng_glue.o
+                0x00000d52                randombytes
+ .text.kem_rng_install
+                0x00000d5a        0x2 build/rng_glue.o
+                0x00000d5a                kem_rng_install
+ .text.poly_cbd_eta1
+                0x00000d5c      0x2ac build/cbd.o
+                0x00000d5c                poly_cbd_eta1
+ .text.poly_cbd_eta2
+                0x00001008      0x3dc build/cbd.o
+                0x00001008                poly_cbd_eta2
+ .text.KeccakF1600_StatePermute
+                0x000013e4     0x6a26 build/fips202.o
+ .text.keccak_absorb_once.constprop.1
+                0x00007e0a      0x38e build/fips202.o
+ .text.keccak_absorb_once.constprop.2
+                0x00008198      0x3ce build/fips202.o
+ .text.shake128_absorb_once
+                0x00008566       0x1a build/fips202.o
+                0x00008566                shake128_absorb_once
+ .text.shake128_squeezeblocks
+                0x00008580       0xfa build/fips202.o
+                0x00008580                shake128_squeezeblocks
+ .text.shake256
+                0x0000867a      0x21e build/fips202.o
+                0x0000867a                shake256
+ .text.sha3_256
+                0x00008898       0xaa build/fips202.o
+                0x00008898                sha3_256
+ .text.sha3_512
+                0x00008942      0x6c4 build/fips202.o
+                0x00008942                sha3_512
+ .text.indcpa_keypair
+                0x00009006      0x10c build/indcpa.o
+                0x00009006                indcpa_keypair
+ .text.indcpa_enc
+                0x00009112      0x104 build/indcpa.o
+                0x00009112                indcpa_enc
+ .text.indcpa_enc_cmp
+                0x00009216      0x11e build/indcpa.o
+                0x00009216                indcpa_enc_cmp
+ .text.indcpa_dec
+                0x00009334       0x96 build/indcpa.o
+                0x00009334                indcpa_dec
+ .text.crypto_kem_keypair
+                0x000093ca       0x4e build/kem.o
+                0x000093ca                crypto_kem_keypair
+ .text.crypto_kem_enc
+                0x00009418       0x8e build/kem.o
+                0x00009418                crypto_kem_enc
+ .text.crypto_kem_dec
+                0x000094a6       0x9a build/kem.o
+                0x000094a6                crypto_kem_dec
+ .text.matacc   0x00009540      0x416 build/matacc.o
+                0x00009540                matacc
+ .text.ntt      0x00009956      0x13e build/ntt.o
+                0x00009956                ntt
+ .text.invntt   0x00009a94      0x150 build/ntt.o
+                0x00009a94                invntt
+ .text.basemul  0x00009be4       0x88 build/ntt.o
+                0x00009be4                basemul
+ .text.poly_packcompress
+                0x00009c6c      0x1a6 build/poly.o
+                0x00009c6c                poly_packcompress
+ .text.poly_unpackdecompress
+                0x00009e12      0x176 build/poly.o
+                0x00009e12                poly_unpackdecompress
+ .text.cmp_poly_compress
+                0x00009f88      0x2d6 build/poly.o
+                0x00009f88                cmp_poly_compress
+ .text.cmp_poly_packcompress
+                0x0000a25e      0x1ec build/poly.o
+                0x0000a25e                cmp_poly_packcompress
+ .text.poly_compress
+                0x0000a44a      0x28c build/poly.o
+                0x0000a44a                poly_compress
+ .text.poly_decompress
+                0x0000a6d6       0x6e build/poly.o
+                0x0000a6d6                poly_decompress
+ .text.poly_tobytes
+                0x0000a744       0x8e build/poly.o
+                0x0000a744                poly_tobytes
+ .text.poly_frombytes
+                0x0000a7d2       0x3c build/poly.o
+                0x0000a7d2                poly_frombytes
+ .text.poly_frommsg
+                0x0000a80e       0xf0 build/poly.o
+                0x0000a80e                poly_frommsg
+ .text.poly_tomsg
+                0x0000a8fe      0x226 build/poly.o
+                0x0000a8fe                poly_tomsg
+ .text.poly_addnoise_eta1
+                0x0000ab24       0x34 build/poly.o
+                0x0000ab24                poly_addnoise_eta1
+ .text.poly_addnoise_eta2
+                0x0000ab58       0x34 build/poly.o
+                0x0000ab58                poly_addnoise_eta2
+ .text.poly_getnoise_eta1
+                0x0000ab8c       0x34 build/poly.o
+                0x0000ab8c                poly_getnoise_eta1
+ .text.poly_ntt
+                0x0000abc0       0x30 build/poly.o
+                0x0000abc0                poly_ntt
+ .text.poly_invntt
+                0x0000abf0        0x6 build/poly.o
+                0x0000abf0                poly_invntt
+ .text.poly_basemul
+                0x0000abf6       0x74 build/poly.o
+                0x0000abf6                poly_basemul
+ .text.poly_basemul_acc
+                0x0000ac6a       0xe2 build/poly.o
+                0x0000ac6a                poly_basemul_acc
+ .text.poly_frombytes_mul
+                0x0000ad4c       0xbc build/poly.o
+                0x0000ad4c                poly_frombytes_mul
+ .text.poly_frombytes_mul_acc
+                0x0000ae08      0x116 build/poly.o
+                0x0000ae08                poly_frombytes_mul_acc
+ .text.poly_reduce
+                0x0000af1e       0x2c build/poly.o
+                0x0000af1e                poly_reduce
+ .text.poly_add
+                0x0000af4a       0x2a build/poly.o
+                0x0000af4a                poly_add
+ .text.poly_sub
+                0x0000af74       0x2a build/poly.o
+                0x0000af74                poly_sub
+ .text.polyvec_tobytes
+                0x0000af9e       0x24 build/polyvec.o
+                0x0000af9e                polyvec_tobytes
+ .text.polyvec_ntt
+                0x0000afc2       0x14 build/polyvec.o
+                0x0000afc2                polyvec_ntt
+ .text.montgomery_reduce
+                0x0000afd6       0x36 build/reduce.o
+                0x0000afd6                montgomery_reduce
+ .text.barrett_reduce
+                0x0000b00c       0x34 build/reduce.o
+                0x0000b00c                barrett_reduce
+ .text.kyber_shake128_absorb
+                0x0000b040       0x32 build/symmetric-shake.o
+                0x0000b040                kyber_shake128_absorb
+ .text.kyber_shake256_prf
+                0x0000b072       0x30 build/symmetric-shake.o
+                0x0000b072                kyber_shake256_prf
+ .text.cmov     0x0000b0a2       0x32 build/verify.o
+                0x0000b0a2                cmov
+ .text.libgcc.div
+                0x0000b0d4       0x44 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_udivmodsi4.o)
+                0x0000b0d4                __udivmodsi4
+ .text.libgcc   0x0000b118        0xc /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_tablejump2.o)
+                0x0000b118                __tablejump2__
+ .text.libgcc.mul
+                0x0000b124        0xc /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_mulhisi3.o)
+                0x0000b124                __mulhisi3
+ .text.libgcc.mul
+                0x0000b130       0x1e /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_umulhisi3.o)
+                0x0000b130                __umulhisi3
+ .text.libgcc.mul
+                0x0000b14e        0xc /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_usmulhisi3.o)
+                0x0000b14e                __usmulhisi3
+                0x0000b150                __usmulhisi3_tail
+ .text.libgcc.mul
+                0x0000b15a       0x14 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_muluhisi3.o)
+                0x0000b15a                __muluhisi3
+ .text.libgcc.mul
+                0x0000b16e        0xc /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_mulshisi3.o)
+                0x0000b16e                __mulshisi3
+                0x0000b172                __mulohisi3
+ .text.libgcc.prologue
+                0x0000b17a       0x32 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_prologue.o)
+                0x0000b17a                __prologue_saves__
+ .text.libgcc.prologue
+                0x0000b1ac       0x30 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_epilogue.o)
+                0x0000b1ac                __epilogue_restores__
+ .text.libgcc.builtins
+                0x0000b1dc       0x32 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_ashldi3.o)
+                0x0000b1dc                __ashldi3
+ .text.libgcc.builtins
+                0x0000b20e       0x3a /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_ashrdi3.o)
+                0x0000b20e                __ashrdi3
+                0x0000b212                __lshrdi3
+ .text.libgcc.builtins
+                0x0000b248       0x36 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_rotldi3.o)
+                0x0000b248                __rotldi3
+ .text.avr-libc
+                0x0000b27e        0xe .dfp/gcc/dev/atmega4809/avrxmega3/libc.a(memset.o)
+                0x0000b27e                memset
+                0x0000b28c                        . = ALIGN (0x2)
+ *(.fini9)
+ .fini9         0x0000b28c        0x0 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_exit.o)
+                0x0000b28c                exit
+                0x0000b28c                _exit
+ *(.fini9)
+ *(.fini8)
+ *(.fini8)
+ *(.fini7)
+ *(.fini7)
+ *(.fini6)
+ *(.fini6)
+ *(.fini5)
+ *(.fini5)
+ *(.fini4)
+ *(.fini4)
+ *(.fini3)
+ *(.fini3)
+ *(.fini2)
+ *(.fini2)
+ *(.fini1)
+ *(.fini1)
+ *(.fini0)
+ .fini0         0x0000b28c        0x4 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_exit.o)
+ *(.fini0)
+ *(.hightext)
+ *(.hightext*)
+ *(.progmemx.*)
+                0x0000b290                        . = ALIGN (0x2)
+ *(.jumptables)
+ *(.jumptables*)
+ .jumptables.gcc.main
+                0x0000b290       0x22 build/main.o
+                0x0000b2b2                        _etext = .
+
+.rodata         0x0000f2b2      0x209 load address 0x0000b2b2
+ *(.rodata)
+ *(.rodata*)
+ .rodata.main.str1.1
+                0x0000f2b2       0x49 build/main.o
+ .rodata.KeccakF_RoundConstants
+                0x0000f2fb       0xc0 build/fips202.o
+ .rodata.zetas  0x0000f3bb      0x100 build/ntt.o
+                0x0000f3bb                zetas
+ *(.gnu.linkonce.r*)
+
+.data           0x00802800        0x0 load address 0x0000b4bb
+                [!provide]                        PROVIDE (__data_start = .)
+ *(.data)
+ *(.data*)
+ *(.gnu.linkonce.d*)
+                0x00802800                        . = ALIGN (0x2)
+                0x00802800                        _edata = .
+                [!provide]                        PROVIDE (__data_end = .)
+
+.bss            0x00802800     0x1343
+                0x00802800                        PROVIDE (__bss_start = .)
+ *(.bss)
+ *(.bss*)
+ .bss.rng_epoch
+                0x00802800        0x1 build/main.o
+ .bss.rng_idx   0x00802801        0x1 build/main.o
+ .bss.host_seed_ok
+                0x00802802        0x1 build/main.o
+ .bss.rng_pool  0x00802803       0x40 build/main.o
+ .bss.msg_buf   0x00802843       0x40 build/main.o
+ .bss.ss        0x00802883       0x20 build/main.o
+ .bss.ss_enc    0x008028a3       0x20 build/main.o
+ .bss.ct        0x008028c3      0x300 build/main.o
+ .bss.sk        0x00802bc3      0x660 build/main.o
+ .bss.pk        0x00803223      0x320 build/main.o
+ .bss.pkp_bp    0x00803543      0x200 build/indcpa.o
+ .bss.sp        0x00803743      0x400 build/indcpa.o
+ *(COMMON)
+                0x00803b43                        PROVIDE (__bss_end = .)
+                0x0000b4bb                        __data_load_start = LOADADDR (.data)
+                0x0000b4bb                        __data_load_end = (__data_load_start + SIZEOF (.data))
+
+.noinit         0x00803b43        0x0
+                [!provide]                        PROVIDE (__noinit_start = .)
+ *(.noinit .noinit.* .gnu.linkonce.n.*)
+                [!provide]                        PROVIDE (__noinit_end = .)
+                0x00803b43                        _end = .
+                0x00803b43                        PROVIDE (__heap_start = .)
+
+.eeprom         0x00810000        0x0
+ *(.eeprom*)
+                0x00810000                        __eeprom_end = .
+
+.fuse
+ *(.fuse)
+ *(.lfuse)
+ *(.hfuse)
+ *(.efuse)
+
+.lock
+ *(.lock*)
+
+.signature
+ *(.signature*)
+
+.stab
+ *(.stab)
+
+.stabstr
+ *(.stabstr)
+
+.stab.excl
+ *(.stab.excl)
+
+.stab.exclstr
+ *(.stab.exclstr)
+
+.stab.index
+ *(.stab.index)
+
+.stab.indexstr
+ *(.stab.indexstr)
+
+.comment        0x00000000       0x12
+ *(.comment)
+ .comment       0x00000000       0x12 build/main.o
+                                 0x13 (size before relaxing)
+ .comment       0x00000012       0x13 build/kem_kyber512.o
+ .comment       0x00000012       0x13 build/rng_glue.o
+ .comment       0x00000012       0x13 build/cbd.o
+ .comment       0x00000012       0x13 build/fips202.o
+ .comment       0x00000012       0x13 build/indcpa.o
+ .comment       0x00000012       0x13 build/kem.o
+ .comment       0x00000012       0x13 build/matacc.o
+ .comment       0x00000012       0x13 build/ntt.o
+ .comment       0x00000012       0x13 build/poly.o
+ .comment       0x00000012       0x13 build/polyvec.o
+ .comment       0x00000012       0x13 build/reduce.o
+ .comment       0x00000012       0x13 build/symmetric-shake.o
+ .comment       0x00000012       0x13 build/verify.o
+
+.note.gnu.avr.deviceinfo
+                0x00000000       0x40
+ .note.gnu.avr.deviceinfo
+                0x00000000       0x40 .dfp/gcc/dev/atmega4809/avrxmega3/crtatmega4809.o
+
+.gnu.build.attributes
+ *(.gnu.build.attributes .gnu.build.attributes.*)
+
+.note.gnu.build-id
+ *(.note.gnu.build-id)
+
+.debug
+ *(.debug)
+
+.line
+ *(.line)
+
+.debug_srcinfo
+ *(.debug_srcinfo)
+
+.debug_sfnames
+ *(.debug_sfnames)
+
+.debug_aranges  0x00000000      0x1c0
+ *(.debug_aranges)
+ .debug_aranges
+                0x00000000       0x20 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_udivmodsi4.o)
+ .debug_aranges
+                0x00000020       0x20 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_exit.o)
+ .debug_aranges
+                0x00000040       0x20 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_tablejump2.o)
+ .debug_aranges
+                0x00000060       0x20 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_clear_bss.o)
+ .debug_aranges
+                0x00000080       0x20 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_mulhisi3.o)
+ .debug_aranges
+                0x000000a0       0x20 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_umulhisi3.o)
+ .debug_aranges
+                0x000000c0       0x20 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_usmulhisi3.o)
+ .debug_aranges
+                0x000000e0       0x20 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_muluhisi3.o)
+ .debug_aranges
+                0x00000100       0x20 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_mulshisi3.o)
+ .debug_aranges
+                0x00000120       0x20 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_prologue.o)
+ .debug_aranges
+                0x00000140       0x20 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_epilogue.o)
+ .debug_aranges
+                0x00000160       0x20 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_ashldi3.o)
+ .debug_aranges
+                0x00000180       0x20 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_ashrdi3.o)
+ .debug_aranges
+                0x000001a0       0x20 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_rotldi3.o)
+
+.debug_pubnames
+ *(.debug_pubnames)
+
+.debug_info     0x00000000     0x298d
+ *(.debug_info .gnu.linkonce.wi.*)
+ .debug_info    0x00000000     0x2795 .dfp/gcc/dev/atmega4809/avrxmega3/crtatmega4809.o
+ .debug_info    0x00002795       0x24 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_udivmodsi4.o)
+ .debug_info    0x000027b9       0x24 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_exit.o)
+ .debug_info    0x000027dd       0x24 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_tablejump2.o)
+ .debug_info    0x00002801       0x24 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_clear_bss.o)
+ .debug_info    0x00002825       0x24 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_mulhisi3.o)
+ .debug_info    0x00002849       0x24 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_umulhisi3.o)
+ .debug_info    0x0000286d       0x24 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_usmulhisi3.o)
+ .debug_info    0x00002891       0x24 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_muluhisi3.o)
+ .debug_info    0x000028b5       0x24 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_mulshisi3.o)
+ .debug_info    0x000028d9       0x24 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_prologue.o)
+ .debug_info    0x000028fd       0x24 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_epilogue.o)
+ .debug_info    0x00002921       0x24 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_ashldi3.o)
+ .debug_info    0x00002945       0x24 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_ashrdi3.o)
+ .debug_info    0x00002969       0x24 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_rotldi3.o)
+
+.debug_abbrev   0x00000000     0x2690
+ *(.debug_abbrev)
+ .debug_abbrev  0x00000000     0x2578 .dfp/gcc/dev/atmega4809/avrxmega3/crtatmega4809.o
+ .debug_abbrev  0x00002578       0x14 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_udivmodsi4.o)
+ .debug_abbrev  0x0000258c       0x14 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_exit.o)
+ .debug_abbrev  0x000025a0       0x14 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_tablejump2.o)
+ .debug_abbrev  0x000025b4       0x14 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_clear_bss.o)
+ .debug_abbrev  0x000025c8       0x14 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_mulhisi3.o)
+ .debug_abbrev  0x000025dc       0x14 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_umulhisi3.o)
+ .debug_abbrev  0x000025f0       0x14 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_usmulhisi3.o)
+ .debug_abbrev  0x00002604       0x14 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_muluhisi3.o)
+ .debug_abbrev  0x00002618       0x14 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_mulshisi3.o)
+ .debug_abbrev  0x0000262c       0x14 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_prologue.o)
+ .debug_abbrev  0x00002640       0x14 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_epilogue.o)
+ .debug_abbrev  0x00002654       0x14 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_ashldi3.o)
+ .debug_abbrev  0x00002668       0x14 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_ashrdi3.o)
+ .debug_abbrev  0x0000267c       0x14 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_rotldi3.o)
+
+.debug_line     0x00000000      0xa87
+ *(.debug_line .debug_line.* .debug_line_end)
+ .debug_line    0x00000000      0x187 .dfp/gcc/dev/atmega4809/avrxmega3/crtatmega4809.o
+ .debug_line    0x00000187      0x111 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_udivmodsi4.o)
+ .debug_line    0x00000298       0x51 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_exit.o)
+ .debug_line    0x000002e9       0x69 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_tablejump2.o)
+ .debug_line    0x00000352       0x75 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_clear_bss.o)
+ .debug_line    0x000003c7       0x69 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_mulhisi3.o)
+ .debug_line    0x00000430       0x9f /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_umulhisi3.o)
+ .debug_line    0x000004cf       0x69 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_usmulhisi3.o)
+ .debug_line    0x00000538       0x81 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_muluhisi3.o)
+ .debug_line    0x000005b9       0x69 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_mulshisi3.o)
+ .debug_line    0x00000622       0xdb /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_prologue.o)
+ .debug_line    0x000006fd       0xd5 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_epilogue.o)
+ .debug_line    0x000007d2       0xdb /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_ashldi3.o)
+ .debug_line    0x000008ad       0xf3 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_ashrdi3.o)
+ .debug_line    0x000009a0       0xe7 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_rotldi3.o)
+
+.debug_frame
+ *(.debug_frame)
+
+.debug_str      0x00000000     0x10fa
+ *(.debug_str)
+ .debug_str     0x00000000     0x1097 .dfp/gcc/dev/atmega4809/avrxmega3/crtatmega4809.o
+ .debug_str     0x00001097       0x63 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_udivmodsi4.o)
+ .debug_str     0x000010fa       0x63 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_exit.o)
+ .debug_str     0x000010fa       0x63 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_tablejump2.o)
+ .debug_str     0x000010fa       0x63 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_clear_bss.o)
+ .debug_str     0x000010fa       0x63 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_mulhisi3.o)
+ .debug_str     0x000010fa       0x63 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_umulhisi3.o)
+ .debug_str     0x000010fa       0x63 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_usmulhisi3.o)
+ .debug_str     0x000010fa       0x63 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_muluhisi3.o)
+ .debug_str     0x000010fa       0x63 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_mulshisi3.o)
+ .debug_str     0x000010fa       0x63 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_prologue.o)
+ .debug_str     0x000010fa       0x63 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_epilogue.o)
+ .debug_str     0x000010fa       0x63 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_ashldi3.o)
+ .debug_str     0x000010fa       0x63 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_ashrdi3.o)
+ .debug_str     0x000010fa       0x63 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_rotldi3.o)
+
+.debug_loc
+ *(.debug_loc)
+
+.debug_macinfo
+ *(.debug_macinfo)
+
+.debug_weaknames
+ *(.debug_weaknames)
+
+.debug_funcnames
+ *(.debug_funcnames)
+
+.debug_typenames
+ *(.debug_typenames)
+
+.debug_varnames
+ *(.debug_varnames)
+
+.debug_pubtypes
+ *(.debug_pubtypes)
+
+.debug_ranges
+ *(.debug_ranges)
+
+.debug_addr
+ *(.debug_addr)
+
+.debug_line_str
+                0x00000000       0x57
+ *(.debug_line_str)
+ .debug_line_str
+                0x00000000       0x57 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_udivmodsi4.o)
+ .debug_line_str
+                0x00000057       0x57 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_exit.o)
+ .debug_line_str
+                0x00000057       0x57 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_tablejump2.o)
+ .debug_line_str
+                0x00000057       0x57 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_clear_bss.o)
+ .debug_line_str
+                0x00000057       0x57 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_mulhisi3.o)
+ .debug_line_str
+                0x00000057       0x57 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_umulhisi3.o)
+ .debug_line_str
+                0x00000057       0x57 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_usmulhisi3.o)
+ .debug_line_str
+                0x00000057       0x57 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_muluhisi3.o)
+ .debug_line_str
+                0x00000057       0x57 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_mulshisi3.o)
+ .debug_line_str
+                0x00000057       0x57 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_prologue.o)
+ .debug_line_str
+                0x00000057       0x57 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_epilogue.o)
+ .debug_line_str
+                0x00000057       0x57 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_ashldi3.o)
+ .debug_line_str
+                0x00000057       0x57 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_ashrdi3.o)
+ .debug_line_str
+                0x00000057       0x57 /nix/store/41pyz6ccnh3dyqlsr5ychx10xgvxa5ax-avr-gcc-13.2.0/lib/gcc/avr/13.2.0/avrxmega3/libgcc.a(_rotldi3.o)
+
+.debug_loclists
+ *(.debug_loclists)
+
+.debug_macro
+ *(.debug_macro)
+
+.debug_names
+ *(.debug_names)
+
+.debug_rnglists
+ *(.debug_rnglists)
+
+.debug_str_offsets
+ *(.debug_str_offsets)
+
+.debug_sup
+ *(.debug_sup)
+OUTPUT(build/firmware-kyber512-ref.elf elf32-avr)
+LOAD linker stubs

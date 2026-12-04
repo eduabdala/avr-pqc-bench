@@ -1,0 +1,13 @@
+algorithm,variant,optimization,clock_mhz,text_b,data_b,bss_b,flash_b,flash_kb,flash_free_pct,static_sram_b,static_sram_free_pct
+ctru-light,ref,-Os,20,,,,37926,37.04,22.84,2483,59.59
+ctru-light,ref,-O3,20,,,,45370,44.31,7.69,2483,59.59
+ecdh,asm,-Os,20,,,,8966,8.76,81.76,391,93.64
+kyber512,ref,-Os,20,,,,35172,34.35,28.44,4931,19.74
+ecdh,ref,-Os,20,,,,10128,9.89,79.39,391,93.64
+kyber512,asm,-O3,20,,,,23624,23.07,51.94,4931,19.74
+ctru-light,asm,-O3,20,,,,25484,24.89,48.15,2227,63.75
+kyber512,asm,-Os,20,,,,14312,13.98,70.88,4931,19.74
+ecdh,ref,-O3,20,,,,26666,26.04,45.75,391,93.64
+kyber512,ref,-O3,20,,,,45746,44.67,6.93,4931,19.74
+ecdh,asm,-O3,20,,,,14388,14.05,70.73,391,93.64
+ctru-light,asm,-Os,20,,,,19658,19.2,60.01,2227,63.75
