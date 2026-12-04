@@ -56,6 +56,7 @@ def _read_telemetry_records(path: str) -> list[dict]:
 
 
 def classify(exp_dir: str) -> dict:
+    obs_csv = os.path.join(exp_dir, "raw", "observations.csv")
     tel_csv = sorted(glob.glob(os.path.join(exp_dir, "raw", "telemetry_*.csv")))
     tel_json = sorted(glob.glob(os.path.join(exp_dir, "raw", "telemetry_*.json")))
     tel = tel_csv if tel_csv else tel_json
@@ -63,18 +64,27 @@ def classify(exp_dir: str) -> dict:
     osc_dirs = glob.glob(os.path.join(exp_dir, "raw", "osc_*"))
     n_obs = 0
     has_osc_energy = bool(osc_dirs)
-    for f in tel:
-        recs = _read_telemetry_records(f)
-        n_obs += len(recs)
-        if not has_osc_energy and any(r.get("energy_uj") not in (None, "") for r in recs):
+    if os.path.isfile(obs_csv):
+        obs_recs = _read_telemetry_records(obs_csv)
+        n_obs = len(obs_recs)
+        if not has_osc_energy and any(
+            r.get("energy_uj") not in (None, "") or r.get("t_osc_ms") not in (None, "")
+            for r in obs_recs
+        ):
             has_osc_energy = True
+    else:
+        for f in tel:
+            recs = _read_telemetry_records(f)
+            n_obs += len(recs)
+            if not has_osc_energy and any(r.get("energy_uj") not in (None, "") for r in recs):
+                has_osc_energy = True
     has_meta = os.path.isfile(os.path.join(exp_dir, "metadata.csv")) or os.path.isfile(
         os.path.join(exp_dir, "metadata.json")
     )
     return {
         "experiment": os.path.basename(exp_dir),
         "phase": _detect_phase(exp_dir),
-        "source": "bench" if tel else "empty",
+        "source": "bench" if (tel or n_obs > 0) else "empty",
         "n_observations": n_obs,
         "telemetry_files": len(tel),
         "has_osc_data": has_osc_energy,

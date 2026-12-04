@@ -84,3 +84,5 @@ cat("Fontes:", getOption("cmp223.fonte_texto"), "(artigo) /",
 {{< include sections/05-modeling.qmd >}}
 
 {{< include sections/06-o0-experiment.qmd >}}
+
+{{< include sections/07-energy.qmd >}}

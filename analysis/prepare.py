@@ -379,12 +379,20 @@ def select_main_experiment(hist: pd.DataFrame, requested: str | None = None, exp
         return LA_EXP
     perfil = hw.groupby("experiment").agg(
         n_alg=("algorithm", "nunique"),
+        n_obs=("experiment", "size"),
         opts=("optimization", lambda s: set(s)),
         has_osc=("energy_uj", lambda s: s.notna().any()) if "energy_uj" in hw else ("experiment", lambda _: False),
     )
+    perfil["n_cfg"] = hw.groupby("experiment").apply(
+        lambda g: len(g[["algorithm", "variant", "optimization"]].drop_duplicates())
+    )
     principal = perfil[
-        (perfil.n_alg >= 3) & perfil.opts.map(lambda o: {"-O3", "-Os"} <= o and "-O0" not in o)
+        (perfil.n_alg >= 3) & (perfil.n_cfg >= 12) & perfil.opts.map(lambda o: {"-O3", "-Os"} <= o and "-O0" not in o)
     ]
+    if principal.empty:
+        principal = perfil[
+            (perfil.n_alg >= 3) & perfil.opts.map(lambda o: {"-O3", "-Os"} <= o and "-O0" not in o)
+        ]
     final_principal = principal[principal.index.map(lambda e: phase_map.get(e) == "final")]
     if len(final_principal):
         return sorted(final_principal.index)[-1]

@@ -1,0 +1,56 @@
+## 11. Diário experimental e consumo energético (campanhas de 04/12/2026, MSO-X 3014T)
+
+Em **04/12/2026**, foram executadas quatro campanhas com medição direta de corrente, tensão e energia por operação no osciloscópio **Keysight MSO-X 3014T** (modo três canais, *shunt* de $10{,}0\ \Omega$, ATmega4809 @ 20 MHz, sem captura simultânea no analisador lógico — `t_pa0_ms` vazio):
+
+| Campanha | Fase | Blocos | Configs | Obs. (sem *warm-up*) | Obs. com `energy_uj` | Papel na análise |
+|---|---|---:|---:|---:|---:|---|
+| `exp_20261204_083155_final_safe_msox3014t_20mhz_1287` | `final` | 1 / 36 | 1 / 12 | 60 | 33 | Descartada (interrompida no bloco 1) |
+| `exp_20261204_085810_final_safe_msox3014t_20mhz_8871` | `final` | 33 / 36 | 12 / 12 | 1980 | 1930 | **Campanha principal de energia** |
+| `exp_20261204_122739_final_safe_msox3014t_20mhz_7994` | `final` | 12 / 36 | 10 / 12 | 720 | 700 | Parcial (faltam 2 configs) |
+| `exp_20261204_142208_pilot_safe_msox3014t_20mhz_1170` | `pilot` | 25 / 36 | 12 / 12 | 1500 | 1432 | Verificação de reprodutibilidade |
+
+### Achados principais de consumo energético (`8871`)
+
+- **Hierarquia entre algoritmos (`asm -O3`):** o **CTRU-Light** consumiu **11,44 mJ** (`keygen`), **10,91 mJ** (`encaps`) e **22,30 mJ** (`decaps`). O **Kyber-512** consumiu **44,95 mJ** (`keygen`), **59,01 mJ** (`encaps`) e **53,90 mJ** (`decaps`) — entre **2,4× e 5,4×** mais energia que o CTRU-Light. Já o **ECDH (X25519)** consumiu **608,34 mJ** (`keygen`), **1217,20 mJ** (`encaps`) e **608,39 mJ** (`decaps`), cerca de **111×** o custo energético do CTRU-Light em `encaps`.
+- **Impacto de Assembly (`asm` vs `ref`, `-O3`):** as otimizações em Assembly reduzem o consumo energético em **45%–62%** no CTRU-Light, **47%–51%** no Kyber-512 e **~53%** no ECDH (`keygen`/`decaps`).
+- **Impacto de `-O3` vs `-Os`:** como a potência média ativa permanece praticamente constante (~186,8 mW no `8871`, frente a 181,6 mW em *idle* no `baseline_idle.csv`), `-O3` consome consistentemente **1% a 6% menos energia** que `-Os` por reduzir o tempo de execução.
+- **Cifra simétrica (`msgcrypt`):** escala linearmente com o tamanho do *payload* (16 B / 32 B / 64 B), consumindo **3,14 / 6,32 / 12,65 µJ** (`-O3`) e **3,65 / 7,22 / 14,40 µJ** (`-Os`) no CTRU-Light (~1000× menor que as operações KEM).
+- **Consistência física:** não houve *clipping* (`osc_clipped_samples = 0`) nem falhas criptográficas (`kem_validated`, `msg_validated`, `ecdh_host_check`, `kem_rc = 0`). A relação $|E - P \cdot t_{\text{osc}}| / E$ teve erro médio de **0,039%** (máx. **0,30%**) e o CV máximo entre células KEM no `8871` foi de **1,08%**.
+
+### Anomalias e limitações registradas
+
+1. **Desbalanceamento por interrupção nos blocos finais:** nenhuma campanha de 04/12 completou os 36/36 blocos. No `8871` (33/36), três células (`ecdh asm -Os`, `ecdh ref -Os`, `kyber512 asm -O3`) têm $n = 20$ repetições em KEM (60 em `msgcrypt`), enquanto as outras nove têm $n = 30$ (90 em `msgcrypt`).
+2. **`ecdh ref encaps` fora da janela do osciloscópio:** 100% das execuções de `ecdh ref encaps` (`t_uart_ms ≈ 14,34 s`) ficaram sem `t_osc_ms` e `energy_uj` em todas as campanhas, por excederem a janela de captura configurada no MSO-X 3014T.
+3. **Queda de tensão de alimentação no `1170`:** enquanto o `8871` manteve `v_supply_v_mean` estável entre **5,2726 V e 5,2920 V**, o `1170` apresentou queda de **5,2672 V** (bloco 2) até **5,2119 V** (bloco 19), com `v_sut_v_mean` caindo a **4,8127 V**. Essa variação explica a redução sistemática de ~1,3%–2% na energia medida e o aumento do CV (até **1,69%**) no `1170`, além de **8 falhas pontuais de captura** (`t_osc_ms` vazio com `status = OK`).
+4. **Registros com `status = TRUNCATED`:** ocorreram 5 linhas no `8871` e 6 no `1170` com `status = TRUNCATED` (truncamento de saída serial), todas mantendo capturas válidas e consistentes de `t_osc_ms` e `energy_uj`.
+
+```{r energy-summary-plot}
+if (any(!is.na(df$energy_uj))) {
+  d_en <- df |>
+    filter(operation %in% c("keygen", "encaps", "decaps"), !is.na(energy_uj)) |>
+    mutate(
+      alg = factor(LABEL[algorithm], levels = ALG_NIVEIS),
+      op = factor(operation, levels = c("keygen", "encaps", "decaps")),
+      cfg = paste(variant, optimization),
+      energy_mj = energy_uj / 1000
+    ) |>
+    group_by(alg, op, cfg) |>
+    summarise(
+      n = n(),
+      mean_mj = mean(energy_mj),
+      ci95_mj = if (n() > 1) qt(0.975, n() - 1) * sd(energy_mj) / sqrt(n()) else 0,
+      .groups = "drop"
+    )
+
+  fig_energia <- function() {
+    esq <- position_dodge(width = 0.78)
+    ggplot(d_en, aes(op, mean_mj, fill = cfg)) +
+      geom_col(position = esq, width = 0.72, colour = "grey20", linewidth = 0.2) +
+      geom_errorbar(aes(ymin = pmax(mean_mj - ci95_mj, 0.1), ymax = mean_mj + ci95_mj),
+                    position = esq, width = 0.25, linewidth = 0.3) +
+      facet_wrap(~alg, scales = "free_y", nrow = 1) +
+      labs(x = "Operação KEM", y = "Energia média (mJ, IC 95%)", fill = "Configuração")
+  }
+  mostrar(salvar(fig_energia, "energy_kem", alt = 2.6, tikz = FALSE))
+}
+```

@@ -12,7 +12,11 @@ import os
 import shutil
 
 RESULTS_DIR = os.environ.get("RESULTS_DIR", "data/results")
-RAW_TELEMETRY = sorted(glob.glob("data/experiments/exp_*/raw/telemetry_*.json"))
+RAW_TELEMETRY = sorted(
+    glob.glob("data/experiments/exp_*/raw/telemetry_*.json")
+    + glob.glob("data/experiments/exp_*/raw/telemetry_*.csv")
+    + glob.glob("data/experiments/exp_*/raw/observations.csv")
+)
 
 PREPARE_CSVS = [
     f"{RESULTS_DIR}/processed/bench_history_tidy.csv",

@@ -18,4 +18,9 @@ exp_20261108_155548_bench_test_la_default_7700,exploratory,bench,4,1,False,True,
 exp_20261108_155653_bench_campanha_completa_la_nix_8289,exploratory,bench,1440,12,False,True,False,False,False
 exp_20261112_231454_bench_all_8891,exploratory,bench,5400,9,False,True,False,False,False
 exp_20261113_051000_bench_all_8891,exploratory,bench,7200,12,False,True,False,False,False
+exp_20261202_221142_pilot_piloto_bateria_la_1248,pilot,empty,0,0,False,True,False,False,False
 exp_20261202_223115_pilot_piloto_bateria_la_5871,pilot,bench,768,24,False,True,True,True,True
+exp_20261204_083155_final_safe_msox3014t_20mhz_1287,final,bench,72,1,True,False,True,True,True
+exp_20261204_085810_final_safe_msox3014t_20mhz_8871,final,bench,2376,33,True,False,True,True,True
+exp_20261204_122739_final_safe_msox3014t_20mhz_7994,final,bench,864,12,True,False,True,True,True
+exp_20261204_142208_pilot_safe_msox3014t_20mhz_1170,pilot,bench,1800,25,True,False,True,True,True

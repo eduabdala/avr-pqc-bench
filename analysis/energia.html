@@ -1,0 +1,904 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Consumo Energético — Últimos Experimentos Completos (ATmega4809)</title>
+<style>
+  :root {
+    --bg: #f8fafc;
+    --card: #ffffff;
+    --text: #0f172a;
+    --muted: #475569;
+    --border: #e2e8f0;
+    --accent: #0f766e;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.55;
+  }
+  header {
+    background: linear-gradient(135deg, #0f172a 0%, #134e4a 100%);
+    color: #fff;
+    padding: 28px 24px;
+  }
+  .wrap { max-width: 1020px; margin: 0 auto; padding: 0 20px; }
+  header h1 { margin: 0 0 6px; font-size: 1.65rem; }
+  header p { margin: 0; color: #cbd5e1; font-size: 0.95rem; }
+  main { padding: 24px 0 48px; }
+  .kpis {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 14px;
+    margin-bottom: 22px;
+  }
+  .kpi {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+  }
+  .kpi .lbl { font-size: 0.8rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .kpi .val { font-size: 1.45rem; font-weight: 700; margin: 4px 0; color: var(--accent); }
+  .kpi .sub { font-size: 0.82rem; color: var(--muted); }
+  .tabs { display: flex; gap: 10px; margin-bottom: 18px; flex-wrap: wrap; }
+  .tab-btn {
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--text);
+    padding: 9px 16px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 0.92rem;
+  }
+  .tab-btn.active {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+  }
+  .panel { display: none; }
+  .panel.active { display: block; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 18px;
+    margin-bottom: 20px;
+    box-shadow: 0 1px 2px rgba(15,23,42,0.04);
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.88rem;
+  }
+  th, td {
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+  }
+  th { background: #f1f5f9; font-weight: 700; color: #334155; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tr:hover td { background: #f8fafc; }
+  .note {
+    background: #f0fdfa;
+    border-left: 4px solid var(--accent);
+    padding: 12px 16px;
+    border-radius: 6px;
+    margin-bottom: 20px;
+    font-size: 0.9rem;
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>Consumo Energético — PQC no ATmega4809 (20 MHz)</h1>
+    <p>Últimos experimentos com cobertura completa das 12 configurações e medição de energia via osciloscópio Keysight MSO-X 3014T (shunt 10 Ω)</p>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="note">
+    <strong>Cobertura dos dados (04/12/2026):</strong> Os dois experimentos mais completos com consumo energético e todas as 12 configurações
+    (<code>ctru-light</code>, <code>kyber512</code>, <code>ecdh</code> × <code>asm/ref</code> × <code>-O3/-Os</code>) são
+    <code>exp_20261204_085810</code> (Final, 33/36 blocos, 1930 obs. com energia) e
+    <code>exp_20261204_142208</code> (Pilot, 25/36 blocos, 1432 obs. com energia).
+    Rodadas de <em>warm-up</em> foram excluídas. <code>ECDH ref encaps</code> (~14,3 s) excedeu a janela de captura do osciloscópio.
+  </div>
+
+  <div class="kpis">
+    <div class="kpi">
+      <div class="lbl">CTRU-Light asm -O3 (encaps)</div>
+      <div class="val">10.91 mJ</div>
+      <div class="sub">5.4× menor que Kyber512 asm -O3</div>
+    </div>
+    <div class="kpi">
+      <div class="lbl">Kyber512 asm -O3 (encaps)</div>
+      <div class="val">59.01 mJ</div>
+      <div class="sub">20.6× menor que ECDH asm -O3</div>
+    </div>
+    <div class="kpi">
+      <div class="lbl">ECDH asm -O3 (encaps)</div>
+      <div class="val">1217.2 mJ</div>
+      <div class="sub">112× maior que CTRU-Light</div>
+    </div>
+    <div class="kpi">
+      <div class="lbl">Potência Ativa Média (8871)</div>
+      <div class="val">186.8 mW</div>
+      <div class="sub">Idle baseline: 181.6 mW (Δ +5.1 mW)</div>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab-btn active" onclick="showTab('tab8871', this)">Experimento 8871 (Final · 33/36 blocos)</button>
+    <button class="tab-btn" onclick="showTab('tab1170', this)">Experimento 1170 (Pilot · 25/36 blocos)</button>
+    <button class="tab-btn" onclick="showTab('tabcmp', this)">Comparação 8871 vs 1170</button>
+  </div>
+
+  <section id="tab8871" class="panel active">
+    <div class="card"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 420" width="100%" style="max-width:920px;height:auto;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#ffffff;border-radius:10px;"><title>Energia PQC (mJ) - 8871 (Final)</title>
+<text x="76" y="26" font-size="15" font-weight="700" fill="#0f172a">Consumo Energético PQC: CTRU-Light vs Kyber512 (8871 (Final))</text>
+<text x="76" y="44" font-size="11.5" fill="#475569">Média por operação (mJ) com IC 95% (t-Student), warm-up excluído</text>
+<line x1="76" y1="342.0" x2="892" y2="342.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="66" y="346.0" text-anchor="end" font-size="11" fill="#475569">0</text>
+<line x1="76" y1="294.3" x2="892" y2="294.3" stroke="#e2e8f0" stroke-width="1"/>
+<text x="66" y="298.3" text-anchor="end" font-size="11" fill="#475569">20</text>
+<line x1="76" y1="246.7" x2="892" y2="246.7" stroke="#e2e8f0" stroke-width="1"/>
+<text x="66" y="250.7" text-anchor="end" font-size="11" fill="#475569">40</text>
+<line x1="76" y1="199.0" x2="892" y2="199.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="66" y="203.0" text-anchor="end" font-size="11" fill="#475569">60</text>
+<line x1="76" y1="151.3" x2="892" y2="151.3" stroke="#e2e8f0" stroke-width="1"/>
+<text x="66" y="155.3" text-anchor="end" font-size="11" fill="#475569">80</text>
+<line x1="76" y1="103.7" x2="892" y2="103.7" stroke="#e2e8f0" stroke-width="1"/>
+<text x="66" y="107.7" text-anchor="end" font-size="11" fill="#475569">100</text>
+<line x1="76" y1="56.0" x2="892" y2="56.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="66" y="60.0" text-anchor="end" font-size="11" fill="#475569">120</text>
+<text x="20" y="199.0" transform="rotate(-90 20 199.0)" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">Energia (mJ)</text>
+<rect x="95.0" y="314.7" width="22.5" height="27.3" fill="#0f766e" rx="2"><title>CTRU-Light asm -O3 keygen: 11.44 ± 0.02 mJ (n=30)</title></rect>
+<line x1="106.3" y1="314.7" x2="106.3" y2="314.8" stroke="#0f172a" stroke-width="1.2"/>
+<text x="106.3" y="310.7" text-anchor="middle" font-size="9" fill="#1e293b">11.4</text>
+<rect x="119.5" y="314.6" width="22.5" height="27.4" fill="#14b8a6" rx="2"><title>CTRU-Light asm -Os keygen: 11.50 ± 0.00 mJ (n=30)</title></rect>
+<line x1="130.8" y1="314.6" x2="130.8" y2="314.6" stroke="#0f172a" stroke-width="1.2"/>
+<text x="130.8" y="310.6" text-anchor="middle" font-size="9" fill="#1e293b">11.5</text>
+<rect x="144.0" y="269.8" width="22.5" height="72.2" fill="#1d4ed8" rx="2"><title>CTRU-Light ref -O3 keygen: 30.29 ± 0.01 mJ (n=30)</title></rect>
+<line x1="155.2" y1="269.8" x2="155.2" y2="269.8" stroke="#0f172a" stroke-width="1.2"/>
+<text x="155.2" y="265.8" text-anchor="middle" font-size="9" fill="#1e293b">30.3</text>
+<rect x="168.5" y="269.0" width="22.5" height="73.0" fill="#60a5fa" rx="2"><title>CTRU-Light ref -Os keygen: 30.64 ± 0.02 mJ (n=30)</title></rect>
+<line x1="179.7" y1="268.9" x2="179.7" y2="269.0" stroke="#0f172a" stroke-width="1.2"/>
+<text x="179.7" y="264.9" text-anchor="middle" font-size="9" fill="#1e293b">30.6</text>
+<text x="144.0" y="360" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1e293b">keygen</text>
+<rect x="231.0" y="316.0" width="22.5" height="26.0" fill="#0f766e" rx="2"><title>CTRU-Light asm -O3 encaps: 10.91 ± 0.02 mJ (n=30)</title></rect>
+<line x1="242.3" y1="315.9" x2="242.3" y2="316.0" stroke="#0f172a" stroke-width="1.2"/>
+<text x="242.3" y="311.9" text-anchor="middle" font-size="9" fill="#1e293b">10.9</text>
+<rect x="255.5" y="315.8" width="22.5" height="26.2" fill="#14b8a6" rx="2"><title>CTRU-Light asm -Os encaps: 10.99 ± 0.00 mJ (n=30)</title></rect>
+<line x1="266.8" y1="315.8" x2="266.8" y2="315.8" stroke="#0f172a" stroke-width="1.2"/>
+<text x="266.8" y="311.8" text-anchor="middle" font-size="9" fill="#1e293b">11.0</text>
+<rect x="280.0" y="294.4" width="22.5" height="47.6" fill="#1d4ed8" rx="2"><title>CTRU-Light ref -O3 encaps: 19.97 ± 0.01 mJ (n=30)</title></rect>
+<line x1="291.2" y1="294.4" x2="291.2" y2="294.4" stroke="#0f172a" stroke-width="1.2"/>
+<text x="291.2" y="290.4" text-anchor="middle" font-size="9" fill="#1e293b">20.0</text>
+<rect x="304.5" y="293.8" width="22.5" height="48.2" fill="#60a5fa" rx="2"><title>CTRU-Light ref -Os encaps: 20.24 ± 0.02 mJ (n=30)</title></rect>
+<line x1="315.7" y1="293.7" x2="315.7" y2="293.8" stroke="#0f172a" stroke-width="1.2"/>
+<text x="315.7" y="289.7" text-anchor="middle" font-size="9" fill="#1e293b">20.2</text>
+<text x="280.0" y="360" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1e293b">encaps</text>
+<rect x="367.0" y="288.9" width="22.5" height="53.1" fill="#0f766e" rx="2"><title>CTRU-Light asm -O3 decaps: 22.30 ± 0.05 mJ (n=30)</title></rect>
+<line x1="378.3" y1="288.7" x2="378.3" y2="289.0" stroke="#0f172a" stroke-width="1.2"/>
+<text x="378.3" y="284.7" text-anchor="middle" font-size="9" fill="#1e293b">22.3</text>
+<rect x="391.5" y="287.0" width="22.5" height="55.0" fill="#14b8a6" rx="2"><title>CTRU-Light asm -Os decaps: 23.06 ± 0.01 mJ (n=30)</title></rect>
+<line x1="402.8" y1="287.0" x2="402.8" y2="287.0" stroke="#0f172a" stroke-width="1.2"/>
+<text x="402.8" y="283.0" text-anchor="middle" font-size="9" fill="#1e293b">23.1</text>
+<rect x="416.0" y="234.7" width="22.5" height="107.3" fill="#1d4ed8" rx="2"><title>CTRU-Light ref -O3 decaps: 45.04 ± 0.03 mJ (n=30)</title></rect>
+<line x1="427.2" y1="234.6" x2="427.2" y2="234.7" stroke="#0f172a" stroke-width="1.2"/>
+<text x="427.2" y="230.6" text-anchor="middle" font-size="9" fill="#1e293b">45.0</text>
+<rect x="440.5" y="232.2" width="22.5" height="109.8" fill="#60a5fa" rx="2"><title>CTRU-Light ref -Os decaps: 46.09 ± 0.04 mJ (n=30)</title></rect>
+<line x1="451.7" y1="232.1" x2="451.7" y2="232.2" stroke="#0f172a" stroke-width="1.2"/>
+<text x="451.7" y="228.1" text-anchor="middle" font-size="9" fill="#1e293b">46.1</text>
+<text x="416.0" y="360" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1e293b">decaps</text>
+<line x1="484.0" y1="56" x2="484.0" y2="342" stroke="#cbd5e1" stroke-dasharray="4,4"/>
+<rect x="503.0" y="234.9" width="22.5" height="107.1" fill="#0f766e" rx="2"><title>Kyber512 asm -O3 keygen: 44.95 ± 0.23 mJ (n=20)</title></rect>
+<line x1="514.3" y1="234.3" x2="514.3" y2="235.4" stroke="#0f172a" stroke-width="1.2"/>
+<text x="514.3" y="230.3" text-anchor="middle" font-size="9" fill="#1e293b">45.0</text>
+<rect x="527.5" y="228.9" width="22.5" height="113.1" fill="#14b8a6" rx="2"><title>Kyber512 asm -Os keygen: 47.46 ± 0.13 mJ (n=30)</title></rect>
+<line x1="538.8" y1="228.6" x2="538.8" y2="229.2" stroke="#0f172a" stroke-width="1.2"/>
+<text x="538.8" y="224.6" text-anchor="middle" font-size="9" fill="#1e293b">47.5</text>
+<rect x="552.0" y="131.2" width="22.5" height="210.8" fill="#1d4ed8" rx="2"><title>Kyber512 ref -O3 keygen: 88.47 ± 0.22 mJ (n=30)</title></rect>
+<line x1="563.2" y1="130.6" x2="563.2" y2="131.7" stroke="#0f172a" stroke-width="1.2"/>
+<text x="563.2" y="126.6" text-anchor="middle" font-size="9" fill="#1e293b">88.5</text>
+<rect x="576.5" y="124.4" width="22.5" height="217.6" fill="#60a5fa" rx="2"><title>Kyber512 ref -Os keygen: 91.30 ± 0.01 mJ (n=30)</title></rect>
+<line x1="587.7" y1="124.4" x2="587.7" y2="124.4" stroke="#0f172a" stroke-width="1.2"/>
+<text x="587.7" y="120.4" text-anchor="middle" font-size="9" fill="#1e293b">91.3</text>
+<text x="552.0" y="360" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1e293b">keygen</text>
+<rect x="639.0" y="201.4" width="22.5" height="140.6" fill="#0f766e" rx="2"><title>Kyber512 asm -O3 encaps: 59.01 ± 0.26 mJ (n=20)</title></rect>
+<line x1="650.3" y1="200.7" x2="650.3" y2="202.0" stroke="#0f172a" stroke-width="1.2"/>
+<text x="650.3" y="196.7" text-anchor="middle" font-size="9" fill="#1e293b">59.0</text>
+<rect x="663.5" y="192.2" width="22.5" height="149.8" fill="#14b8a6" rx="2"><title>Kyber512 asm -Os encaps: 62.87 ± 0.13 mJ (n=30)</title></rect>
+<line x1="674.8" y1="191.9" x2="674.8" y2="192.5" stroke="#0f172a" stroke-width="1.2"/>
+<text x="674.8" y="187.9" text-anchor="middle" font-size="9" fill="#1e293b">62.9</text>
+<rect x="688.0" y="76.2" width="22.5" height="265.8" fill="#1d4ed8" rx="2"><title>Kyber512 ref -O3 encaps: 111.51 ± 0.22 mJ (n=30)</title></rect>
+<line x1="699.2" y1="75.7" x2="699.2" y2="76.8" stroke="#0f172a" stroke-width="1.2"/>
+<text x="699.2" y="71.7" text-anchor="middle" font-size="9" fill="#1e293b">111.5</text>
+<rect x="712.5" y="66.4" width="22.5" height="275.6" fill="#60a5fa" rx="2"><title>Kyber512 ref -Os encaps: 115.64 ± 0.03 mJ (n=30)</title></rect>
+<line x1="723.7" y1="66.3" x2="723.7" y2="66.5" stroke="#0f172a" stroke-width="1.2"/>
+<text x="723.7" y="62.3" text-anchor="middle" font-size="9" fill="#1e293b">115.6</text>
+<text x="688.0" y="360" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1e293b">encaps</text>
+<rect x="775.0" y="213.5" width="22.5" height="128.5" fill="#0f766e" rx="2"><title>Kyber512 asm -O3 decaps: 53.90 ± 0.26 mJ (n=20)</title></rect>
+<line x1="786.3" y1="212.9" x2="786.3" y2="214.2" stroke="#0f172a" stroke-width="1.2"/>
+<text x="786.3" y="208.9" text-anchor="middle" font-size="9" fill="#1e293b">53.9</text>
+<rect x="799.5" y="205.9" width="22.5" height="136.1" fill="#14b8a6" rx="2"><title>Kyber512 asm -Os decaps: 57.09 ± 0.12 mJ (n=30)</title></rect>
+<line x1="810.8" y1="205.7" x2="810.8" y2="206.2" stroke="#0f172a" stroke-width="1.2"/>
+<text x="810.8" y="201.7" text-anchor="middle" font-size="9" fill="#1e293b">57.1</text>
+<rect x="824.0" y="80.6" width="22.5" height="261.4" fill="#1d4ed8" rx="2"><title>Kyber512 ref -O3 decaps: 109.66 ± 0.23 mJ (n=30)</title></rect>
+<line x1="835.2" y1="80.1" x2="835.2" y2="81.2" stroke="#0f172a" stroke-width="1.2"/>
+<text x="835.2" y="76.1" text-anchor="middle" font-size="9" fill="#1e293b">109.7</text>
+<rect x="848.5" y="72.0" width="22.5" height="270.0" fill="#60a5fa" rx="2"><title>Kyber512 ref -Os decaps: 113.28 ± 0.03 mJ (n=30)</title></rect>
+<line x1="859.7" y1="72.0" x2="859.7" y2="72.1" stroke="#0f172a" stroke-width="1.2"/>
+<text x="859.7" y="68.0" text-anchor="middle" font-size="9" fill="#1e293b">113.3</text>
+<text x="824.0" y="360" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1e293b">decaps</text>
+<text x="280.0" y="380" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0f172a">CTRU-Light</text>
+<text x="688.0" y="380" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0f172a">Kyber512</text>
+<rect x="76" y="392" width="12" height="12" fill="#0f766e" rx="2"/>
+<text x="93" y="402" font-size="11" fill="#334155">asm -O3</text>
+<rect x="206" y="392" width="12" height="12" fill="#14b8a6" rx="2"/>
+<text x="223" y="402" font-size="11" fill="#334155">asm -Os</text>
+<rect x="336" y="392" width="12" height="12" fill="#1d4ed8" rx="2"/>
+<text x="353" y="402" font-size="11" fill="#334155">ref -O3</text>
+<rect x="466" y="392" width="12" height="12" fill="#60a5fa" rx="2"/>
+<text x="483" y="402" font-size="11" fill="#334155">ref -Os</text>
+</svg></div>
+    <div class="card"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 430" width="100%" style="max-width:920px;height:auto;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#ffffff;border-radius:10px;"><title>Energia Todos Algoritmos (log mJ) - 8871 (Final)</title>
+<text x="76" y="26" font-size="15" font-weight="700" fill="#0f172a">Comparação Geral (Escala Log): PQC vs ECDH (8871 (Final))</text>
+<text x="76" y="44" font-size="11.5" fill="#475569">Energia média (mJ, escala log₁₀). Nota: ECDH ref encaps (~14,3 s) excedeu a janela do osciloscópio.</text>
+<line x1="76" y1="352.0" x2="892" y2="352.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="66" y="356.0" text-anchor="end" font-size="11" fill="#475569">1 mJ</text>
+<line x1="76" y1="262.3" x2="892" y2="262.3" stroke="#e2e8f0" stroke-width="1"/>
+<text x="66" y="266.3" text-anchor="end" font-size="11" fill="#475569">10 mJ</text>
+<line x1="76" y1="172.6" x2="892" y2="172.6" stroke="#e2e8f0" stroke-width="1"/>
+<text x="66" y="176.6" text-anchor="end" font-size="11" fill="#475569">100 mJ</text>
+<line x1="76" y1="82.9" x2="892" y2="82.9" stroke="#e2e8f0" stroke-width="1"/>
+<text x="66" y="86.9" text-anchor="end" font-size="11" fill="#475569">1000 mJ</text>
+<text x="20" y="204.0" transform="rotate(-90 20 204.0)" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">Energia (mJ, log₁₀)</text>
+<rect x="86.9" y="257.1" width="15.7" height="94.9" fill="#0f766e" rx="1.5"><title>CTRU-Light asm -O3 keygen: 11.44 mJ (n=30)</title></rect>
+<rect x="104.1" y="256.9" width="15.7" height="95.1" fill="#14b8a6" rx="1.5"><title>CTRU-Light asm -Os keygen: 11.50 mJ (n=30)</title></rect>
+<rect x="121.3" y="219.1" width="15.7" height="132.9" fill="#1d4ed8" rx="1.5"><title>CTRU-Light ref -O3 keygen: 30.29 mJ (n=30)</title></rect>
+<rect x="138.6" y="218.7" width="15.7" height="133.3" fill="#60a5fa" rx="1.5"><title>CTRU-Light ref -Os keygen: 30.64 mJ (n=30)</title></rect>
+<text x="121.3" y="369" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1e293b">keygen</text>
+<rect x="177.5" y="258.9" width="15.7" height="93.1" fill="#0f766e" rx="1.5"><title>CTRU-Light asm -O3 encaps: 10.91 mJ (n=30)</title></rect>
+<rect x="194.8" y="258.6" width="15.7" height="93.4" fill="#14b8a6" rx="1.5"><title>CTRU-Light asm -Os encaps: 10.99 mJ (n=30)</title></rect>
+<rect x="212.0" y="235.4" width="15.7" height="116.6" fill="#1d4ed8" rx="1.5"><title>CTRU-Light ref -O3 encaps: 19.97 mJ (n=30)</title></rect>
+<rect x="229.2" y="234.8" width="15.7" height="117.2" fill="#60a5fa" rx="1.5"><title>CTRU-Light ref -Os encaps: 20.24 mJ (n=30)</title></rect>
+<text x="212.0" y="369" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1e293b">encaps</text>
+<rect x="268.2" y="231.1" width="15.7" height="120.9" fill="#0f766e" rx="1.5"><title>CTRU-Light asm -O3 decaps: 22.30 mJ (n=30)</title></rect>
+<rect x="285.4" y="229.8" width="15.7" height="122.2" fill="#14b8a6" rx="1.5"><title>CTRU-Light asm -Os decaps: 23.06 mJ (n=30)</title></rect>
+<rect x="302.7" y="203.7" width="15.7" height="148.3" fill="#1d4ed8" rx="1.5"><title>CTRU-Light ref -O3 decaps: 45.04 mJ (n=30)</title></rect>
+<rect x="319.9" y="202.8" width="15.7" height="149.2" fill="#60a5fa" rx="1.5"><title>CTRU-Light ref -Os decaps: 46.09 mJ (n=30)</title></rect>
+<text x="302.7" y="369" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1e293b">decaps</text>
+<line x1="348.0" y1="56" x2="348.0" y2="352" stroke="#cbd5e1" stroke-dasharray="4,4"/>
+<rect x="358.9" y="203.8" width="15.7" height="148.2" fill="#0f766e" rx="1.5"><title>Kyber512 asm -O3 keygen: 44.95 mJ (n=20)</title></rect>
+<rect x="376.1" y="201.6" width="15.7" height="150.4" fill="#14b8a6" rx="1.5"><title>Kyber512 asm -Os keygen: 47.46 mJ (n=30)</title></rect>
+<rect x="393.3" y="177.4" width="15.7" height="174.6" fill="#1d4ed8" rx="1.5"><title>Kyber512 ref -O3 keygen: 88.47 mJ (n=30)</title></rect>
+<rect x="410.6" y="176.2" width="15.7" height="175.8" fill="#60a5fa" rx="1.5"><title>Kyber512 ref -Os keygen: 91.30 mJ (n=30)</title></rect>
+<text x="393.3" y="369" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1e293b">keygen</text>
+<rect x="449.5" y="193.2" width="15.7" height="158.8" fill="#0f766e" rx="1.5"><title>Kyber512 asm -O3 encaps: 59.01 mJ (n=20)</title></rect>
+<rect x="466.8" y="190.7" width="15.7" height="161.3" fill="#14b8a6" rx="1.5"><title>Kyber512 asm -Os encaps: 62.87 mJ (n=30)</title></rect>
+<rect x="484.0" y="168.4" width="15.7" height="183.6" fill="#1d4ed8" rx="1.5"><title>Kyber512 ref -O3 encaps: 111.51 mJ (n=30)</title></rect>
+<rect x="501.2" y="166.9" width="15.7" height="185.1" fill="#60a5fa" rx="1.5"><title>Kyber512 ref -Os encaps: 115.64 mJ (n=30)</title></rect>
+<text x="484.0" y="369" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1e293b">encaps</text>
+<rect x="540.2" y="196.7" width="15.7" height="155.3" fill="#0f766e" rx="1.5"><title>Kyber512 asm -O3 decaps: 53.90 mJ (n=20)</title></rect>
+<rect x="557.4" y="194.4" width="15.7" height="157.6" fill="#14b8a6" rx="1.5"><title>Kyber512 asm -Os decaps: 57.09 mJ (n=30)</title></rect>
+<rect x="574.7" y="169.0" width="15.7" height="183.0" fill="#1d4ed8" rx="1.5"><title>Kyber512 ref -O3 decaps: 109.66 mJ (n=30)</title></rect>
+<rect x="591.9" y="167.8" width="15.7" height="184.2" fill="#60a5fa" rx="1.5"><title>Kyber512 ref -Os decaps: 113.28 mJ (n=30)</title></rect>
+<text x="574.7" y="369" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1e293b">decaps</text>
+<line x1="620.0" y1="56" x2="620.0" y2="352" stroke="#cbd5e1" stroke-dasharray="4,4"/>
+<rect x="630.9" y="102.3" width="15.7" height="249.7" fill="#0f766e" rx="1.5"><title>ECDH (X25519) asm -O3 keygen: 608.34 mJ (n=30)</title></rect>
+<rect x="648.1" y="102.1" width="15.7" height="249.9" fill="#14b8a6" rx="1.5"><title>ECDH (X25519) asm -Os keygen: 610.31 mJ (n=20)</title></rect>
+<rect x="665.3" y="72.7" width="15.7" height="279.3" fill="#1d4ed8" rx="1.5"><title>ECDH (X25519) ref -O3 keygen: 1299.32 mJ (n=30)</title></rect>
+<rect x="682.6" y="71.7" width="15.7" height="280.3" fill="#60a5fa" rx="1.5"><title>ECDH (X25519) ref -Os keygen: 1332.88 mJ (n=20)</title></rect>
+<text x="665.3" y="369" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1e293b">keygen</text>
+<rect x="721.5" y="75.3" width="15.7" height="276.7" fill="#0f766e" rx="1.5"><title>ECDH (X25519) asm -O3 encaps: 1217.20 mJ (n=30)</title></rect>
+<rect x="738.8" y="75.1" width="15.7" height="276.9" fill="#14b8a6" rx="1.5"><title>ECDH (X25519) asm -Os encaps: 1221.57 mJ (n=20)</title></rect>
+<text x="764.6" y="344" text-anchor="middle" font-size="8" fill="#94a3b8">N/A</text>
+<text x="781.8" y="344" text-anchor="middle" font-size="8" fill="#94a3b8">N/A</text>
+<text x="756.0" y="369" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1e293b">encaps</text>
+<rect x="812.2" y="102.3" width="15.7" height="249.7" fill="#0f766e" rx="1.5"><title>ECDH (X25519) asm -O3 decaps: 608.39 mJ (n=30)</title></rect>
+<rect x="829.4" y="102.1" width="15.7" height="249.9" fill="#14b8a6" rx="1.5"><title>ECDH (X25519) asm -Os decaps: 610.67 mJ (n=20)</title></rect>
+<rect x="846.7" y="72.7" width="15.7" height="279.3" fill="#1d4ed8" rx="1.5"><title>ECDH (X25519) ref -O3 decaps: 1299.15 mJ (n=30)</title></rect>
+<rect x="863.9" y="71.6" width="15.7" height="280.4" fill="#60a5fa" rx="1.5"><title>ECDH (X25519) ref -Os decaps: 1335.91 mJ (n=20)</title></rect>
+<text x="846.7" y="369" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1e293b">decaps</text>
+<text x="212.0" y="389" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">CTRU-Light</text>
+<text x="484.0" y="389" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">Kyber512</text>
+<text x="756.0" y="389" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">ECDH (X25519)</text>
+<rect x="76" y="402" width="12" height="12" fill="#0f766e" rx="2"/>
+<text x="93" y="412" font-size="11" fill="#334155">asm -O3</text>
+<rect x="206" y="402" width="12" height="12" fill="#14b8a6" rx="2"/>
+<text x="223" y="412" font-size="11" fill="#334155">asm -Os</text>
+<rect x="336" y="402" width="12" height="12" fill="#1d4ed8" rx="2"/>
+<text x="353" y="412" font-size="11" fill="#334155">ref -O3</text>
+<rect x="466" y="402" width="12" height="12" fill="#60a5fa" rx="2"/>
+<text x="483" y="412" font-size="11" fill="#334155">ref -Os</text>
+</svg></div>
+    <div class="card"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 360" width="100%" style="max-width:920px;height:auto;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#ffffff;border-radius:10px;"><title>Energia msgcrypt (uJ) - 8871 (Final)</title>
+<text x="76" y="26" font-size="15" font-weight="700" fill="#0f172a">Consumo Energético de Cifra Simétrica (msgcrypt) por Payload (8871 (Final))</text>
+<text x="76" y="44" font-size="11.5" fill="#475569">Energia média em µJ para payloads de 16, 32 e 64 bytes (-O3 vs -Os)</text>
+<line x1="76" y1="298.0" x2="890" y2="298.0" stroke="#e2e8f0"/>
+<text x="66" y="302.0" text-anchor="end" font-size="11" fill="#475569">0 µJ</text>
+<line x1="76" y1="237.5" x2="890" y2="237.5" stroke="#e2e8f0"/>
+<text x="66" y="241.5" text-anchor="end" font-size="11" fill="#475569">4 µJ</text>
+<line x1="76" y1="177.0" x2="890" y2="177.0" stroke="#e2e8f0"/>
+<text x="66" y="181.0" text-anchor="end" font-size="11" fill="#475569">8 µJ</text>
+<line x1="76" y1="116.5" x2="890" y2="116.5" stroke="#e2e8f0"/>
+<text x="66" y="120.5" text-anchor="end" font-size="11" fill="#475569">12 µJ</text>
+<line x1="76" y1="56.0" x2="890" y2="56.0" stroke="#e2e8f0"/>
+<text x="66" y="60.0" text-anchor="end" font-size="11" fill="#475569">16 µJ</text>
+<line x1="134.1" y1="56" x2="134.1" y2="298" stroke="#f1f5f9"/>
+<text x="134.1" y="318" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1e293b">16 B</text>
+<line x1="366.7" y1="56" x2="366.7" y2="298" stroke="#f1f5f9"/>
+<text x="366.7" y="318" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1e293b">32 B</text>
+<line x1="831.9" y1="56" x2="831.9" y2="298" stroke="#f1f5f9"/>
+<text x="831.9" y="318" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1e293b">64 B</text>
+<text x="20" y="177.0" transform="rotate(-90 20 177.0)" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">Energia (µJ)</text>
+<path d="M134.1,250.2 L366.7,202.5 L831.9,107.3" fill="none" stroke="#0f766e" stroke-width="2.5"/>
+<circle cx="134.1" cy="250.2" r="4.5" fill="#0f766e" stroke="#fff" stroke-width="1.5"><title>msgcrypt -O3 16B: 3.16 µJ</title></circle>
+<text x="134.1" y="266.2" text-anchor="middle" font-size="10.5" font-weight="600" fill="#0f766e">3.16 µJ</text>
+<circle cx="366.7" cy="202.5" r="4.5" fill="#0f766e" stroke="#fff" stroke-width="1.5"><title>msgcrypt -O3 32B: 6.31 µJ</title></circle>
+<text x="366.7" y="218.5" text-anchor="middle" font-size="10.5" font-weight="600" fill="#0f766e">6.31 µJ</text>
+<circle cx="831.9" cy="107.3" r="4.5" fill="#0f766e" stroke="#fff" stroke-width="1.5"><title>msgcrypt -O3 64B: 12.61 µJ</title></circle>
+<text x="831.9" y="123.3" text-anchor="middle" font-size="10.5" font-weight="600" fill="#0f766e">12.61 µJ</text>
+<path d="M134.1,243.0 L366.7,188.8 L831.9,80.4" fill="none" stroke="#d97706" stroke-width="2.5" stroke-dasharray="5,3"/>
+<circle cx="134.1" cy="243.0" r="4.5" fill="#d97706" stroke="#fff" stroke-width="1.5"><title>msgcrypt -Os 16B: 3.63 µJ</title></circle>
+<text x="134.1" y="233.0" text-anchor="middle" font-size="10.5" font-weight="600" fill="#d97706">3.63 µJ</text>
+<circle cx="366.7" cy="188.8" r="4.5" fill="#d97706" stroke="#fff" stroke-width="1.5"><title>msgcrypt -Os 32B: 7.22 µJ</title></circle>
+<text x="366.7" y="178.8" text-anchor="middle" font-size="10.5" font-weight="600" fill="#d97706">7.22 µJ</text>
+<circle cx="831.9" cy="80.4" r="4.5" fill="#d97706" stroke="#fff" stroke-width="1.5"><title>msgcrypt -Os 64B: 14.39 µJ</title></circle>
+<text x="831.9" y="70.4" text-anchor="middle" font-size="10.5" font-weight="600" fill="#d97706">14.39 µJ</text>
+<rect x="76" y="338" width="12" height="12" fill="#0f766e" rx="2"/>
+<text x="93" y="348" font-size="11" fill="#334155">-O3 (média global)</text>
+<rect x="236" y="338" width="12" height="12" fill="#d97706" rx="2"/>
+<text x="253" y="348" font-size="11" fill="#334155">-Os (média global)</text>
+</svg></div>
+    <div class="card"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 390" width="100%" style="max-width:920px;height:auto;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#ffffff;border-radius:10px;"><title>Trade-off Energia x Latencia - 8871 (Final)</title>
+<text x="76" y="26" font-size="15" font-weight="700" fill="#0f172a">Relação Energia × Latência (Escala Log-Log) — 8871 (Final)</text>
+<text x="76" y="44" font-size="11.5" fill="#475569">Cada ponto representa uma célula (algoritmo × variante × otimização × operação KEM). Linha tracejada: P = 187 mW.</text>
+<line x1="140.8" y1="56" x2="140.8" y2="328" stroke="#f1f5f9"/>
+<text x="140.8" y="346" text-anchor="middle" font-size="11" fill="#475569">50 ms</text>
+<line x1="238.8" y1="56" x2="238.8" y2="328" stroke="#f1f5f9"/>
+<text x="238.8" y="346" text-anchor="middle" font-size="11" fill="#475569">100 ms</text>
+<line x1="336.8" y1="56" x2="336.8" y2="328" stroke="#f1f5f9"/>
+<text x="336.8" y="346" text-anchor="middle" font-size="11" fill="#475569">200 ms</text>
+<line x1="466.4" y1="56" x2="466.4" y2="328" stroke="#f1f5f9"/>
+<text x="466.4" y="346" text-anchor="middle" font-size="11" fill="#475569">500 ms</text>
+<line x1="564.4" y1="56" x2="564.4" y2="328" stroke="#f1f5f9"/>
+<text x="564.4" y="346" text-anchor="middle" font-size="11" fill="#475569">1000 ms</text>
+<line x1="662.4" y1="56" x2="662.4" y2="328" stroke="#f1f5f9"/>
+<text x="662.4" y="346" text-anchor="middle" font-size="11" fill="#475569">2000 ms</text>
+<line x1="792.0" y1="56" x2="792.0" y2="328" stroke="#f1f5f9"/>
+<text x="792.0" y="346" text-anchor="middle" font-size="11" fill="#475569">5000 ms</text>
+<line x1="76" y1="306.2" x2="890" y2="306.2" stroke="#e2e8f0"/>
+<text x="66" y="310.2" text-anchor="end" font-size="11" fill="#475569">10 mJ</text>
+<line x1="76" y1="254.3" x2="890" y2="254.3" stroke="#e2e8f0"/>
+<text x="66" y="258.3" text-anchor="end" font-size="11" fill="#475569">30 mJ</text>
+<line x1="76" y1="197.4" x2="890" y2="197.4" stroke="#e2e8f0"/>
+<text x="66" y="201.4" text-anchor="end" font-size="11" fill="#475569">100 mJ</text>
+<line x1="76" y1="145.5" x2="890" y2="145.5" stroke="#e2e8f0"/>
+<text x="66" y="149.5" text-anchor="end" font-size="11" fill="#475569">300 mJ</text>
+<line x1="76" y1="88.6" x2="890" y2="88.6" stroke="#e2e8f0"/>
+<text x="66" y="92.6" text-anchor="end" font-size="11" fill="#475569">1000 mJ</text>
+<line x1="125.9" y1="314.4" x2="858.4" y2="69.6" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="6,4"/>
+<circle cx="263.9" cy="268.3" r="5" fill="#0f766e" fill-opacity="0.85" stroke="#fff" stroke-width="1"><title>CTRU-Light asm -O3 decaps: 119.4 ms | 22.30 mJ | 186.7 mW</title></circle>
+<circle cx="163.5" cy="302.1" r="5" fill="#0f766e" fill-opacity="0.85" stroke="#fff" stroke-width="1"><title>CTRU-Light asm -O3 encaps: 58.7 ms | 10.91 mJ | 185.9 mW</title></circle>
+<circle cx="170.6" cy="299.9" r="5" fill="#0f766e" fill-opacity="0.85" stroke="#fff" stroke-width="1"><title>CTRU-Light asm -O3 keygen: 61.8 ms | 11.44 mJ | 185.3 mW</title></circle>
+<circle cx="268.7" cy="266.8" r="5" fill="#0f766e" fill-opacity="0.85" stroke="#fff" stroke-width="1"><title>CTRU-Light asm -Os decaps: 123.6 ms | 23.06 mJ | 186.6 mW</title></circle>
+<circle cx="164.7" cy="301.8" r="5" fill="#0f766e" fill-opacity="0.85" stroke="#fff" stroke-width="1"><title>CTRU-Light asm -Os encaps: 59.2 ms | 10.99 mJ | 185.7 mW</title></circle>
+<circle cx="171.4" cy="299.6" r="5" fill="#0f766e" fill-opacity="0.85" stroke="#fff" stroke-width="1"><title>CTRU-Light asm -Os keygen: 62.1 ms | 11.50 mJ | 185.2 mW</title></circle>
+<rect x="359.2" y="231.1" width="8" height="8" fill="#0f766e" fill-opacity="0.7" stroke="#0f172a" stroke-width="0.8"><title>CTRU-Light ref -O3 decaps: 241.0 ms | 45.04 mJ | 186.9 mW</title></rect>
+<rect x="244.3" y="269.5" width="8" height="8" fill="#0f766e" fill-opacity="0.7" stroke="#0f172a" stroke-width="0.8"><title>CTRU-Light ref -O3 encaps: 107.0 ms | 19.97 mJ | 186.7 mW</title></rect>
+<rect x="303.1" y="249.9" width="8" height="8" fill="#0f766e" fill-opacity="0.7" stroke="#0f172a" stroke-width="0.8"><title>CTRU-Light ref -O3 keygen: 162.1 ms | 30.29 mJ | 186.8 mW</title></rect>
+<rect x="362.1" y="230.0" width="8" height="8" fill="#0f766e" fill-opacity="0.7" stroke="#0f172a" stroke-width="0.8"><title>CTRU-Light ref -Os decaps: 245.9 ms | 46.09 mJ | 187.4 mW</title></rect>
+<rect x="245.8" y="268.9" width="8" height="8" fill="#0f766e" fill-opacity="0.7" stroke="#0f172a" stroke-width="0.8"><title>CTRU-Light ref -Os encaps: 108.1 ms | 20.24 mJ | 187.2 mW</title></rect>
+<rect x="304.3" y="249.3" width="8" height="8" fill="#0f766e" fill-opacity="0.7" stroke="#0f172a" stroke-width="0.8"><title>CTRU-Light ref -Os keygen: 163.5 ms | 30.64 mJ | 187.4 mW</title></rect>
+<circle cx="731.7" cy="112.1" r="5" fill="#d97706" fill-opacity="0.85" stroke="#fff" stroke-width="1"><title>ECDH (X25519) asm -O3 decaps: 3265.1 ms | 608.39 mJ | 186.3 mW</title></circle>
+<circle cx="829.7" cy="79.4" r="5" fill="#d97706" fill-opacity="0.85" stroke="#fff" stroke-width="1"><title>ECDH (X25519) asm -O3 encaps: 6530.5 ms | 1217.20 mJ | 186.4 mW</title></circle>
+<circle cx="731.7" cy="112.1" r="5" fill="#d97706" fill-opacity="0.85" stroke="#fff" stroke-width="1"><title>ECDH (X25519) asm -O3 keygen: 3265.4 ms | 608.34 mJ | 186.3 mW</title></circle>
+<circle cx="732.2" cy="111.9" r="5" fill="#d97706" fill-opacity="0.85" stroke="#fff" stroke-width="1"><title>ECDH (X25519) asm -Os decaps: 3276.2 ms | 610.67 mJ | 186.4 mW</title></circle>
+<circle cx="830.2" cy="79.2" r="5" fill="#d97706" fill-opacity="0.85" stroke="#fff" stroke-width="1"><title>ECDH (X25519) asm -Os encaps: 6552.4 ms | 1221.57 mJ | 186.4 mW</title></circle>
+<circle cx="732.2" cy="112.0" r="5" fill="#d97706" fill-opacity="0.85" stroke="#fff" stroke-width="1"><title>ECDH (X25519) asm -Os keygen: 3276.5 ms | 610.31 mJ | 186.3 mW</title></circle>
+<rect x="835.2" y="72.3" width="8" height="8" fill="#d97706" fill-opacity="0.7" stroke="#0f172a" stroke-width="0.8"><title>ECDH (X25519) ref -O3 decaps: 6981.2 ms | 1299.15 mJ | 186.1 mW</title></rect>
+<rect x="835.2" y="72.3" width="8" height="8" fill="#d97706" fill-opacity="0.7" stroke="#0f172a" stroke-width="0.8"><title>ECDH (X25519) ref -O3 keygen: 6981.2 ms | 1299.32 mJ | 186.1 mW</title></rect>
+<rect x="838.7" y="71.0" width="8" height="8" fill="#d97706" fill-opacity="0.7" stroke="#0f172a" stroke-width="0.8"><title>ECDH (X25519) ref -Os decaps: 7157.4 ms | 1335.91 mJ | 186.6 mW</title></rect>
+<rect x="838.7" y="71.1" width="8" height="8" fill="#d97706" fill-opacity="0.7" stroke="#0f172a" stroke-width="0.8"><title>ECDH (X25519) ref -Os keygen: 7156.7 ms | 1332.88 mJ | 186.2 mW</title></rect>
+<circle cx="388.3" cy="226.6" r="5" fill="#2563eb" fill-opacity="0.85" stroke="#fff" stroke-width="1"><title>Kyber512 asm -O3 decaps: 287.8 ms | 53.90 mJ | 187.3 mW</title></circle>
+<circle cx="401.2" cy="222.4" r="5" fill="#2563eb" fill-opacity="0.85" stroke="#fff" stroke-width="1"><title>Kyber512 asm -O3 encaps: 315.3 ms | 59.01 mJ | 187.2 mW</title></circle>
+<circle cx="362.6" cy="235.2" r="5" fill="#2563eb" fill-opacity="0.85" stroke="#fff" stroke-width="1"><title>Kyber512 asm -O3 keygen: 239.9 ms | 44.95 mJ | 187.4 mW</title></circle>
+<circle cx="396.8" cy="223.9" r="5" fill="#2563eb" fill-opacity="0.85" stroke="#fff" stroke-width="1"><title>Kyber512 asm -Os decaps: 305.7 ms | 57.09 mJ | 186.8 mW</title></circle>
+<circle cx="410.5" cy="219.4" r="5" fill="#2563eb" fill-opacity="0.85" stroke="#fff" stroke-width="1"><title>Kyber512 asm -Os encaps: 336.7 ms | 62.87 mJ | 186.7 mW</title></circle>
+<circle cx="370.5" cy="232.7" r="5" fill="#2563eb" fill-opacity="0.85" stroke="#fff" stroke-width="1"><title>Kyber512 asm -Os keygen: 253.8 ms | 47.46 mJ | 187.0 mW</title></circle>
+<rect x="484.9" y="189.1" width="8" height="8" fill="#2563eb" fill-opacity="0.7" stroke="#0f172a" stroke-width="0.8"><title>Kyber512 ref -O3 decaps: 586.5 ms | 109.66 mJ | 187.0 mW</title></rect>
+<rect x="487.0" y="188.3" width="8" height="8" fill="#2563eb" fill-opacity="0.7" stroke="#0f172a" stroke-width="0.8"><title>Kyber512 ref -O3 encaps: 595.0 ms | 111.51 mJ | 187.4 mW</title></rect>
+<rect x="454.2" y="199.2" width="8" height="8" fill="#2563eb" fill-opacity="0.7" stroke="#0f172a" stroke-width="0.8"><title>Kyber512 ref -O3 keygen: 471.9 ms | 88.47 mJ | 187.4 mW</title></rect>
+<rect x="489.4" y="187.6" width="8" height="8" fill="#2563eb" fill-opacity="0.7" stroke="#0f172a" stroke-width="0.8"><title>Kyber512 ref -Os decaps: 605.2 ms | 113.28 mJ | 187.2 mW</title></rect>
+<rect x="492.0" y="186.6" width="8" height="8" fill="#2563eb" fill-opacity="0.7" stroke="#0f172a" stroke-width="0.8"><title>Kyber512 ref -Os encaps: 616.4 ms | 115.64 mJ | 187.6 mW</title></rect>
+<rect x="458.6" y="197.7" width="8" height="8" fill="#2563eb" fill-opacity="0.7" stroke="#0f172a" stroke-width="0.8"><title>Kyber512 ref -Os keygen: 486.8 ms | 91.30 mJ | 187.6 mW</title></rect>
+<text x="483.0" y="378" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">Latência t_osc (ms, log₁₀)</text>
+<text x="20" y="192.0" transform="rotate(-90 20 192.0)" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">Energia (mJ, log₁₀)</text>
+<circle cx="76" cy="66" r="5" fill="#0f766e"/>
+<text x="86" y="70" font-size="11" fill="#334155">CTRU-Light</text>
+<circle cx="241" cy="66" r="5" fill="#2563eb"/>
+<text x="251" y="70" font-size="11" fill="#334155">Kyber512</text>
+<circle cx="406" cy="66" r="5" fill="#d97706"/>
+<text x="416" y="70" font-size="11" fill="#334155">ECDH (X25519)</text>
+<text x="586" y="70" font-size="11" fill="#64748b">● asm   ■ ref</text>
+</svg></div>
+    <div class="card">
+      <h3 style="margin-top:0">Tabela Resumo — exp_20261204_085810 (Final)</h3>
+      <div style="overflow-x:auto">
+        <table>
+          <thead>
+            <tr>
+              <th>Algoritmo</th><th>Variante</th><th>Otim.</th><th>Operação</th>
+              <th class="num">n</th><th class="num">Energia (mJ)</th><th class="num">IC95 (mJ)</th>
+              <th class="num">Potência (mW)</th><th class="num">Corrente (mA)</th><th class="num">Latência (ms)</th>
+            </tr>
+          </thead>
+          <tbody><tr><td>CTRU-Light</td><td><code>asm</code></td><td><code>-O3</code></td><td><code>decaps</code></td><td class='num'>30</td><td class='num'>22.30</td><td class='num'>0.05</td><td class='num'>186.74</td><td class='num'>38.12</td><td class='num'>119.41</td></tr>
+<tr><td>CTRU-Light</td><td><code>asm</code></td><td><code>-O3</code></td><td><code>encaps</code></td><td class='num'>30</td><td class='num'>10.91</td><td class='num'>0.02</td><td class='num'>185.87</td><td class='num'>37.95</td><td class='num'>58.71</td></tr>
+<tr><td>CTRU-Light</td><td><code>asm</code></td><td><code>-O3</code></td><td><code>keygen</code></td><td class='num'>30</td><td class='num'>11.44</td><td class='num'>0.02</td><td class='num'>185.25</td><td class='num'>37.81</td><td class='num'>61.76</td></tr>
+<tr><td>CTRU-Light</td><td><code>asm</code></td><td><code>-Os</code></td><td><code>decaps</code></td><td class='num'>30</td><td class='num'>23.06</td><td class='num'>0.01</td><td class='num'>186.62</td><td class='num'>38.08</td><td class='num'>123.58</td></tr>
+<tr><td>CTRU-Light</td><td><code>asm</code></td><td><code>-Os</code></td><td><code>encaps</code></td><td class='num'>30</td><td class='num'>10.99</td><td class='num'>0.00</td><td class='num'>185.71</td><td class='num'>37.90</td><td class='num'>59.20</td></tr>
+<tr><td>CTRU-Light</td><td><code>asm</code></td><td><code>-Os</code></td><td><code>keygen</code></td><td class='num'>30</td><td class='num'>11.50</td><td class='num'>0.00</td><td class='num'>185.24</td><td class='num'>37.80</td><td class='num'>62.07</td></tr>
+<tr><td>CTRU-Light</td><td><code>ref</code></td><td><code>-O3</code></td><td><code>decaps</code></td><td class='num'>30</td><td class='num'>45.04</td><td class='num'>0.03</td><td class='num'>186.90</td><td class='num'>38.16</td><td class='num'>240.96</td></tr>
+<tr><td>CTRU-Light</td><td><code>ref</code></td><td><code>-O3</code></td><td><code>encaps</code></td><td class='num'>30</td><td class='num'>19.97</td><td class='num'>0.01</td><td class='num'>186.71</td><td class='num'>38.12</td><td class='num'>106.98</td></tr>
+<tr><td>CTRU-Light</td><td><code>ref</code></td><td><code>-O3</code></td><td><code>keygen</code></td><td class='num'>30</td><td class='num'>30.29</td><td class='num'>0.01</td><td class='num'>186.82</td><td class='num'>38.14</td><td class='num'>162.12</td></tr>
+<tr><td>CTRU-Light</td><td><code>ref</code></td><td><code>-Os</code></td><td><code>decaps</code></td><td class='num'>30</td><td class='num'>46.09</td><td class='num'>0.04</td><td class='num'>187.39</td><td class='num'>38.23</td><td class='num'>245.94</td></tr>
+<tr><td>CTRU-Light</td><td><code>ref</code></td><td><code>-Os</code></td><td><code>encaps</code></td><td class='num'>30</td><td class='num'>20.24</td><td class='num'>0.02</td><td class='num'>187.18</td><td class='num'>38.18</td><td class='num'>108.12</td></tr>
+<tr><td>CTRU-Light</td><td><code>ref</code></td><td><code>-Os</code></td><td><code>keygen</code></td><td class='num'>30</td><td class='num'>30.64</td><td class='num'>0.02</td><td class='num'>187.38</td><td class='num'>38.22</td><td class='num'>163.52</td></tr>
+<tr><td>ECDH (X25519)</td><td><code>asm</code></td><td><code>-O3</code></td><td><code>decaps</code></td><td class='num'>30</td><td class='num'>608.39</td><td class='num'>0.23</td><td class='num'>186.33</td><td class='num'>38.03</td><td class='num'>3265.09</td></tr>
+<tr><td>ECDH (X25519)</td><td><code>asm</code></td><td><code>-O3</code></td><td><code>encaps</code></td><td class='num'>30</td><td class='num'>1217.20</td><td class='num'>0.25</td><td class='num'>186.39</td><td class='num'>38.04</td><td class='num'>6530.51</td></tr>
+<tr><td>ECDH (X25519)</td><td><code>asm</code></td><td><code>-O3</code></td><td><code>keygen</code></td><td class='num'>30</td><td class='num'>608.34</td><td class='num'>0.16</td><td class='num'>186.30</td><td class='num'>38.02</td><td class='num'>3265.43</td></tr>
+<tr><td>ECDH (X25519)</td><td><code>asm</code></td><td><code>-Os</code></td><td><code>decaps</code></td><td class='num'>20</td><td class='num'>610.67</td><td class='num'>0.42</td><td class='num'>186.40</td><td class='num'>38.06</td><td class='num'>3276.17</td></tr>
+<tr><td>ECDH (X25519)</td><td><code>asm</code></td><td><code>-Os</code></td><td><code>encaps</code></td><td class='num'>20</td><td class='num'>1221.57</td><td class='num'>0.93</td><td class='num'>186.43</td><td class='num'>38.07</td><td class='num'>6552.35</td></tr>
+<tr><td>ECDH (X25519)</td><td><code>asm</code></td><td><code>-Os</code></td><td><code>keygen</code></td><td class='num'>20</td><td class='num'>610.31</td><td class='num'>0.37</td><td class='num'>186.27</td><td class='num'>38.03</td><td class='num'>3276.46</td></tr>
+<tr><td>ECDH (X25519)</td><td><code>ref</code></td><td><code>-O3</code></td><td><code>decaps</code></td><td class='num'>30</td><td class='num'>1299.15</td><td class='num'>1.09</td><td class='num'>186.09</td><td class='num'>37.98</td><td class='num'>6981.20</td></tr>
+<tr><td>ECDH (X25519)</td><td><code>ref</code></td><td><code>-O3</code></td><td><code>keygen</code></td><td class='num'>30</td><td class='num'>1299.32</td><td class='num'>0.72</td><td class='num'>186.12</td><td class='num'>37.98</td><td class='num'>6981.16</td></tr>
+<tr><td>ECDH (X25519)</td><td><code>ref</code></td><td><code>-Os</code></td><td><code>decaps</code></td><td class='num'>20</td><td class='num'>1335.91</td><td class='num'>2.42</td><td class='num'>186.65</td><td class='num'>38.08</td><td class='num'>7157.39</td></tr>
+<tr><td>ECDH (X25519)</td><td><code>ref</code></td><td><code>-Os</code></td><td><code>keygen</code></td><td class='num'>20</td><td class='num'>1332.88</td><td class='num'>0.69</td><td class='num'>186.24</td><td class='num'>37.99</td><td class='num'>7156.72</td></tr>
+<tr><td>Kyber512</td><td><code>asm</code></td><td><code>-O3</code></td><td><code>decaps</code></td><td class='num'>20</td><td class='num'>53.90</td><td class='num'>0.26</td><td class='num'>187.27</td><td class='num'>38.23</td><td class='num'>287.80</td></tr>
+<tr><td>Kyber512</td><td><code>asm</code></td><td><code>-O3</code></td><td><code>encaps</code></td><td class='num'>20</td><td class='num'>59.01</td><td class='num'>0.26</td><td class='num'>187.18</td><td class='num'>38.22</td><td class='num'>315.26</td></tr>
+<tr><td>Kyber512</td><td><code>asm</code></td><td><code>-O3</code></td><td><code>keygen</code></td><td class='num'>20</td><td class='num'>44.95</td><td class='num'>0.23</td><td class='num'>187.36</td><td class='num'>38.25</td><td class='num'>239.93</td></tr>
+<tr><td>Kyber512</td><td><code>asm</code></td><td><code>-Os</code></td><td><code>decaps</code></td><td class='num'>30</td><td class='num'>57.09</td><td class='num'>0.12</td><td class='num'>186.76</td><td class='num'>38.12</td><td class='num'>305.67</td></tr>
+<tr><td>Kyber512</td><td><code>asm</code></td><td><code>-Os</code></td><td><code>encaps</code></td><td class='num'>30</td><td class='num'>62.87</td><td class='num'>0.13</td><td class='num'>186.72</td><td class='num'>38.12</td><td class='num'>336.68</td></tr>
+<tr><td>Kyber512</td><td><code>asm</code></td><td><code>-Os</code></td><td><code>keygen</code></td><td class='num'>30</td><td class='num'>47.46</td><td class='num'>0.13</td><td class='num'>187.00</td><td class='num'>38.17</td><td class='num'>253.81</td></tr>
+<tr><td>Kyber512</td><td><code>ref</code></td><td><code>-O3</code></td><td><code>decaps</code></td><td class='num'>30</td><td class='num'>109.66</td><td class='num'>0.23</td><td class='num'>186.99</td><td class='num'>38.18</td><td class='num'>586.46</td></tr>
+<tr><td>Kyber512</td><td><code>ref</code></td><td><code>-O3</code></td><td><code>encaps</code></td><td class='num'>30</td><td class='num'>111.51</td><td class='num'>0.22</td><td class='num'>187.42</td><td class='num'>38.28</td><td class='num'>594.99</td></tr>
+<tr><td>Kyber512</td><td><code>ref</code></td><td><code>-O3</code></td><td><code>keygen</code></td><td class='num'>30</td><td class='num'>88.47</td><td class='num'>0.22</td><td class='num'>187.45</td><td class='num'>38.28</td><td class='num'>471.95</td></tr>
+<tr><td>Kyber512</td><td><code>ref</code></td><td><code>-Os</code></td><td><code>decaps</code></td><td class='num'>30</td><td class='num'>113.28</td><td class='num'>0.03</td><td class='num'>187.16</td><td class='num'>38.22</td><td class='num'>605.23</td></tr>
+<tr><td>Kyber512</td><td><code>ref</code></td><td><code>-Os</code></td><td><code>encaps</code></td><td class='num'>30</td><td class='num'>115.64</td><td class='num'>0.03</td><td class='num'>187.61</td><td class='num'>38.32</td><td class='num'>616.37</td></tr>
+<tr><td>Kyber512</td><td><code>ref</code></td><td><code>-Os</code></td><td><code>keygen</code></td><td class='num'>30</td><td class='num'>91.30</td><td class='num'>0.01</td><td class='num'>187.56</td><td class='num'>38.31</td><td class='num'>486.78</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab1170" class="panel">
+    <div class="card"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 420" width="100%" style="max-width:920px;height:auto;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#ffffff;border-radius:10px;"><title>Energia PQC (mJ) - 1170 (Pilot)</title>
+<text x="76" y="26" font-size="15" font-weight="700" fill="#0f172a">Consumo Energético PQC: CTRU-Light vs Kyber512 (1170 (Pilot))</text>
+<text x="76" y="44" font-size="11.5" fill="#475569">Média por operação (mJ) com IC 95% (t-Student), warm-up excluído</text>
+<line x1="76" y1="342.0" x2="892" y2="342.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="66" y="346.0" text-anchor="end" font-size="11" fill="#475569">0</text>
+<line x1="76" y1="294.3" x2="892" y2="294.3" stroke="#e2e8f0" stroke-width="1"/>
+<text x="66" y="298.3" text-anchor="end" font-size="11" fill="#475569">20</text>
+<line x1="76" y1="246.7" x2="892" y2="246.7" stroke="#e2e8f0" stroke-width="1"/>
+<text x="66" y="250.7" text-anchor="end" font-size="11" fill="#475569">40</text>
+<line x1="76" y1="199.0" x2="892" y2="199.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="66" y="203.0" text-anchor="end" font-size="11" fill="#475569">60</text>
+<line x1="76" y1="151.3" x2="892" y2="151.3" stroke="#e2e8f0" stroke-width="1"/>
+<text x="66" y="155.3" text-anchor="end" font-size="11" fill="#475569">80</text>
+<line x1="76" y1="103.7" x2="892" y2="103.7" stroke="#e2e8f0" stroke-width="1"/>
+<text x="66" y="107.7" text-anchor="end" font-size="11" fill="#475569">100</text>
+<line x1="76" y1="56.0" x2="892" y2="56.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="66" y="60.0" text-anchor="end" font-size="11" fill="#475569">120</text>
+<text x="20" y="199.0" transform="rotate(-90 20 199.0)" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">Energia (mJ)</text>
+<rect x="95.0" y="315.1" width="22.5" height="26.9" fill="#0f766e" rx="2"><title>CTRU-Light asm -O3 keygen: 11.29 ± 0.04 mJ (n=20)</title></rect>
+<line x1="106.3" y1="315.0" x2="106.3" y2="315.2" stroke="#0f172a" stroke-width="1.2"/>
+<text x="106.3" y="311.0" text-anchor="middle" font-size="9" fill="#1e293b">11.3</text>
+<rect x="119.5" y="314.8" width="22.5" height="27.2" fill="#14b8a6" rx="2"><title>CTRU-Light asm -Os keygen: 11.40 ± 0.05 mJ (n=30)</title></rect>
+<line x1="130.8" y1="314.7" x2="130.8" y2="315.0" stroke="#0f172a" stroke-width="1.2"/>
+<text x="130.8" y="310.7" text-anchor="middle" font-size="9" fill="#1e293b">11.4</text>
+<rect x="144.0" y="271.5" width="22.5" height="70.5" fill="#1d4ed8" rx="2"><title>CTRU-Light ref -O3 keygen: 29.58 ± 0.08 mJ (n=19)</title></rect>
+<line x1="155.2" y1="271.3" x2="155.2" y2="271.7" stroke="#0f172a" stroke-width="1.2"/>
+<text x="155.2" y="267.3" text-anchor="middle" font-size="9" fill="#1e293b">29.6</text>
+<rect x="168.5" y="270.1" width="22.5" height="71.9" fill="#60a5fa" rx="2"><title>CTRU-Light ref -Os keygen: 30.18 ± 0.37 mJ (n=10)</title></rect>
+<line x1="179.7" y1="269.2" x2="179.7" y2="270.9" stroke="#0f172a" stroke-width="1.2"/>
+<text x="179.7" y="265.2" text-anchor="middle" font-size="9" fill="#1e293b">30.2</text>
+<text x="144.0" y="360" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1e293b">keygen</text>
+<rect x="231.0" y="316.3" width="22.5" height="25.7" fill="#0f766e" rx="2"><title>CTRU-Light asm -O3 encaps: 10.77 ± 0.04 mJ (n=20)</title></rect>
+<line x1="242.3" y1="316.2" x2="242.3" y2="316.4" stroke="#0f172a" stroke-width="1.2"/>
+<text x="242.3" y="312.2" text-anchor="middle" font-size="9" fill="#1e293b">10.8</text>
+<rect x="255.5" y="316.0" width="22.5" height="26.0" fill="#14b8a6" rx="2"><title>CTRU-Light asm -Os encaps: 10.90 ± 0.05 mJ (n=30)</title></rect>
+<line x1="266.8" y1="315.9" x2="266.8" y2="316.1" stroke="#0f172a" stroke-width="1.2"/>
+<text x="266.8" y="311.9" text-anchor="middle" font-size="9" fill="#1e293b">10.9</text>
+<rect x="280.0" y="295.5" width="22.5" height="46.5" fill="#1d4ed8" rx="2"><title>CTRU-Light ref -O3 encaps: 19.50 ± 0.05 mJ (n=20)</title></rect>
+<line x1="291.2" y1="295.4" x2="291.2" y2="295.6" stroke="#0f172a" stroke-width="1.2"/>
+<text x="291.2" y="291.4" text-anchor="middle" font-size="9" fill="#1e293b">19.5</text>
+<rect x="304.5" y="294.6" width="22.5" height="47.4" fill="#60a5fa" rx="2"><title>CTRU-Light ref -Os encaps: 19.88 ± 0.14 mJ (n=10)</title></rect>
+<line x1="315.7" y1="294.3" x2="315.7" y2="295.0" stroke="#0f172a" stroke-width="1.2"/>
+<text x="315.7" y="290.3" text-anchor="middle" font-size="9" fill="#1e293b">19.9</text>
+<text x="280.0" y="360" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1e293b">encaps</text>
+<rect x="367.0" y="289.6" width="22.5" height="52.4" fill="#0f766e" rx="2"><title>CTRU-Light asm -O3 decaps: 22.01 ± 0.09 mJ (n=20)</title></rect>
+<line x1="378.3" y1="289.3" x2="378.3" y2="289.8" stroke="#0f172a" stroke-width="1.2"/>
+<text x="378.3" y="285.3" text-anchor="middle" font-size="9" fill="#1e293b">22.0</text>
+<rect x="391.5" y="287.4" width="22.5" height="54.6" fill="#14b8a6" rx="2"><title>CTRU-Light asm -Os decaps: 22.89 ± 0.13 mJ (n=30)</title></rect>
+<line x1="402.8" y1="287.1" x2="402.8" y2="287.8" stroke="#0f172a" stroke-width="1.2"/>
+<text x="402.8" y="283.1" text-anchor="middle" font-size="9" fill="#1e293b">22.9</text>
+<rect x="416.0" y="237.3" width="22.5" height="104.7" fill="#1d4ed8" rx="2"><title>CTRU-Light ref -O3 decaps: 43.94 ± 0.08 mJ (n=20)</title></rect>
+<line x1="427.2" y1="237.1" x2="427.2" y2="237.5" stroke="#0f172a" stroke-width="1.2"/>
+<text x="427.2" y="233.1" text-anchor="middle" font-size="9" fill="#1e293b">43.9</text>
+<rect x="440.5" y="234.2" width="22.5" height="107.8" fill="#60a5fa" rx="2"><title>CTRU-Light ref -Os decaps: 45.24 ± 0.41 mJ (n=10)</title></rect>
+<line x1="451.7" y1="233.2" x2="451.7" y2="235.2" stroke="#0f172a" stroke-width="1.2"/>
+<text x="451.7" y="229.2" text-anchor="middle" font-size="9" fill="#1e293b">45.2</text>
+<text x="416.0" y="360" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1e293b">decaps</text>
+<line x1="484.0" y1="56" x2="484.0" y2="342" stroke="#cbd5e1" stroke-dasharray="4,4"/>
+<rect x="503.0" y="235.9" width="22.5" height="106.1" fill="#0f766e" rx="2"><title>Kyber512 asm -O3 keygen: 44.51 ± 0.04 mJ (n=10)</title></rect>
+<line x1="514.3" y1="235.8" x2="514.3" y2="236.0" stroke="#0f172a" stroke-width="1.2"/>
+<text x="514.3" y="231.8" text-anchor="middle" font-size="9" fill="#1e293b">44.5</text>
+<rect x="527.5" y="230.4" width="22.5" height="111.6" fill="#14b8a6" rx="2"><title>Kyber512 asm -Os keygen: 46.83 ± 0.19 mJ (n=20)</title></rect>
+<line x1="538.8" y1="229.9" x2="538.8" y2="230.8" stroke="#0f172a" stroke-width="1.2"/>
+<text x="538.8" y="225.9" text-anchor="middle" font-size="9" fill="#1e293b">46.8</text>
+<rect x="552.0" y="135.6" width="22.5" height="206.4" fill="#1d4ed8" rx="2"><title>Kyber512 ref -O3 keygen: 86.62 ± 0.23 mJ (n=20)</title></rect>
+<line x1="563.2" y1="135.0" x2="563.2" y2="136.1" stroke="#0f172a" stroke-width="1.2"/>
+<text x="563.2" y="131.0" text-anchor="middle" font-size="9" fill="#1e293b">86.6</text>
+<rect x="576.5" y="126.2" width="22.5" height="215.8" fill="#60a5fa" rx="2"><title>Kyber512 ref -Os keygen: 90.56 ± 0.42 mJ (n=20)</title></rect>
+<line x1="587.7" y1="125.2" x2="587.7" y2="127.2" stroke="#0f172a" stroke-width="1.2"/>
+<text x="587.7" y="121.2" text-anchor="middle" font-size="9" fill="#1e293b">90.6</text>
+<text x="552.0" y="360" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1e293b">keygen</text>
+<rect x="639.0" y="202.7" width="22.5" height="139.3" fill="#0f766e" rx="2"><title>Kyber512 asm -O3 encaps: 58.45 ± 0.05 mJ (n=10)</title></rect>
+<line x1="650.3" y1="202.6" x2="650.3" y2="202.8" stroke="#0f172a" stroke-width="1.2"/>
+<text x="650.3" y="198.6" text-anchor="middle" font-size="9" fill="#1e293b">58.4</text>
+<rect x="663.5" y="194.1" width="22.5" height="147.9" fill="#14b8a6" rx="2"><title>Kyber512 asm -Os encaps: 62.05 ± 0.24 mJ (n=20)</title></rect>
+<line x1="674.8" y1="193.5" x2="674.8" y2="194.7" stroke="#0f172a" stroke-width="1.2"/>
+<text x="674.8" y="189.5" text-anchor="middle" font-size="9" fill="#1e293b">62.1</text>
+<rect x="688.0" y="81.7" width="22.5" height="260.3" fill="#1d4ed8" rx="2"><title>Kyber512 ref -O3 encaps: 109.20 ± 0.23 mJ (n=20)</title></rect>
+<line x1="699.2" y1="81.2" x2="699.2" y2="82.3" stroke="#0f172a" stroke-width="1.2"/>
+<text x="699.2" y="77.2" text-anchor="middle" font-size="9" fill="#1e293b">109.2</text>
+<rect x="712.5" y="68.5" width="22.5" height="273.5" fill="#60a5fa" rx="2"><title>Kyber512 ref -Os encaps: 114.74 ± 0.51 mJ (n=20)</title></rect>
+<line x1="723.7" y1="67.3" x2="723.7" y2="69.8" stroke="#0f172a" stroke-width="1.2"/>
+<text x="723.7" y="63.3" text-anchor="middle" font-size="9" fill="#1e293b">114.7</text>
+<text x="688.0" y="360" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1e293b">encaps</text>
+<rect x="775.0" y="214.9" width="22.5" height="127.1" fill="#0f766e" rx="2"><title>Kyber512 asm -O3 decaps: 53.33 ± 0.05 mJ (n=10)</title></rect>
+<line x1="786.3" y1="214.8" x2="786.3" y2="215.0" stroke="#0f172a" stroke-width="1.2"/>
+<text x="786.3" y="210.8" text-anchor="middle" font-size="9" fill="#1e293b">53.3</text>
+<rect x="799.5" y="207.7" width="22.5" height="134.3" fill="#14b8a6" rx="2"><title>Kyber512 asm -Os decaps: 56.34 ± 0.22 mJ (n=20)</title></rect>
+<line x1="810.8" y1="207.2" x2="810.8" y2="208.2" stroke="#0f172a" stroke-width="1.2"/>
+<text x="810.8" y="203.2" text-anchor="middle" font-size="9" fill="#1e293b">56.3</text>
+<rect x="824.0" y="86.0" width="22.5" height="256.0" fill="#1d4ed8" rx="2"><title>Kyber512 ref -O3 decaps: 107.43 ± 0.24 mJ (n=20)</title></rect>
+<line x1="835.2" y1="85.4" x2="835.2" y2="86.5" stroke="#0f172a" stroke-width="1.2"/>
+<text x="835.2" y="81.4" text-anchor="middle" font-size="9" fill="#1e293b">107.4</text>
+<rect x="848.5" y="74.3" width="22.5" height="267.7" fill="#60a5fa" rx="2"><title>Kyber512 ref -Os decaps: 112.31 ± 0.46 mJ (n=20)</title></rect>
+<line x1="859.7" y1="73.2" x2="859.7" y2="75.4" stroke="#0f172a" stroke-width="1.2"/>
+<text x="859.7" y="69.2" text-anchor="middle" font-size="9" fill="#1e293b">112.3</text>
+<text x="824.0" y="360" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1e293b">decaps</text>
+<text x="280.0" y="380" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0f172a">CTRU-Light</text>
+<text x="688.0" y="380" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0f172a">Kyber512</text>
+<rect x="76" y="392" width="12" height="12" fill="#0f766e" rx="2"/>
+<text x="93" y="402" font-size="11" fill="#334155">asm -O3</text>
+<rect x="206" y="392" width="12" height="12" fill="#14b8a6" rx="2"/>
+<text x="223" y="402" font-size="11" fill="#334155">asm -Os</text>
+<rect x="336" y="392" width="12" height="12" fill="#1d4ed8" rx="2"/>
+<text x="353" y="402" font-size="11" fill="#334155">ref -O3</text>
+<rect x="466" y="392" width="12" height="12" fill="#60a5fa" rx="2"/>
+<text x="483" y="402" font-size="11" fill="#334155">ref -Os</text>
+</svg></div>
+    <div class="card"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 430" width="100%" style="max-width:920px;height:auto;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#ffffff;border-radius:10px;"><title>Energia Todos Algoritmos (log mJ) - 1170 (Pilot)</title>
+<text x="76" y="26" font-size="15" font-weight="700" fill="#0f172a">Comparação Geral (Escala Log): PQC vs ECDH (1170 (Pilot))</text>
+<text x="76" y="44" font-size="11.5" fill="#475569">Energia média (mJ, escala log₁₀). Nota: ECDH ref encaps (~14,3 s) excedeu a janela do osciloscópio.</text>
+<line x1="76" y1="352.0" x2="892" y2="352.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="66" y="356.0" text-anchor="end" font-size="11" fill="#475569">1 mJ</text>
+<line x1="76" y1="262.3" x2="892" y2="262.3" stroke="#e2e8f0" stroke-width="1"/>
+<text x="66" y="266.3" text-anchor="end" font-size="11" fill="#475569">10 mJ</text>
+<line x1="76" y1="172.6" x2="892" y2="172.6" stroke="#e2e8f0" stroke-width="1"/>
+<text x="66" y="176.6" text-anchor="end" font-size="11" fill="#475569">100 mJ</text>
+<line x1="76" y1="82.9" x2="892" y2="82.9" stroke="#e2e8f0" stroke-width="1"/>
+<text x="66" y="86.9" text-anchor="end" font-size="11" fill="#475569">1000 mJ</text>
+<text x="20" y="204.0" transform="rotate(-90 20 204.0)" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">Energia (mJ, log₁₀)</text>
+<rect x="86.9" y="257.6" width="15.7" height="94.4" fill="#0f766e" rx="1.5"><title>CTRU-Light asm -O3 keygen: 11.29 mJ (n=20)</title></rect>
+<rect x="104.1" y="257.2" width="15.7" height="94.8" fill="#14b8a6" rx="1.5"><title>CTRU-Light asm -Os keygen: 11.40 mJ (n=30)</title></rect>
+<rect x="121.3" y="220.1" width="15.7" height="131.9" fill="#1d4ed8" rx="1.5"><title>CTRU-Light ref -O3 keygen: 29.58 mJ (n=19)</title></rect>
+<rect x="138.6" y="219.3" width="15.7" height="132.7" fill="#60a5fa" rx="1.5"><title>CTRU-Light ref -Os keygen: 30.18 mJ (n=10)</title></rect>
+<text x="121.3" y="369" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1e293b">keygen</text>
+<rect x="177.5" y="259.4" width="15.7" height="92.6" fill="#0f766e" rx="1.5"><title>CTRU-Light asm -O3 encaps: 10.77 mJ (n=20)</title></rect>
+<rect x="194.8" y="259.0" width="15.7" height="93.0" fill="#14b8a6" rx="1.5"><title>CTRU-Light asm -Os encaps: 10.90 mJ (n=30)</title></rect>
+<rect x="212.0" y="236.3" width="15.7" height="115.7" fill="#1d4ed8" rx="1.5"><title>CTRU-Light ref -O3 encaps: 19.50 mJ (n=20)</title></rect>
+<rect x="229.2" y="235.5" width="15.7" height="116.5" fill="#60a5fa" rx="1.5"><title>CTRU-Light ref -Os encaps: 19.88 mJ (n=10)</title></rect>
+<text x="212.0" y="369" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1e293b">encaps</text>
+<rect x="268.2" y="231.6" width="15.7" height="120.4" fill="#0f766e" rx="1.5"><title>CTRU-Light asm -O3 decaps: 22.01 mJ (n=20)</title></rect>
+<rect x="285.4" y="230.0" width="15.7" height="122.0" fill="#14b8a6" rx="1.5"><title>CTRU-Light asm -Os decaps: 22.89 mJ (n=30)</title></rect>
+<rect x="302.7" y="204.6" width="15.7" height="147.4" fill="#1d4ed8" rx="1.5"><title>CTRU-Light ref -O3 decaps: 43.94 mJ (n=20)</title></rect>
+<rect x="319.9" y="203.5" width="15.7" height="148.5" fill="#60a5fa" rx="1.5"><title>CTRU-Light ref -Os decaps: 45.24 mJ (n=10)</title></rect>
+<text x="302.7" y="369" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1e293b">decaps</text>
+<line x1="348.0" y1="56" x2="348.0" y2="352" stroke="#cbd5e1" stroke-dasharray="4,4"/>
+<rect x="358.9" y="204.1" width="15.7" height="147.9" fill="#0f766e" rx="1.5"><title>Kyber512 asm -O3 keygen: 44.51 mJ (n=10)</title></rect>
+<rect x="376.1" y="202.2" width="15.7" height="149.8" fill="#14b8a6" rx="1.5"><title>Kyber512 asm -Os keygen: 46.83 mJ (n=20)</title></rect>
+<rect x="393.3" y="178.2" width="15.7" height="173.8" fill="#1d4ed8" rx="1.5"><title>Kyber512 ref -O3 keygen: 86.62 mJ (n=20)</title></rect>
+<rect x="410.6" y="176.5" width="15.7" height="175.5" fill="#60a5fa" rx="1.5"><title>Kyber512 ref -Os keygen: 90.56 mJ (n=20)</title></rect>
+<text x="393.3" y="369" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1e293b">keygen</text>
+<rect x="449.5" y="193.5" width="15.7" height="158.5" fill="#0f766e" rx="1.5"><title>Kyber512 asm -O3 encaps: 58.45 mJ (n=10)</title></rect>
+<rect x="466.8" y="191.2" width="15.7" height="160.8" fill="#14b8a6" rx="1.5"><title>Kyber512 asm -Os encaps: 62.05 mJ (n=20)</title></rect>
+<rect x="484.0" y="169.2" width="15.7" height="182.8" fill="#1d4ed8" rx="1.5"><title>Kyber512 ref -O3 encaps: 109.20 mJ (n=20)</title></rect>
+<rect x="501.2" y="167.2" width="15.7" height="184.8" fill="#60a5fa" rx="1.5"><title>Kyber512 ref -Os encaps: 114.74 mJ (n=20)</title></rect>
+<text x="484.0" y="369" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1e293b">encaps</text>
+<rect x="540.2" y="197.1" width="15.7" height="154.9" fill="#0f766e" rx="1.5"><title>Kyber512 asm -O3 decaps: 53.33 mJ (n=10)</title></rect>
+<rect x="557.4" y="195.0" width="15.7" height="157.0" fill="#14b8a6" rx="1.5"><title>Kyber512 asm -Os decaps: 56.34 mJ (n=20)</title></rect>
+<rect x="574.7" y="169.8" width="15.7" height="182.2" fill="#1d4ed8" rx="1.5"><title>Kyber512 ref -O3 decaps: 107.43 mJ (n=20)</title></rect>
+<rect x="591.9" y="168.1" width="15.7" height="183.9" fill="#60a5fa" rx="1.5"><title>Kyber512 ref -Os decaps: 112.31 mJ (n=20)</title></rect>
+<text x="574.7" y="369" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1e293b">decaps</text>
+<line x1="620.0" y1="56" x2="620.0" y2="352" stroke="#cbd5e1" stroke-dasharray="4,4"/>
+<rect x="630.9" y="103.0" width="15.7" height="249.0" fill="#0f766e" rx="1.5"><title>ECDH (X25519) asm -O3 keygen: 596.66 mJ (n=10)</title></rect>
+<rect x="648.1" y="102.9" width="15.7" height="249.1" fill="#14b8a6" rx="1.5"><title>ECDH (X25519) asm -Os keygen: 597.84 mJ (n=29)</title></rect>
+<rect x="665.3" y="73.5" width="15.7" height="278.5" fill="#1d4ed8" rx="1.5"><title>ECDH (X25519) ref -O3 keygen: 1272.76 mJ (n=30)</title></rect>
+<rect x="682.6" y="72.2" width="15.7" height="279.8" fill="#60a5fa" rx="1.5"><title>ECDH (X25519) ref -Os keygen: 1317.85 mJ (n=29)</title></rect>
+<text x="665.3" y="369" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1e293b">keygen</text>
+<rect x="721.5" y="76.0" width="15.7" height="276.0" fill="#0f766e" rx="1.5"><title>ECDH (X25519) asm -O3 encaps: 1192.85 mJ (n=10)</title></rect>
+<rect x="738.8" y="75.9" width="15.7" height="276.1" fill="#14b8a6" rx="1.5"><title>ECDH (X25519) asm -Os encaps: 1196.82 mJ (n=30)</title></rect>
+<text x="764.6" y="344" text-anchor="middle" font-size="8" fill="#94a3b8">N/A</text>
+<text x="781.8" y="344" text-anchor="middle" font-size="8" fill="#94a3b8">N/A</text>
+<text x="756.0" y="369" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1e293b">encaps</text>
+<rect x="812.2" y="103.0" width="15.7" height="249.0" fill="#0f766e" rx="1.5"><title>ECDH (X25519) asm -O3 decaps: 596.37 mJ (n=9)</title></rect>
+<rect x="829.4" y="102.9" width="15.7" height="249.1" fill="#14b8a6" rx="1.5"><title>ECDH (X25519) asm -Os decaps: 598.71 mJ (n=30)</title></rect>
+<rect x="846.7" y="73.5" width="15.7" height="278.5" fill="#1d4ed8" rx="1.5"><title>ECDH (X25519) ref -O3 decaps: 1274.30 mJ (n=28)</title></rect>
+<rect x="863.9" y="72.1" width="15.7" height="279.9" fill="#60a5fa" rx="1.5"><title>ECDH (X25519) ref -Os decaps: 1318.84 mJ (n=28)</title></rect>
+<text x="846.7" y="369" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1e293b">decaps</text>
+<text x="212.0" y="389" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">CTRU-Light</text>
+<text x="484.0" y="389" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">Kyber512</text>
+<text x="756.0" y="389" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">ECDH (X25519)</text>
+<rect x="76" y="402" width="12" height="12" fill="#0f766e" rx="2"/>
+<text x="93" y="412" font-size="11" fill="#334155">asm -O3</text>
+<rect x="206" y="402" width="12" height="12" fill="#14b8a6" rx="2"/>
+<text x="223" y="412" font-size="11" fill="#334155">asm -Os</text>
+<rect x="336" y="402" width="12" height="12" fill="#1d4ed8" rx="2"/>
+<text x="353" y="412" font-size="11" fill="#334155">ref -O3</text>
+<rect x="466" y="402" width="12" height="12" fill="#60a5fa" rx="2"/>
+<text x="483" y="412" font-size="11" fill="#334155">ref -Os</text>
+</svg></div>
+    <div class="card"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 360" width="100%" style="max-width:920px;height:auto;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#ffffff;border-radius:10px;"><title>Energia msgcrypt (uJ) - 1170 (Pilot)</title>
+<text x="76" y="26" font-size="15" font-weight="700" fill="#0f172a">Consumo Energético de Cifra Simétrica (msgcrypt) por Payload (1170 (Pilot))</text>
+<text x="76" y="44" font-size="11.5" fill="#475569">Energia média em µJ para payloads de 16, 32 e 64 bytes (-O3 vs -Os)</text>
+<line x1="76" y1="298.0" x2="890" y2="298.0" stroke="#e2e8f0"/>
+<text x="66" y="302.0" text-anchor="end" font-size="11" fill="#475569">0 µJ</text>
+<line x1="76" y1="237.5" x2="890" y2="237.5" stroke="#e2e8f0"/>
+<text x="66" y="241.5" text-anchor="end" font-size="11" fill="#475569">4 µJ</text>
+<line x1="76" y1="177.0" x2="890" y2="177.0" stroke="#e2e8f0"/>
+<text x="66" y="181.0" text-anchor="end" font-size="11" fill="#475569">8 µJ</text>
+<line x1="76" y1="116.5" x2="890" y2="116.5" stroke="#e2e8f0"/>
+<text x="66" y="120.5" text-anchor="end" font-size="11" fill="#475569">12 µJ</text>
+<line x1="76" y1="56.0" x2="890" y2="56.0" stroke="#e2e8f0"/>
+<text x="66" y="60.0" text-anchor="end" font-size="11" fill="#475569">16 µJ</text>
+<line x1="134.1" y1="56" x2="134.1" y2="298" stroke="#f1f5f9"/>
+<text x="134.1" y="318" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1e293b">16 B</text>
+<line x1="366.7" y1="56" x2="366.7" y2="298" stroke="#f1f5f9"/>
+<text x="366.7" y="318" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1e293b">32 B</text>
+<line x1="831.9" y1="56" x2="831.9" y2="298" stroke="#f1f5f9"/>
+<text x="831.9" y="318" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1e293b">64 B</text>
+<text x="20" y="177.0" transform="rotate(-90 20 177.0)" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">Energia (µJ)</text>
+<path d="M134.1,251.1 L366.7,204.3 L831.9,110.6" fill="none" stroke="#0f766e" stroke-width="2.5"/>
+<circle cx="134.1" cy="251.1" r="4.5" fill="#0f766e" stroke="#fff" stroke-width="1.5"><title>msgcrypt -O3 16B: 3.10 µJ</title></circle>
+<text x="134.1" y="267.1" text-anchor="middle" font-size="10.5" font-weight="600" fill="#0f766e">3.10 µJ</text>
+<circle cx="366.7" cy="204.3" r="4.5" fill="#0f766e" stroke="#fff" stroke-width="1.5"><title>msgcrypt -O3 32B: 6.20 µJ</title></circle>
+<text x="366.7" y="220.3" text-anchor="middle" font-size="10.5" font-weight="600" fill="#0f766e">6.20 µJ</text>
+<circle cx="831.9" cy="110.6" r="4.5" fill="#0f766e" stroke="#fff" stroke-width="1.5"><title>msgcrypt -O3 64B: 12.39 µJ</title></circle>
+<text x="831.9" y="126.6" text-anchor="middle" font-size="10.5" font-weight="600" fill="#0f766e">12.39 µJ</text>
+<path d="M134.1,243.7 L366.7,190.3 L831.9,83.1" fill="none" stroke="#d97706" stroke-width="2.5" stroke-dasharray="5,3"/>
+<circle cx="134.1" cy="243.7" r="4.5" fill="#d97706" stroke="#fff" stroke-width="1.5"><title>msgcrypt -Os 16B: 3.59 µJ</title></circle>
+<text x="134.1" y="233.7" text-anchor="middle" font-size="10.5" font-weight="600" fill="#d97706">3.59 µJ</text>
+<circle cx="366.7" cy="190.3" r="4.5" fill="#d97706" stroke="#fff" stroke-width="1.5"><title>msgcrypt -Os 32B: 7.12 µJ</title></circle>
+<text x="366.7" y="180.3" text-anchor="middle" font-size="10.5" font-weight="600" fill="#d97706">7.12 µJ</text>
+<circle cx="831.9" cy="83.1" r="4.5" fill="#d97706" stroke="#fff" stroke-width="1.5"><title>msgcrypt -Os 64B: 14.21 µJ</title></circle>
+<text x="831.9" y="73.1" text-anchor="middle" font-size="10.5" font-weight="600" fill="#d97706">14.21 µJ</text>
+<rect x="76" y="338" width="12" height="12" fill="#0f766e" rx="2"/>
+<text x="93" y="348" font-size="11" fill="#334155">-O3 (média global)</text>
+<rect x="236" y="338" width="12" height="12" fill="#d97706" rx="2"/>
+<text x="253" y="348" font-size="11" fill="#334155">-Os (média global)</text>
+</svg></div>
+    <div class="card"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 390" width="100%" style="max-width:920px;height:auto;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#ffffff;border-radius:10px;"><title>Trade-off Energia x Latencia - 1170 (Pilot)</title>
+<text x="76" y="26" font-size="15" font-weight="700" fill="#0f172a">Relação Energia × Latência (Escala Log-Log) — 1170 (Pilot)</text>
+<text x="76" y="44" font-size="11.5" fill="#475569">Cada ponto representa uma célula (algoritmo × variante × otimização × operação KEM). Linha tracejada: P = 187 mW.</text>
+<line x1="140.8" y1="56" x2="140.8" y2="328" stroke="#f1f5f9"/>
+<text x="140.8" y="346" text-anchor="middle" font-size="11" fill="#475569">50 ms</text>
+<line x1="238.8" y1="56" x2="238.8" y2="328" stroke="#f1f5f9"/>
+<text x="238.8" y="346" text-anchor="middle" font-size="11" fill="#475569">100 ms</text>
+<line x1="336.8" y1="56" x2="336.8" y2="328" stroke="#f1f5f9"/>
+<text x="336.8" y="346" text-anchor="middle" font-size="11" fill="#475569">200 ms</text>
+<line x1="466.4" y1="56" x2="466.4" y2="328" stroke="#f1f5f9"/>
+<text x="466.4" y="346" text-anchor="middle" font-size="11" fill="#475569">500 ms</text>
+<line x1="564.4" y1="56" x2="564.4" y2="328" stroke="#f1f5f9"/>
+<text x="564.4" y="346" text-anchor="middle" font-size="11" fill="#475569">1000 ms</text>
+<line x1="662.4" y1="56" x2="662.4" y2="328" stroke="#f1f5f9"/>
+<text x="662.4" y="346" text-anchor="middle" font-size="11" fill="#475569">2000 ms</text>
+<line x1="792.0" y1="56" x2="792.0" y2="328" stroke="#f1f5f9"/>
+<text x="792.0" y="346" text-anchor="middle" font-size="11" fill="#475569">5000 ms</text>
+<line x1="76" y1="306.2" x2="890" y2="306.2" stroke="#e2e8f0"/>
+<text x="66" y="310.2" text-anchor="end" font-size="11" fill="#475569">10 mJ</text>
+<line x1="76" y1="254.3" x2="890" y2="254.3" stroke="#e2e8f0"/>
+<text x="66" y="258.3" text-anchor="end" font-size="11" fill="#475569">30 mJ</text>
+<line x1="76" y1="197.4" x2="890" y2="197.4" stroke="#e2e8f0"/>
+<text x="66" y="201.4" text-anchor="end" font-size="11" fill="#475569">100 mJ</text>
+<line x1="76" y1="145.5" x2="890" y2="145.5" stroke="#e2e8f0"/>
+<text x="66" y="149.5" text-anchor="end" font-size="11" fill="#475569">300 mJ</text>
+<line x1="76" y1="88.6" x2="890" y2="88.6" stroke="#e2e8f0"/>
+<text x="66" y="92.6" text-anchor="end" font-size="11" fill="#475569">1000 mJ</text>
+<line x1="125.9" y1="314.4" x2="858.4" y2="69.6" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="6,4"/>
+<circle cx="263.9" cy="269.0" r="5" fill="#0f766e" fill-opacity="0.85" stroke="#fff" stroke-width="1"><title>CTRU-Light asm -O3 decaps: 119.4 ms | 22.01 mJ | 184.3 mW</title></circle>
+<circle cx="163.5" cy="302.7" r="5" fill="#0f766e" fill-opacity="0.85" stroke="#fff" stroke-width="1"><title>CTRU-Light asm -O3 encaps: 58.7 ms | 10.77 mJ | 183.4 mW</title></circle>
+<circle cx="170.7" cy="300.5" r="5" fill="#0f766e" fill-opacity="0.85" stroke="#fff" stroke-width="1"><title>CTRU-Light asm -O3 keygen: 61.8 ms | 11.29 mJ | 182.9 mW</title></circle>
+<circle cx="268.8" cy="267.1" r="5" fill="#0f766e" fill-opacity="0.85" stroke="#fff" stroke-width="1"><title>CTRU-Light asm -Os decaps: 123.6 ms | 22.89 mJ | 185.2 mW</title></circle>
+<circle cx="164.7" cy="302.2" r="5" fill="#0f766e" fill-opacity="0.85" stroke="#fff" stroke-width="1"><title>CTRU-Light asm -Os encaps: 59.2 ms | 10.90 mJ | 184.0 mW</title></circle>
+<circle cx="171.4" cy="300.0" r="5" fill="#0f766e" fill-opacity="0.85" stroke="#fff" stroke-width="1"><title>CTRU-Light asm -Os keygen: 62.1 ms | 11.40 mJ | 183.7 mW</title></circle>
+<rect x="359.1" y="232.3" width="8" height="8" fill="#0f766e" fill-opacity="0.7" stroke="#0f172a" stroke-width="0.8"><title>CTRU-Light ref -O3 decaps: 240.9 ms | 43.94 mJ | 182.4 mW</title></rect>
+<rect x="244.3" y="270.7" width="8" height="8" fill="#0f766e" fill-opacity="0.7" stroke="#0f172a" stroke-width="0.8"><title>CTRU-Light ref -O3 encaps: 107.0 ms | 19.50 mJ | 182.4 mW</title></rect>
+<rect x="303.1" y="251.0" width="8" height="8" fill="#0f766e" fill-opacity="0.7" stroke="#0f172a" stroke-width="0.8"><title>CTRU-Light ref -O3 keygen: 162.1 ms | 29.58 mJ | 182.5 mW</title></rect>
+<rect x="362.0" y="230.9" width="8" height="8" fill="#0f766e" fill-opacity="0.7" stroke="#0f172a" stroke-width="0.8"><title>CTRU-Light ref -Os decaps: 245.8 ms | 45.24 mJ | 184.0 mW</title></rect>
+<rect x="245.8" y="269.8" width="8" height="8" fill="#0f766e" fill-opacity="0.7" stroke="#0f172a" stroke-width="0.8"><title>CTRU-Light ref -Os encaps: 108.1 ms | 19.88 mJ | 183.9 mW</title></rect>
+<rect x="304.3" y="250.0" width="8" height="8" fill="#0f766e" fill-opacity="0.7" stroke="#0f172a" stroke-width="0.8"><title>CTRU-Light ref -Os keygen: 163.4 ms | 30.18 mJ | 184.7 mW</title></rect>
+<circle cx="731.8" cy="113.1" r="5" fill="#d97706" fill-opacity="0.85" stroke="#fff" stroke-width="1"><title>ECDH (X25519) asm -O3 decaps: 3266.5 ms | 596.37 mJ | 182.6 mW</title></circle>
+<circle cx="829.8" cy="80.3" r="5" fill="#d97706" fill-opacity="0.85" stroke="#fff" stroke-width="1"><title>ECDH (X25519) asm -O3 encaps: 6531.6 ms | 1192.85 mJ | 182.6 mW</title></circle>
+<circle cx="731.8" cy="113.0" r="5" fill="#d97706" fill-opacity="0.85" stroke="#fff" stroke-width="1"><title>ECDH (X25519) asm -O3 keygen: 3265.9 ms | 596.66 mJ | 182.7 mW</title></circle>
+<circle cx="732.2" cy="112.9" r="5" fill="#d97706" fill-opacity="0.85" stroke="#fff" stroke-width="1"><title>ECDH (X25519) asm -Os decaps: 3276.2 ms | 598.71 mJ | 182.7 mW</title></circle>
+<circle cx="830.2" cy="80.2" r="5" fill="#d97706" fill-opacity="0.85" stroke="#fff" stroke-width="1"><title>ECDH (X25519) asm -Os encaps: 6552.8 ms | 1196.82 mJ | 182.6 mW</title></circle>
+<circle cx="732.2" cy="112.9" r="5" fill="#d97706" fill-opacity="0.85" stroke="#fff" stroke-width="1"><title>ECDH (X25519) asm -Os keygen: 3276.3 ms | 597.84 mJ | 182.5 mW</title></circle>
+<rect x="835.2" y="73.2" width="8" height="8" fill="#d97706" fill-opacity="0.7" stroke="#0f172a" stroke-width="0.8"><title>ECDH (X25519) ref -O3 decaps: 6980.4 ms | 1274.30 mJ | 182.6 mW</title></rect>
+<rect x="835.2" y="73.2" width="8" height="8" fill="#d97706" fill-opacity="0.7" stroke="#0f172a" stroke-width="0.8"><title>ECDH (X25519) ref -O3 keygen: 6980.8 ms | 1272.76 mJ | 182.3 mW</title></rect>
+<rect x="838.7" y="71.6" width="8" height="8" fill="#d97706" fill-opacity="0.7" stroke="#0f172a" stroke-width="0.8"><title>ECDH (X25519) ref -Os decaps: 7155.4 ms | 1318.84 mJ | 184.3 mW</title></rect>
+<rect x="838.7" y="71.6" width="8" height="8" fill="#d97706" fill-opacity="0.7" stroke="#0f172a" stroke-width="0.8"><title>ECDH (X25519) ref -Os keygen: 7155.8 ms | 1317.85 mJ | 184.2 mW</title></rect>
+<circle cx="387.9" cy="227.1" r="5" fill="#2563eb" fill-opacity="0.85" stroke="#fff" stroke-width="1"><title>Kyber512 asm -O3 decaps: 287.1 ms | 53.33 mJ | 185.7 mW</title></circle>
+<circle cx="400.9" cy="222.8" r="5" fill="#2563eb" fill-opacity="0.85" stroke="#fff" stroke-width="1"><title>Kyber512 asm -O3 encaps: 314.6 ms | 58.45 mJ | 185.8 mW</title></circle>
+<circle cx="362.2" cy="235.7" r="5" fill="#2563eb" fill-opacity="0.85" stroke="#fff" stroke-width="1"><title>Kyber512 asm -O3 keygen: 239.3 ms | 44.51 mJ | 186.0 mW</title></circle>
+<circle cx="396.7" cy="224.5" r="5" fill="#2563eb" fill-opacity="0.85" stroke="#fff" stroke-width="1"><title>Kyber512 asm -Os decaps: 305.5 ms | 56.34 mJ | 184.4 mW</title></circle>
+<circle cx="410.4" cy="220.0" r="5" fill="#2563eb" fill-opacity="0.85" stroke="#fff" stroke-width="1"><title>Kyber512 asm -Os encaps: 336.5 ms | 62.05 mJ | 184.4 mW</title></circle>
+<circle cx="370.4" cy="233.3" r="5" fill="#2563eb" fill-opacity="0.85" stroke="#fff" stroke-width="1"><title>Kyber512 asm -Os keygen: 253.7 ms | 46.83 mJ | 184.6 mW</title></circle>
+<rect x="484.9" y="190.1" width="8" height="8" fill="#2563eb" fill-opacity="0.7" stroke="#0f172a" stroke-width="0.8"><title>Kyber512 ref -O3 decaps: 586.4 ms | 107.43 mJ | 183.2 mW</title></rect>
+<rect x="487.0" y="189.3" width="8" height="8" fill="#2563eb" fill-opacity="0.7" stroke="#0f172a" stroke-width="0.8"><title>Kyber512 ref -O3 encaps: 594.9 ms | 109.20 mJ | 183.6 mW</title></rect>
+<rect x="454.2" y="200.2" width="8" height="8" fill="#2563eb" fill-opacity="0.7" stroke="#0f172a" stroke-width="0.8"><title>Kyber512 ref -O3 keygen: 471.8 ms | 86.62 mJ | 183.6 mW</title></rect>
+<rect x="489.6" y="188.0" width="8" height="8" fill="#2563eb" fill-opacity="0.7" stroke="#0f172a" stroke-width="0.8"><title>Kyber512 ref -Os decaps: 605.9 ms | 112.31 mJ | 185.4 mW</title></rect>
+<rect x="492.1" y="186.9" width="8" height="8" fill="#2563eb" fill-opacity="0.7" stroke="#0f172a" stroke-width="0.8"><title>Kyber512 ref -Os encaps: 617.1 ms | 114.74 mJ | 185.9 mW</title></rect>
+<rect x="458.8" y="198.1" width="8" height="8" fill="#2563eb" fill-opacity="0.7" stroke="#0f172a" stroke-width="0.8"><title>Kyber512 ref -Os keygen: 487.5 ms | 90.56 mJ | 185.8 mW</title></rect>
+<text x="483.0" y="378" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">Latência t_osc (ms, log₁₀)</text>
+<text x="20" y="192.0" transform="rotate(-90 20 192.0)" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">Energia (mJ, log₁₀)</text>
+<circle cx="76" cy="66" r="5" fill="#0f766e"/>
+<text x="86" y="70" font-size="11" fill="#334155">CTRU-Light</text>
+<circle cx="241" cy="66" r="5" fill="#2563eb"/>
+<text x="251" y="70" font-size="11" fill="#334155">Kyber512</text>
+<circle cx="406" cy="66" r="5" fill="#d97706"/>
+<text x="416" y="70" font-size="11" fill="#334155">ECDH (X25519)</text>
+<text x="586" y="70" font-size="11" fill="#64748b">● asm   ■ ref</text>
+</svg></div>
+    <div class="card">
+      <h3 style="margin-top:0">Tabela Resumo — exp_20261204_142208 (Pilot)</h3>
+      <div style="overflow-x:auto">
+        <table>
+          <thead>
+            <tr>
+              <th>Algoritmo</th><th>Variante</th><th>Otim.</th><th>Operação</th>
+              <th class="num">n</th><th class="num">Energia (mJ)</th><th class="num">IC95 (mJ)</th>
+              <th class="num">Potência (mW)</th><th class="num">Corrente (mA)</th><th class="num">Latência (ms)</th>
+            </tr>
+          </thead>
+          <tbody><tr><td>CTRU-Light</td><td><code>asm</code></td><td><code>-O3</code></td><td><code>decaps</code></td><td class='num'>20</td><td class='num'>22.01</td><td class='num'>0.09</td><td class='num'>184.28</td><td class='num'>37.83</td><td class='num'>119.41</td></tr>
+<tr><td>CTRU-Light</td><td><code>asm</code></td><td><code>-O3</code></td><td><code>encaps</code></td><td class='num'>20</td><td class='num'>10.77</td><td class='num'>0.04</td><td class='num'>183.44</td><td class='num'>37.66</td><td class='num'>58.71</td></tr>
+<tr><td>CTRU-Light</td><td><code>asm</code></td><td><code>-O3</code></td><td><code>keygen</code></td><td class='num'>20</td><td class='num'>11.29</td><td class='num'>0.04</td><td class='num'>182.87</td><td class='num'>37.53</td><td class='num'>61.76</td></tr>
+<tr><td>CTRU-Light</td><td><code>asm</code></td><td><code>-Os</code></td><td><code>decaps</code></td><td class='num'>30</td><td class='num'>22.89</td><td class='num'>0.13</td><td class='num'>185.22</td><td class='num'>38.01</td><td class='num'>123.60</td></tr>
+<tr><td>CTRU-Light</td><td><code>asm</code></td><td><code>-Os</code></td><td><code>encaps</code></td><td class='num'>30</td><td class='num'>10.90</td><td class='num'>0.05</td><td class='num'>184.04</td><td class='num'>37.76</td><td class='num'>59.21</td></tr>
+<tr><td>CTRU-Light</td><td><code>asm</code></td><td><code>-Os</code></td><td><code>keygen</code></td><td class='num'>30</td><td class='num'>11.40</td><td class='num'>0.05</td><td class='num'>183.65</td><td class='num'>37.67</td><td class='num'>62.08</td></tr>
+<tr><td>CTRU-Light</td><td><code>ref</code></td><td><code>-O3</code></td><td><code>decaps</code></td><td class='num'>20</td><td class='num'>43.94</td><td class='num'>0.08</td><td class='num'>182.39</td><td class='num'>37.67</td><td class='num'>240.91</td></tr>
+<tr><td>CTRU-Light</td><td><code>ref</code></td><td><code>-O3</code></td><td><code>encaps</code></td><td class='num'>20</td><td class='num'>19.50</td><td class='num'>0.05</td><td class='num'>182.35</td><td class='num'>37.66</td><td class='num'>106.96</td></tr>
+<tr><td>CTRU-Light</td><td><code>ref</code></td><td><code>-O3</code></td><td><code>keygen</code></td><td class='num'>19</td><td class='num'>29.58</td><td class='num'>0.08</td><td class='num'>182.47</td><td class='num'>37.68</td><td class='num'>162.10</td></tr>
+<tr><td>CTRU-Light</td><td><code>ref</code></td><td><code>-Os</code></td><td><code>decaps</code></td><td class='num'>10</td><td class='num'>45.24</td><td class='num'>0.41</td><td class='num'>184.03</td><td class='num'>37.95</td><td class='num'>245.84</td></tr>
+<tr><td>CTRU-Light</td><td><code>ref</code></td><td><code>-Os</code></td><td><code>encaps</code></td><td class='num'>10</td><td class='num'>19.88</td><td class='num'>0.14</td><td class='num'>183.93</td><td class='num'>37.93</td><td class='num'>108.09</td></tr>
+<tr><td>CTRU-Light</td><td><code>ref</code></td><td><code>-Os</code></td><td><code>keygen</code></td><td class='num'>10</td><td class='num'>30.18</td><td class='num'>0.37</td><td class='num'>184.68</td><td class='num'>38.10</td><td class='num'>163.44</td></tr>
+<tr><td>ECDH (X25519)</td><td><code>asm</code></td><td><code>-O3</code></td><td><code>decaps</code></td><td class='num'>9</td><td class='num'>596.37</td><td class='num'>0.27</td><td class='num'>182.57</td><td class='num'>37.60</td><td class='num'>3266.47</td></tr>
+<tr><td>ECDH (X25519)</td><td><code>asm</code></td><td><code>-O3</code></td><td><code>encaps</code></td><td class='num'>10</td><td class='num'>1192.85</td><td class='num'>0.47</td><td class='num'>182.63</td><td class='num'>37.62</td><td class='num'>6531.65</td></tr>
+<tr><td>ECDH (X25519)</td><td><code>asm</code></td><td><code>-O3</code></td><td><code>keygen</code></td><td class='num'>10</td><td class='num'>596.66</td><td class='num'>0.46</td><td class='num'>182.70</td><td class='num'>37.63</td><td class='num'>3265.86</td></tr>
+<tr><td>ECDH (X25519)</td><td><code>asm</code></td><td><code>-Os</code></td><td><code>decaps</code></td><td class='num'>30</td><td class='num'>598.71</td><td class='num'>1.55</td><td class='num'>182.74</td><td class='num'>37.66</td><td class='num'>3276.23</td></tr>
+<tr><td>ECDH (X25519)</td><td><code>asm</code></td><td><code>-Os</code></td><td><code>encaps</code></td><td class='num'>30</td><td class='num'>1196.82</td><td class='num'>1.52</td><td class='num'>182.64</td><td class='num'>37.64</td><td class='num'>6552.77</td></tr>
+<tr><td>ECDH (X25519)</td><td><code>asm</code></td><td><code>-Os</code></td><td><code>keygen</code></td><td class='num'>29</td><td class='num'>597.84</td><td class='num'>0.84</td><td class='num'>182.48</td><td class='num'>37.60</td><td class='num'>3276.28</td></tr>
+<tr><td>ECDH (X25519)</td><td><code>ref</code></td><td><code>-O3</code></td><td><code>decaps</code></td><td class='num'>28</td><td class='num'>1274.30</td><td class='num'>3.11</td><td class='num'>182.55</td><td class='num'>37.60</td><td class='num'>6980.41</td></tr>
+<tr><td>ECDH (X25519)</td><td><code>ref</code></td><td><code>-O3</code></td><td><code>keygen</code></td><td class='num'>30</td><td class='num'>1272.76</td><td class='num'>3.02</td><td class='num'>182.32</td><td class='num'>37.57</td><td class='num'>6980.79</td></tr>
+<tr><td>ECDH (X25519)</td><td><code>ref</code></td><td><code>-Os</code></td><td><code>decaps</code></td><td class='num'>28</td><td class='num'>1318.84</td><td class='num'>3.35</td><td class='num'>184.31</td><td class='num'>37.81</td><td class='num'>7155.42</td></tr>
+<tr><td>ECDH (X25519)</td><td><code>ref</code></td><td><code>-Os</code></td><td><code>keygen</code></td><td class='num'>29</td><td class='num'>1317.85</td><td class='num'>3.03</td><td class='num'>184.16</td><td class='num'>37.77</td><td class='num'>7155.84</td></tr>
+<tr><td>Kyber512</td><td><code>asm</code></td><td><code>-O3</code></td><td><code>decaps</code></td><td class='num'>10</td><td class='num'>53.33</td><td class='num'>0.05</td><td class='num'>185.73</td><td class='num'>37.99</td><td class='num'>287.13</td></tr>
+<tr><td>Kyber512</td><td><code>asm</code></td><td><code>-O3</code></td><td><code>encaps</code></td><td class='num'>10</td><td class='num'>58.45</td><td class='num'>0.05</td><td class='num'>185.78</td><td class='num'>38.01</td><td class='num'>314.59</td></tr>
+<tr><td>Kyber512</td><td><code>asm</code></td><td><code>-O3</code></td><td><code>keygen</code></td><td class='num'>10</td><td class='num'>44.51</td><td class='num'>0.04</td><td class='num'>186.04</td><td class='num'>38.06</td><td class='num'>239.26</td></tr>
+<tr><td>Kyber512</td><td><code>asm</code></td><td><code>-Os</code></td><td><code>decaps</code></td><td class='num'>20</td><td class='num'>56.34</td><td class='num'>0.22</td><td class='num'>184.42</td><td class='num'>37.86</td><td class='num'>305.52</td></tr>
+<tr><td>Kyber512</td><td><code>asm</code></td><td><code>-Os</code></td><td><code>encaps</code></td><td class='num'>20</td><td class='num'>62.05</td><td class='num'>0.24</td><td class='num'>184.38</td><td class='num'>37.87</td><td class='num'>336.53</td></tr>
+<tr><td>Kyber512</td><td><code>asm</code></td><td><code>-Os</code></td><td><code>keygen</code></td><td class='num'>20</td><td class='num'>46.83</td><td class='num'>0.19</td><td class='num'>184.60</td><td class='num'>37.91</td><td class='num'>253.67</td></tr>
+<tr><td>Kyber512</td><td><code>ref</code></td><td><code>-O3</code></td><td><code>decaps</code></td><td class='num'>20</td><td class='num'>107.43</td><td class='num'>0.24</td><td class='num'>183.21</td><td class='num'>37.75</td><td class='num'>586.36</td></tr>
+<tr><td>Kyber512</td><td><code>ref</code></td><td><code>-O3</code></td><td><code>encaps</code></td><td class='num'>20</td><td class='num'>109.20</td><td class='num'>0.23</td><td class='num'>183.56</td><td class='num'>37.83</td><td class='num'>594.94</td></tr>
+<tr><td>Kyber512</td><td><code>ref</code></td><td><code>-O3</code></td><td><code>keygen</code></td><td class='num'>20</td><td class='num'>86.62</td><td class='num'>0.23</td><td class='num'>183.57</td><td class='num'>37.84</td><td class='num'>471.85</td></tr>
+<tr><td>Kyber512</td><td><code>ref</code></td><td><code>-Os</code></td><td><code>decaps</code></td><td class='num'>20</td><td class='num'>112.31</td><td class='num'>0.46</td><td class='num'>185.35</td><td class='num'>38.04</td><td class='num'>605.93</td></tr>
+<tr><td>Kyber512</td><td><code>ref</code></td><td><code>-Os</code></td><td><code>encaps</code></td><td class='num'>20</td><td class='num'>114.74</td><td class='num'>0.51</td><td class='num'>185.92</td><td class='num'>38.17</td><td class='num'>617.14</td></tr>
+<tr><td>Kyber512</td><td><code>ref</code></td><td><code>-Os</code></td><td><code>keygen</code></td><td class='num'>20</td><td class='num'>90.56</td><td class='num'>0.42</td><td class='num'>185.76</td><td class='num'>38.13</td><td class='num'>487.50</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="tabcmp" class="panel">
+    <div class="card"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 360" width="100%" style="max-width:920px;height:auto;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#ffffff;border-radius:10px;"><title>Comparação 8871 vs 1170</title>
+<text x="76" y="26" font-size="15" font-weight="700" fill="#0f172a">Reprodutibilidade entre Campanhas: Final (8871) vs Pilot (1170) [-Os]</text>
+<text x="76" y="44" font-size="11.5" fill="#475569">Comparação lado a lado da energia média (mJ) nas células PQC (-Os)</text>
+<line x1="76" y1="286.0" x2="890" y2="286.0" stroke="#e2e8f0"/>
+<text x="66" y="290.0" text-anchor="end" font-size="11" fill="#475569">0 mJ</text>
+<line x1="76" y1="232.9" x2="890" y2="232.9" stroke="#e2e8f0"/>
+<text x="66" y="236.9" text-anchor="end" font-size="11" fill="#475569">30 mJ</text>
+<line x1="76" y1="179.8" x2="890" y2="179.8" stroke="#e2e8f0"/>
+<text x="66" y="183.8" text-anchor="end" font-size="11" fill="#475569">60 mJ</text>
+<line x1="76" y1="126.8" x2="890" y2="126.8" stroke="#e2e8f0"/>
+<text x="66" y="130.8" text-anchor="end" font-size="11" fill="#475569">90 mJ</text>
+<line x1="76" y1="73.7" x2="890" y2="73.7" stroke="#e2e8f0"/>
+<text x="66" y="77.7" text-anchor="end" font-size="11" fill="#475569">120 mJ</text>
+<rect x="86.2" y="265.7" width="21.7" height="20.3" fill="#0f766e" rx="2"><title>CTRU asm keygen (8871): 11.50 mJ</title></rect>
+<rect x="109.9" y="265.8" width="21.7" height="20.2" fill="#f59e0b" rx="2"><title>CTRU asm keygen (1170): 11.40 mJ</title></rect>
+<text x="109.9" y="302" text-anchor="middle" font-size="9.5" font-weight="600" fill="#1e293b">CTRU</text>
+<text x="109.9" y="315" text-anchor="middle" font-size="9" fill="#475569">asm keygen</text>
+<rect x="154.0" y="231.8" width="21.7" height="54.2" fill="#0f766e" rx="2"><title>CTRU ref keygen (8871): 30.64 mJ</title></rect>
+<rect x="177.8" y="232.6" width="21.7" height="53.4" fill="#f59e0b" rx="2"><title>CTRU ref keygen (1170): 30.18 mJ</title></rect>
+<text x="177.7" y="302" text-anchor="middle" font-size="9.5" font-weight="600" fill="#1e293b">CTRU</text>
+<text x="177.7" y="315" text-anchor="middle" font-size="9" fill="#475569">ref keygen</text>
+<rect x="221.8" y="266.5" width="21.7" height="19.5" fill="#0f766e" rx="2"><title>CTRU asm encaps (8871): 10.99 mJ</title></rect>
+<rect x="245.6" y="266.7" width="21.7" height="19.3" fill="#f59e0b" rx="2"><title>CTRU asm encaps (1170): 10.90 mJ</title></rect>
+<text x="245.6" y="302" text-anchor="middle" font-size="9.5" font-weight="600" fill="#1e293b">CTRU</text>
+<text x="245.6" y="315" text-anchor="middle" font-size="9" fill="#475569">asm encaps</text>
+<rect x="289.7" y="250.2" width="21.7" height="35.8" fill="#0f766e" rx="2"><title>CTRU ref encaps (8871): 20.24 mJ</title></rect>
+<rect x="313.4" y="250.8" width="21.7" height="35.2" fill="#f59e0b" rx="2"><title>CTRU ref encaps (1170): 19.88 mJ</title></rect>
+<text x="313.4" y="302" text-anchor="middle" font-size="9.5" font-weight="600" fill="#1e293b">CTRU</text>
+<text x="313.4" y="315" text-anchor="middle" font-size="9" fill="#475569">ref encaps</text>
+<rect x="357.5" y="245.2" width="21.7" height="40.8" fill="#0f766e" rx="2"><title>CTRU asm decaps (8871): 23.06 mJ</title></rect>
+<rect x="381.2" y="245.5" width="21.7" height="40.5" fill="#f59e0b" rx="2"><title>CTRU asm decaps (1170): 22.89 mJ</title></rect>
+<text x="381.2" y="302" text-anchor="middle" font-size="9.5" font-weight="600" fill="#1e293b">CTRU</text>
+<text x="381.2" y="315" text-anchor="middle" font-size="9" fill="#475569">asm decaps</text>
+<rect x="425.3" y="204.5" width="21.7" height="81.5" fill="#0f766e" rx="2"><title>CTRU ref decaps (8871): 46.09 mJ</title></rect>
+<rect x="449.1" y="206.0" width="21.7" height="80.0" fill="#f59e0b" rx="2"><title>CTRU ref decaps (1170): 45.24 mJ</title></rect>
+<text x="449.1" y="302" text-anchor="middle" font-size="9.5" font-weight="600" fill="#1e293b">CTRU</text>
+<text x="449.1" y="315" text-anchor="middle" font-size="9" fill="#475569">ref decaps</text>
+<rect x="493.2" y="202.0" width="21.7" height="84.0" fill="#0f766e" rx="2"><title>Kyber asm keygen (8871): 47.46 mJ</title></rect>
+<rect x="516.9" y="203.2" width="21.7" height="82.8" fill="#f59e0b" rx="2"><title>Kyber asm keygen (1170): 46.83 mJ</title></rect>
+<text x="516.9" y="302" text-anchor="middle" font-size="9.5" font-weight="600" fill="#1e293b">Kyber</text>
+<text x="516.9" y="315" text-anchor="middle" font-size="9" fill="#475569">asm keygen</text>
+<rect x="561.0" y="124.5" width="21.7" height="161.5" fill="#0f766e" rx="2"><title>Kyber ref keygen (8871): 91.30 mJ</title></rect>
+<rect x="584.7" y="125.8" width="21.7" height="160.2" fill="#f59e0b" rx="2"><title>Kyber ref keygen (1170): 90.56 mJ</title></rect>
+<text x="584.7" y="302" text-anchor="middle" font-size="9.5" font-weight="600" fill="#1e293b">Kyber</text>
+<text x="584.7" y="315" text-anchor="middle" font-size="9" fill="#475569">ref keygen</text>
+<rect x="628.8" y="174.8" width="21.7" height="111.2" fill="#0f766e" rx="2"><title>Kyber asm encaps (8871): 62.87 mJ</title></rect>
+<rect x="652.6" y="176.2" width="21.7" height="109.8" fill="#f59e0b" rx="2"><title>Kyber asm encaps (1170): 62.05 mJ</title></rect>
+<text x="652.6" y="302" text-anchor="middle" font-size="9.5" font-weight="600" fill="#1e293b">Kyber</text>
+<text x="652.6" y="315" text-anchor="middle" font-size="9" fill="#475569">asm encaps</text>
+<rect x="696.7" y="81.4" width="21.7" height="204.6" fill="#0f766e" rx="2"><title>Kyber ref encaps (8871): 115.64 mJ</title></rect>
+<rect x="720.4" y="83.0" width="21.7" height="203.0" fill="#f59e0b" rx="2"><title>Kyber ref encaps (1170): 114.74 mJ</title></rect>
+<text x="720.4" y="302" text-anchor="middle" font-size="9.5" font-weight="600" fill="#1e293b">Kyber</text>
+<text x="720.4" y="315" text-anchor="middle" font-size="9" fill="#475569">ref encaps</text>
+<rect x="764.5" y="185.0" width="21.7" height="101.0" fill="#0f766e" rx="2"><title>Kyber asm decaps (8871): 57.09 mJ</title></rect>
+<rect x="788.2" y="186.3" width="21.7" height="99.7" fill="#f59e0b" rx="2"><title>Kyber asm decaps (1170): 56.34 mJ</title></rect>
+<text x="788.2" y="302" text-anchor="middle" font-size="9.5" font-weight="600" fill="#1e293b">Kyber</text>
+<text x="788.2" y="315" text-anchor="middle" font-size="9" fill="#475569">asm decaps</text>
+<rect x="832.3" y="85.6" width="21.7" height="200.4" fill="#0f766e" rx="2"><title>Kyber ref decaps (8871): 113.28 mJ</title></rect>
+<rect x="856.1" y="87.3" width="21.7" height="198.7" fill="#f59e0b" rx="2"><title>Kyber ref decaps (1170): 112.31 mJ</title></rect>
+<text x="856.1" y="302" text-anchor="middle" font-size="9.5" font-weight="600" fill="#1e293b">Kyber</text>
+<text x="856.1" y="315" text-anchor="middle" font-size="9" fill="#475569">ref decaps</text>
+<rect x="76" y="338" width="12" height="12" fill="#0f766e" rx="2"/>
+<text x="93" y="348" font-size="11" fill="#334155">exp_20261204_085810 (Final, 33/36 blocos)</text>
+<rect x="366" y="338" width="12" height="12" fill="#f59e0b" rx="2"/>
+<text x="383" y="348" font-size="11" fill="#334155">exp_20261204_142208 (Pilot, 25/36 blocos)</text>
+</svg></div>
+  </section>
+</main>
+
+<script>
+function showTab(id, btn) {
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  btn.classList.add('active');
+}
+</script>
+</body>
+</html>
