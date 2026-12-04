@@ -16,7 +16,7 @@ Guia operacional completo em português para executar a campanha experimental de
 - [ ] **Carregar a 18650 até 100% (`~4,18–4,20 V`)** usando o módulo TP4056 + carregador `5 V`.
 - [ ] **Desconectar completamente o carregador USB/tomada do TP4056** antes de qualquer medição (nunca medir com o carregador plugado na tomada, para evitar loop de terra e ruído de chaveamento).
 - [ ] **Remover o analisador lógico FX2** da protoboard (não deixar ligado junto no pino `PA0`).
-- [ ] **Notebook na tomada**, suspensão/hibernação desativadas e **≥ 5 GB livres** em disco (`df -h .`).
+- [ ] **Notebook na tomada**, suspensão/hibernação desativadas e **≥ 8 GB livres** em disco (`df -h .`) para comportar a campanha SAFE + a campanha ROBUSTA + o bônus de frequência (~3,5–4,0 GB de formas de onda brutas).
 - [ ] **Atualizar o repositório** no PC da bancada e garantir árvore Git limpa (`experiment_final` exige `git status` limpo):
   ```bash
   git pull origin main
@@ -142,45 +142,86 @@ snakemake -j1 osc_test --config \
 
 ---
 
-## Fase 4 — Campanha Principal Definitiva (`experiment_final`, ~1h25–1h40)
+## Cronograma do Dia (Janela de 6 a 8 horas — Estratégia Progressiva)
+
+A execução é dividida em **3 campanhas independentes em ordem crescente de risco/duração**. Assim, logo após a primeira ~1h40 você **já tem uma campanha `final` completa, válida e arquivada em disco** (SAFE), e usa o restante do dia para coletar a campanha **ROBUSTA** (que passa automaticamente a ser a principal em `analysis/analise.html`, mantendo a SAFE no histórico para validação cruzada) e o **bônus de frequência**:
+
+| Etapa | Campanha (`iterations / blocks / warmup`) | Estrutura por configuração | Tempo estimado | Consumo 18650 | Disco (`osc_*.csv`) |
+| :--- | :--- | :--- | :---: | :---: | :---: |
+| **Fases 1–3** | Calibração DMM4020 + `osc_check` + `osc_test` | 2 extremos (`ctru-light` e `ecdh ref`) | ~20 min | ~25 mAh | — |
+| **Fase 4A (SAFE)** | `experiment_final` @ `20 MHz` (`30 / 3 / 2`) | **3 blocos × 10 medidas/bloco = 30 medidas** (+ 2 warm-ups/bloco = 6 warm-ups; 36 flashes) | **~1h25 – 1h40** | ~140 mAh (~5%) | ~0,8 GB |
+| **Fase 4B (ROBUSTA)** | `experiment_final` @ `20 MHz` (`90 / 6 / 2`) *(ou `60 / 6 / 2` se preferir terminar mais cedo)* | **6 blocos × 15 medidas/bloco = 90 medidas** (+ 2 warm-ups/bloco = 12 warm-ups; 72 flashes) | **~4h15 – 4h40** *(~3h10 p/ `60/6/2`)* | ~370 mAh (~14%) | ~2,4 GB |
+| **Fase 6 (Bônus)** | `experiment` PQC @ `20, 10, 5 MHz` (`15 / 3 / 2`) | **3 blocos × 5 medidas/bloco = 15 medidas** por frequência (`kyber512` e `ctru-light`) | **~20 min** | ~30 mAh (~1%) | ~0,4 GB |
+| **Total acumulado** | — | — | **~6h20 – 7h00** *(~5h10 c/ `60/6/2`)* | **~565 mAh (~22% da 18650)** | **~3,6 GB** |
+
+---
+
+## Fase 4A — Campanha SAFE Garantida (`experiment_final`, ~1h25–1h40)
 
 1. Confirme que o **DMM4020 foi retirado da série** (desconectado ou apenas como voltímetro em `S+`).
-2. Confirme `git status` limpo (`experiment_final` exige repositório sem arquivos modificados para garantir rastreabilidade do commit).
+2. Confirme `git status` limpo (`experiment_final` exige repositório limpo para garantir rastreabilidade do commit).
 3. Deixe o Arduino ligado na bateria por **2 minutos** (estabilização térmica do oscilador RC `OSC20M`).
-4. Execute a campanha principal definitiva *(substitua `vdd_v` e `shunt_ohm` pelos seus valores medidos)*:
+4. Dispare a campanha **SAFE** *(substitua `vdd_v` e `shunt_ohm` pelos seus valores medidos na Fase 2)*:
 
 ```bash
 snakemake -j1 experiment_final --config \
   iterations=30 blocks=3 warmup=2 \
   osc_mode=highside_vdrop vdd_v=5.20 shunt_ohm=10.0 \
   osc_probe=10.0 osc_vscale=0.10 \
-  tag=final_dsox1102g_20mhz \
-  notes="18650_2600mAh_MT3608_5.20V_10x1Ohm_DMM4020"
+  tag=safe_dsox1102g_20mhz \
+  notes="SAFE_30x3_18650_2600mAh_MT3608_5.20V_10x1Ohm_DMM4020"
 ```
 
-### O que este comando executa automaticamente
+### O que a Fase 4A garante em disco
+- **Matriz fatorial completa:** `12 configurações` (`kyber512`, `ctru-light`, `ecdh` × `ref`, `asm` × `-O3`, `-Os` @ `20 MHz`), **`3 blocos × 10 repetições medidas/bloco = 30 medidas/config`** (`n = 30`, + `2` warm-ups/bloco = `6` warm-ups/config), `MsgCrypt` balanceado em `{16, 32, 64}` B.
+- **Bundle arquival completo:** `observations.csv`, `baseline_idle.csv`, `raw/osc_*/osc_*.csv`, `bin/` (`.hex`, `.elf`, `.map`, `build_sizes.csv`), `code/src_snapshot.tar.gz`, `metadata.csv`, `SHA256SUMS` e `analysis/analise.html` já atualizado.
 
-1. **Planejamento fatorial aleatorizado (Jain):** gera `experiment.csv` e `schedule.csv` com as **12 configurações** (`kyber512`, `ctru-light`, `ecdh` × `ref`, `asm` × `-O3`, `-Os` @ `20 MHz`) distribuídas em **3 blocos sorteados** (`36` blocos no total, `10` repetições medidas + `2` warm-ups salvos por bloco = **`n = 30` repetições medidas/config**, `MsgCrypt` balanceado em `{16, 32, 64}` B com conteúdo aleatório).
-2. **Compilação e arquivamento:** compila os 12 firmwares salvando `.hex`, `.elf`, `.map` e `build_sizes.csv` em `bin/`, além do snapshot completo do código em `code/src_snapshot.tar.gz`.
-3. **Coleta sincronizada no DSOX1102G:** captura primeiro `raw/baseline_idle.csv`, depois executa cada bloco gravando `raw/osc_*/osc_*.csv` (20.000 pontos brutos `t_s,ch1_v,ch2_v` por operação), `raw/telemetry_*.csv`, `raw/observations.csv`, `metadata.csv` e `SHA256SUMS`.
-4. **Atualização automática da análise:** ao fim da coleta, roda automaticamente `catalog.py`, `prepare.py` e renderiza `analysis/analise.html` com a nova campanha `final` selecionada como principal.
+### Conferência rápida pós-SAFE (2 min, antes de iniciar a ROBUSTA)
 
-- **Orçamento esperado:** tempo `~1h25–1h40` | carga da 18650 `~140 mAh` (~5% dos 2.600 mAh) | disco `~0,8 GB`.
+```bash
+(cd data/experiments/exp_*_final_safe_dsox1102g_20mhz_* && sha256sum -c SHA256SUMS)
+head -n 35 data/experiments/exp_*_final_safe_dsox1102g_20mhz_*/metadata.csv
+```
+
+Verifique:
+- [ ] `errors_truncated == 0`, `errors_crypto_fail == 0`, `osc_clipped_runs == 0`.
+- [ ] `S+` no DMM4020 continua estável (`≤ 0,010 V` de variação) e `V_bat` da 18650 está `> 4,05 V`.
 
 ---
 
-## Fase 5 — Conferência Pós-Campanha (3 min)
+## Fase 4B — Campanha ROBUSTA Definitiva (`experiment_final`, ~4h15–4h40)
 
-Logo ao terminar a Fase 4 (ainda com a bateria ligada):
+Com a **SAFE** 100% garantida e validada em disco, parta para a **ROBUSTA** com **6 blocos aleatorizados** (espalha cada configuração em 6 instantes distintos da linha do tempo) e **`n = 90` repetições medidas/config**:
+
+```bash
+# Opção principal (90 medidas/config = 6 blocos x 15 medidas/bloco, ~4h15-4h40):
+# (allow_dirty_git=1 é necessário porque a Fase 4A acabou de gravar dados novos em data/experiments/ e catalog.csv)
+snakemake -j1 experiment_final --config \
+  iterations=90 blocks=6 warmup=2 \
+  osc_mode=highside_vdrop vdd_v=5.20 shunt_ohm=10.0 \
+  osc_probe=10.0 osc_vscale=0.10 allow_dirty_git=1 \
+  tag=robusta_90x6_dsox1102g_20mhz \
+  notes="ROBUSTA_90x6_18650_2600mAh_MT3608_5.20V_10x1Ohm_DMM4020"
+```
+
+*(Alternativa mais curta caso o relógio esteja apertado: troque apenas `iterations=60` e `tag=robusta_60x6_dsox1102g_20mhz` → **6 blocos × 10 medidas/bloco = 60 medidas/config**, **`~3h00–3h20`**.)*
+
+> **Por que rodar duas `experiment_final` funciona perfeitamente:** em `analysis/prepare.py`, `select_main_experiment()` escolhe automaticamente a campanha `phase == "final"` **mais recente** como principal em `analysis/analise.html`. Se a ROBUSTA concluir, ela vira a principal e a SAFE fica preservada no histórico para validação entre campanhas; se algo interromper a ROBUSTA no meio, você pode retomá-la via `resume=...` **e** a SAFE já está 100% pronta e intacta!
+
+---
+
+## Fase 5 — Conferência Pós-Campanha ROBUSTA (3 min)
+
+Logo ao terminar a Fase 4B (ainda com a bateria ligada):
 
 1. Meça no DMM4020 e anote:
    - **`S+` final:** `______ V` *(ideal: diferença `≤ 0,010 V` em relação ao `S+` inicial)*
-   - **`V_bat` final (18650):** `______ V` *(deve seguir acima de `~4,00 V`)*
-2. Valide os checksums e os contadores de integridade da campanha gerada:
+   - **`V_bat` final (18650):** `______ V` *(após SAFE + ROBUSTA, deve continuar acima de `~3,90 V`)*
+2. Valide os checksums e os contadores de integridade da campanha ROBUSTA:
 
 ```bash
-(cd data/experiments/exp_*_final_final_dsox1102g_20mhz_* && sha256sum -c SHA256SUMS)
-head -n 35 data/experiments/exp_*_final_final_dsox1102g_20mhz_*/metadata.csv
+(cd data/experiments/exp_*_final_robusta_* && sha256sum -c SHA256SUMS)
+head -n 35 data/experiments/exp_*_final_robusta_*/metadata.csv
 ```
 
 Conferir em `metadata.csv`:
@@ -190,13 +231,15 @@ Conferir em `metadata.csv`:
 
 ---
 
-## Fase 6 — Bônus Opcional: Escalonamento de Frequência PQC (`20 / 10 / 5 MHz`, ~15–20 min)
+## Fase 6 — Bônus Opcional: Escalonamento de Frequência PQC (`20 / 10 / 5 MHz`, ~20–35 min)
 
-> **Execute esta etapa SOMENTE depois que a Fase 4 estiver 100% concluída e validada na Fase 5.**
+> **Execute esta etapa SOMENTE depois que a Fase 4A e a Fase 4B estiverem 100% salvas e validadas.**
 
-Este experimento complementar mede `kyber512` e `ctru-light` nas três frequências suportadas pelo prescaler `CLKCTRL.MCLKCTRLB` do ATmega4809 (`20`, `10` e `5 MHz`), excluindo o `ecdh` para rodar em apenas **~15–20 minutos**:
+Este experimento complementar mede `kyber512` e `ctru-light` nas três frequências suportadas pelo prescaler `CLKCTRL.MCLKCTRLB` do ATmega4809 (`20`, `10` e `5 MHz`), excluindo o `ecdh` para rodar rápido:
 
 ```bash
+# 15 medidas/config por frequência (3 blocos x 5 medidas/bloco, ~20 min):
+# (Se sobrar 40 min, pode usar iterations=30 para 30 medidas/config por frequência)
 snakemake -j1 experiment --config \
   algs="kyber512,ctru-light" clocks="20,10,5" \
   iterations=15 blocks=3 warmup=2 \
