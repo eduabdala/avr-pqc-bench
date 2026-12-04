@@ -1,0 +1,59 @@
+section,key,value
+campaign,schema_version,2
+campaign,experiment_id,exp_20261204_083155_final_safe_msox3014t_20mhz_1287
+campaign,phase,final
+campaign,operator_notes,SAFE_30x3_18650_2600mAh_MT3608_5.30V_10x1Ohm_3ch
+campaign,started_at,2026-12-04T08:31:55.240237
+campaign,finished_at,
+campaign,duration_s,
+campaign,status,running
+git,commit,b448533451b292d1cdf1a693faa5b225194aa65f
+git,branch,main
+git,dirty,False
+git,code_snapshot.git_commit_file,code/git_commit.txt
+git,code_snapshot.git_diff_file,code/git_diff.patch
+git,code_snapshot.rebuild_file,code/REBUILD.txt
+git,code_snapshot.src_snapshot_file,code/src_snapshot.tar.gz
+git,code_snapshot.src_snapshot_sha256,01f3b46737563aca7bbc86e3b7251957f6b3031ce0a8f04f30a7e3c6fb32b17e
+host,hostname,eduabdala
+host,os,Linux-6.8.0-151-generic-x86_64-with-glibc2.39
+host,kernel,6.8.0-151-generic
+host,machine,x86_64
+host,python_version,3.11.10
+host,nix_flake_lock_sha256,f9c5e91dcbc62b4c9c2dc0da933ea58c5a460126db35d3335508a01a11def2d0
+toolchain,avr_gcc,avr-gcc (GCC) 13.2.0
+toolchain,avrdude,"avrdude version 7.3, https://github.com/avrdudes/avrdude"
+toolchain,make,License GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>
+sut,mcu,atmega4809
+sut,board,Arduino Nano Every
+sut,serial_port,/dev/ttyACM0
+sut,baud,115200
+sut,fuses_written,fuse2=0x02 (20 MHz internal RC)
+sut,power_boundary,full_board_5v_battery_mt3608_shunt_usb_data_only
+instrument,oscilloscope_enabled,True
+instrument,osc_idn,"KEYSIGHT TECHNOLOGIES,MSO-X 3014T,MY57250661,07.60.2023080430"
+instrument,oscilloscope.device,/dev/usbtmc0
+instrument,oscilloscope.mode,three_channel
+instrument,oscilloscope.shunt_ohm,10.0
+instrument,oscilloscope.shunt_gain,1.0
+instrument,oscilloscope.vdd_v,5.3
+instrument,oscilloscope.probe_attenuation,10.0
+instrument,oscilloscope.v_scale_v,0.1
+instrument,oscilloscope.trig_level_v,2.5
+instrument,oscilloscope.points,20000
+instrument,oscilloscope.shunt_offset_v,0.0
+instrument,oscilloscope.save_waveforms,True
+instrument,logic_analyzer_enabled,False
+instrument,logic_analyzer,
+workload,type,synthetic_protocol_benchmark
+workload,sequence,BM
+workload,msg_sizes,"16,32,64"
+workload,msg_random_content,True
+workload,msg_payload,Sensor Temp: 24.8C
+workload,inter_cmd_delay_s,0.05
+workload,entropy_source,host_os_urandom_outside_window
+design,seed,322760742
+design,n_configs,12
+design,n_blocks_per_config,3
+design,total_blocks,36
+design,warmup_per_block,2

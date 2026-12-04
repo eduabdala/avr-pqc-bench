@@ -1,0 +1,13 @@
+# How to rebuild this campaign from scratch
+# 1. Verify archive integrity
+sha256sum -c SHA256SUMS
+
+# 2. Extract frozen source snapshot into a clean directory
+mkdir -p rebuild && tar -xzf code/src_snapshot.tar.gz -C rebuild
+cd rebuild
+
+# 3. Enter the exact pinned Nix toolchain (src/flake.nix + src/flake.lock)
+nix develop ./src --extra-experimental-features 'nix-command flakes'
+
+# 4. Rebuild all 12 ATmega4809 firmwares and compare against ../bin/*.hex
+snakemake -j1 firmware
