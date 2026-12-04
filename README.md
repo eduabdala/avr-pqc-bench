@@ -88,8 +88,9 @@ snakemake -j1 slides         # Gera PDFs e HTMLs dos slides em docs/build/slides
 snakemake -j1 sut_figures    # Regenera as figuras vetoriais e o fluxo animado do SUT (make -C docs sut-figures)
 snakemake -j1 paper          # Compila docs/build/paper/main.pdf (make -C docs paper [RESULTS_DIR=...])
 snakemake -j1 osc_check        # Verifica comunicação USBTMC (*IDN?) com o Keysight MSOX3014T
+snakemake -j1 osc_offset       # Mede o offset CH3-CH1 (as duas pontas em S+) -> osc_shunt_offset
 snakemake -j1 osc_test         # Teste rápido de 1 rodada (K->E->D->M) com o Keysight MSOX3014T
-snakemake -j1 bench            # Executa coleta piloto na bancada (ATmega4809 + Keysight DSOX1102G)
+snakemake -j1 bench            # Executa coleta piloto na bancada (ATmega4809 + Keysight MSOX3014T)
 snakemake -j1 experiment       # Coleta piloto na bancada + atualiza catálogo e análise
 snakemake -j1 experiment_final # Campanha final arquival (git limpo + code/ + .elf/.map + SHA256SUMS) + análise
 snakemake -j1 experiment_O0    # Campanha complementar sem otimização (-O0 vs. controles -O3)
@@ -97,7 +98,7 @@ snakemake -j1 experiment_O0    # Campanha complementar sem otimização (-O0 vs.
 
 ### Passo a passo da execução na bancada (sempre dentro do Nix)
 
-O **roteiro experimental completo em português** (com checklist físico da 18650 + MT3608 em 5,30 V + 10× 1 Ω + Keysight DSOX1102G e todos os comandos via `Snakefile`) está em [`docs/notes/roteiro-experimental.md`](docs/notes/roteiro-experimental.md) (versão técnica em inglês em [`docs/notes/bench-runbook.md`](docs/notes/bench-runbook.md)). Resumo operacional:
+O **roteiro experimental completo em português** (com checklist físico da 18650 + MT3608 em 5,30 V + 10× 1 Ω + Keysight MSOX3014T com 3 canais e todos os comandos via `Snakefile`) está em [`docs/notes/roteiro-experimental.md`](docs/notes/roteiro-experimental.md) (versão técnica em inglês em [`docs/notes/bench-runbook.md`](docs/notes/bench-runbook.md)). Resumo operacional:
 
 1. **Entrar no ambiente Nix** (na raiz do repositório — o flake está em `./src`):
    ```bash
@@ -107,26 +108,37 @@ O **roteiro experimental completo em português** (com checklist físico da 1865
    - **Alimentação:** `Bateria → MT3608 (S+) → R_shunt → pino +5V do Nano Every (S-)`.
    - **Cabo USB:** fio `+5V`/VCC removido (mantendo apenas `D+`, `D-` e `GND`), garantindo zero fuga de corrente pela USB.
    - **Shunt recomendado sem amplificador:** `10× 1 Ω 1%` em série (`10,0 Ω`, $S^+ \approx 5{,}30\text{ V} \Rightarrow S^- \approx 5{,}00\text{ V}$).
-   - **Garras GND das sondas:** conectar `CH1` GND e `CH2` GND (ou GND do analisador lógico) **exclusivamente no GND comum** (nunca no lado `+5V` do shunt).
+   - **Sondas (todas em `10×`):** `CH1` → `S-` (pino `+5V` do Nano Every, depois do shunt), `CH2` → `D2`/`PA0` (gatilho e janela de execução), `CH3` → `S+` (saída do MT3608, antes do shunt).
+   - **Garras GND das sondas:** conectar as garras de `CH1`, `CH2` e `CH3` (ou GND do analisador lógico) **exclusivamente no GND comum** (nunca no lado `+5V` do shunt).
+   - **Corrente:** `I(t) = (V_CH3(t) − V_CH1(t) − osc_shunt_offset) / shunt_ohm`, amostra a amostra. `vdd_v` só centraliza `CH1`/`CH3` na tela.
 3. **Cenário A — Piloto de validação com analisador lógico 24 MHz (8 canais, sem osciloscópio):**
    ```bash
    ls /dev/ttyACM* && sigrok-cli --scan
    snakemake -j1 experiment --config use_osc=0 use_la=1 la_rate=1000000 iterations=10 blocks=2 warmup=3 tag=piloto_bateria_la
    ```
    *(Usa `1 MHz` = `1 µs`, 10× melhor que as baterias `#17`–`#19` de 100 kHz, mantendo o tamanho dos blocos longos de ECDH gerenciável em memória/disco; `decode_la_pulses()` detecta automaticamente qual canal `D0`–`D7` está ligado ao `PA0`.)*
-4. **Cenário B — Validação e Campanha Final com Keysight InfiniiVision DSOX1102G (`CH1` = `S-` pós-shunt, `CH2` = `PA0` em paralelo):**
+4. **Cenário B — Validação e Campanha Final com Keysight InfiniiVision MSOX3014T (`CH1` = `S-` pós-shunt, `CH2` = `PA0`, `CH3` = `S+` pré-shunt):**
    ```bash
-   # Conferir USBTMC e testar 1 rodada (ex.: ECDH asm + escala vertical sem clipping)
-   snakemake -j1 osc_check
-   snakemake -j1 osc_test --config alg=ecdh variant=asm opt=-O3 osc_mode=highside_vdrop vdd_v=5.30 shunt_ohm=10.0
+   # Atualizar o código no PC da bancada
+   git pull origin main
 
-   # Piloto lapidado com DSOX1102G (calibra escala, warm-up e N final)
-   snakemake -j1 experiment --config iterations=15 blocks=3 warmup=3 osc_mode=highside_vdrop vdd_v=5.30 shunt_ohm=10.0 tag=piloto_dsox1102g
+   # Conferir USBTMC
+   snakemake -j1 osc_check
+
+   # Calibrar o offset entre canais: pontas de CH1 e CH3 no MESMO ponto S+, depois voltar CH1 para S-
+   snakemake -j1 osc_offset --config vdd_v=5.30
+
+   # Gravar um firmware e testar 1 rodada (todas as operações devem mostrar E_op, sem "timed out")
+   snakemake -j1 flash --config alg=ecdh variant=asm opt=-O3 clock=20
+   snakemake -j1 osc_test --config alg=ecdh variant=asm opt=-O3 vdd_v=5.30 shunt_ohm=10.0 osc_shunt_offset=<valor>
+
+   # Piloto (calibra escala, warm-up e N final)
+   snakemake -j1 experiment --config iterations=15 blocks=3 warmup=3 vdd_v=5.30 shunt_ohm=10.0 osc_shunt_offset=<valor> tag=piloto_msox3014t
 
    # Campanha final arquival (exige git limpo; gera metadata.csv + code/ + .elf/.map + SHA256SUMS)
-   snakemake -j1 experiment_final --config iterations=30 blocks=5 warmup=3 osc_mode=highside_vdrop vdd_v=5.30 shunt_ohm=10.0 tag=definitiva
+   snakemake -j1 experiment_final --config iterations=30 blocks=5 warmup=3 vdd_v=5.30 shunt_ohm=10.0 osc_shunt_offset=<valor> tag=definitiva
    ```
-   *(No DSOX1102G em `highside_vdrop`, use a chave da sonda em **`10×`** com `v_scale_v: 0.10`; se usar sonda em `1×`, aumente para `v_scale_v: 0.20` para permitir offset em ~5 V.)*
+   *(`osc_mode=three_channel` é o padrão. Use as três sondas em **`10×`** com `osc_vscale=0.10`: a tela de `CH1`/`CH3` cobre `vdd_v − 0,6 V` a `vdd_v + 0,2 V`. Com sondas em `1×`, use `osc_vscale=0.20`. Para diagnosticar o trigger em capturas salvas: `python3 src/bench/oscilloscope.py --inspect data/experiments/<exp>/raw/osc_*/osc_r001_*.csv`.)*
 
 - **Aleatorização em blocos e warm-up salvo:** as `-n` repetições de cada uma das 12 configurações são divididas em `--blocks` blocos sorteados (`experiment.csv` / `schedule.csv`), precedidos por `warmup` rodadas extras gravadas integralmente com `is_warmup=true` nos dados brutos e descartadas apenas no tratamento (`analysis/prepare.py`).
 - **Campanha complementar (`-O0`):** `snakemake -j1 experiment_O0` mede `-O0` e controles `-O3` em blocos sorteados na mesma sessão. Configurações inviáveis ficam em `raw/build_failures.csv` e são puladas (`--skip-unbuildable --drop-unpaired --keep-going`). O resultado aparece na seção 10 de `analysis/analise.qmd`.
@@ -143,10 +155,10 @@ O **roteiro experimental completo em português** (com checklist físico da 1865
 | `src/Makefile`, `src/config.yaml` | Orquestração do experimento (firmwares, DoE e coleta física) e matriz de fatores |
 | `src/bench/design.py` | Gera `experiment.csv` (tidy e sempre aleatorizado a partir de `src/config.yaml`, via `pyDOE3`) |
 | `src/bench/firmware.py` | Compilação `.hex`/`.elf`/`.map` (`avr-gcc`), `avr-size` (`build_sizes.csv`) e gravação UPDI (`avrdude`) |
-| `src/bench/oscilloscope.py` | Driver USBTMC/SCPI para **Keysight InfiniiVision DSOX1102G** (`HRESolution` 16-bit, modos `highside_vdrop`, `shunt_trigger` e `diff`, interpolação sub-amostra, `id_ref_ms`, detecção de *clipping* e integrador trapezoidal) |
+| `src/bench/oscilloscope.py` | Driver USBTMC/SCPI para **Keysight InfiniiVision MSOX3014T** (também compatível com DSOX1102G; `HRESolution`, modos `three_channel`, `highside_vdrop`, `shunt_trigger` e `diff`, calibração de offset `--offset`, diagnóstico de trigger `--inspect`, interpolação sub-amostra, `id_ref_ms`, detecção de *clipping* e integrador trapezoidal) |
 | `src/bench/provenance.py` | Empacotamento arquival reprodutível: `metadata.csv`, snapshot `code/src_snapshot.tar.gz` e `SHA256SUMS` |
 | `src/bench/serial_io.py`, `logic_analyzer.py`, `crypto_check.py` | Transporte UART POSIX, validação opcional via `sigrok-cli` e conferência ECDH P-256 no host |
-| `src/bench/trigger.py` | CLI enxuta de disparo serial + Keysight DSOX1102G (e LA opcional para validação) |
+| `src/bench/trigger.py` | CLI enxuta de disparo serial + Keysight MSOX3014T (e LA opcional para validação) |
 | `src/bench/run_experiment.py` | Executor de bancada: lê/gera `experiment.csv`, compila, grava blocos sorteados e salva `raw/observations.csv` tidy |
 | `src/firmware/atmega4809/` | Firmware bare-metal (`main.c`, `Makefile`) e o DFP Microchip 3.3.279 |
 | `src/firmware/common/` | Interface KEM comum (`kem.h`), adaptadores por algoritmo e `rng_glue.c` |

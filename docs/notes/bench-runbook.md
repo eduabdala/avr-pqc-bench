@@ -124,29 +124,39 @@ snakemake -j1 experiment --config \
 
 Once Scenario A passes, connect the **Keysight InfiniiVision MSOX3014T** via USB (`CH1` = Nano Every `+5V` post-shunt, `CH2` = `PA0`/`D2`, `CH3` = `S+` before the shunt, all GND clips on common GND).
 
-### Step 1: Verify USBTMC connectivity & 1-round smoke test
+### Step 1: Verify USBTMC connectivity, calibrate the CH3−CH1 offset & 1-round smoke test
 
 ```bash
+# On the bench PC, make sure the latest code is checked out:
+git pull origin main
+
 # Inside `nix develop ./src`:
 snakemake -j1 osc_check
 
-# Test ECDH asm + CH1 vertical scale (check zero ADC clipping & valid crypto)
+# Offset calibration: put BOTH the CH1 and CH3 tips on S+, run this, note `osc_shunt_offset=`,
+# then move the CH1 tip back to S- (Nano Every +5V pin).
+snakemake -j1 osc_offset --config vdd_v=5.30
+
+# Flash and test ECDH asm (zero ADC clipping, valid crypto, every op captured)
+snakemake -j1 flash --config alg=ecdh variant=asm opt=-O3 clock=20
 snakemake -j1 osc_test --config \
   alg=ecdh variant=asm opt=-O3 \
-  osc_mode=three_channel vdd_v=5.30 shunt_ohm=10.0
+  osc_mode=three_channel vdd_v=5.30 shunt_ohm=10.0 osc_shunt_offset=<value>
 ```
 
 Check console output:
 - `KEM validation : OK` and no `[ERROR] ECDH` lines.
+- Every operation (K, E, D, M) prints `[OSC] E_op=...`; no `timed out waiting for trigger` and no `scope did not report armed`.
 - No `[OSC] WARNING: CH1/CH3 ADC clipping detected`.
-- `t_osc` and `id_ref` are reported alongside `E_op`, `I_mean`, `P_mean`.
+- `t_osc` and `id_ref` are reported alongside `E_op`, `I_mean`, `P_mean`, and `id_ref` is stable across rounds of the same operation (≈ `4 ms × n_id + 5 ms`).
+- Saved traces can be checked with `python3 src/bench/oscilloscope.py --inspect <osc_*.csv>` (`first_rise_ms ≈ 0`, `id_pulses_seen == id_pulses_expected`).
 
 ### Step 2: Refined MSOX3014T pilot (size `N` and verify warm-up)
 
 ```bash
 snakemake -j1 experiment --config \
   iterations=15 blocks=3 warmup=3 \
-  osc_mode=three_channel vdd_v=5.30 shunt_ohm=10.0 \
+  osc_mode=three_channel vdd_v=5.30 shunt_ohm=10.0 osc_shunt_offset=<value> \
   tag=piloto_msox3014t
 ```
 
@@ -160,7 +170,7 @@ Inspect `raw/baseline_idle.csv`, `metadata.csv` (`osc_clipped_runs == 0`), warm-
 ```bash
 snakemake -j1 experiment_final --config \
   iterations=30 blocks=5 warmup=3 \
-  osc_mode=three_channel vdd_v=5.30 shunt_ohm=10.0 \
+  osc_mode=three_channel vdd_v=5.30 shunt_ohm=10.0 osc_shunt_offset=<value> \
   tag=definitiva
 ```
 
@@ -241,13 +251,13 @@ Every experimental factor, workload knob, and instrument parameter can be overri
 | | `osc_vscale` | `0.10` | `CH1`/`CH3` vertical scale in V/div (`0.10` for `10×`, `≥0.20` for `1×`) |
 | | `osc_trig_level` | `2.5` | Rising-edge trigger threshold on `CH2` (`PA0`) in V |
 | | `osc_points` | `20000` | Waveform points per channel (`16-bit WORD HRES`) |
-| | `osc_shunt_offset` | `0.0` | Optional zero-current offset calibration (V) |
+| | `osc_shunt_offset` | `0.0` | `CH3 − CH1` offset (V) measured by `snakemake -j1 osc_offset` with both tips on `S+` |
 | | `save_waveforms` | `1` | `1` = save `raw/osc_*/osc_*.csv`, `0` = save only integrated metrics |
 | **Logic Analyzer** | `use_la` | `0` | `1` = enable FX2LAFW validation capture |
 | | `la_rate` | `1000000` | Sample rate in Hz (`1000000` = 1 MHz) |
 | **Execution** | `port` | `/dev/ttyACM0` | Arduino Nano Every serial port |
 | | `phase` | `pilot` | `pilot`, `final`, or `exploratory` (`experiment_final` forces `final`) |
-| | `tag` | `dsox1102g` | Label appended to campaign directory name |
+| | `tag` | `msox3014t` | Label appended to campaign directory name |
 | | `notes` | `""` | Free-text operator notes persisted in `metadata.csv` |
 | | `retries` | `3` | Max flash+collect retries per block |
 | | `resume` | `""` | Path to an interrupted campaign directory to resume |

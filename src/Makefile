@@ -25,7 +25,7 @@ BLOCKS           ?= 5
 WARMUP           ?= 3
 PHASE            ?= pilot
 SEED             ?=
-TAG              ?= dsox1102g
+TAG              ?= msox3014t
 NOTES            ?=
 ALGS_FILTER      ?=
 VARIANTS_FILTER  ?=
@@ -56,16 +56,17 @@ CONTROL_FLAGS    := --retries $(RETRIES) $(if $(RESUME),--resume $(RESUME),) $(i
 FW_DIR         := firmware/atmega4809
 FW_BUILD       := $(FW_DIR)/build
 
-.PHONY: help firmware flash design osc-check osc-test bench bench-final bench-O0 clean
+.PHONY: help firmware flash design osc-check osc-offset osc-test bench bench-final bench-O0 clean
 
 help:
 	@echo "avr-pqc-bench experiment targets (src/):"
 	@echo "  make -C src firmware                   Build all 12 ATmega4809 firmwares (.hex @ 20 MHz)"
 	@echo "  make -C src flash [ALG=... VARIANT=...] Build and flash a single firmware via UPDI"
 	@echo "  make -C src design [SEED=...]          Generate randomized tidy experiment.csv from config.yaml"
-	@echo "  make -C src osc-check [OSC_DEV=...]    Check USBTMC connection to Keysight DSOX1102G (*IDN?)"
-	@echo "  make -C src osc-test [ALG=... VARIANT=...] Run 1-round BM smoke test with DSOX1102G"
-	@echo "  make -C src bench [PHASE=pilot ...]    Run randomized block bench campaign (DSOX1102G)"
+	@echo "  make -C src osc-check [OSC_DEV=...]    Check USBTMC connection to Keysight MSOX3014T (*IDN?)"
+	@echo "  make -C src osc-offset [VDD_V=...]     Measure CH3-CH1 offset (both tips on S+) -> OSC_SHUNT_OFFSET"
+	@echo "  make -C src osc-test [ALG=... VARIANT=...] Run 1-round BM smoke test with MSOX3014T"
+	@echo "  make -C src bench [PHASE=pilot ...]    Run randomized block bench campaign (MSOX3014T)"
 	@echo "  make -C src bench-final [...]          Run archival final campaign (clean git + code/ + SHA256SUMS)"
 	@echo "  make -C src bench-O0 [PORT=...]        Run complementary -O0 vs. -O3 bench campaign"
 	@echo "  make -C src clean                      Remove compiled firmware build artifacts"
@@ -90,6 +91,9 @@ design:
 
 osc-check:
 	python3 bench/oscilloscope.py --check --device $(OSC_DEV)
+
+osc-offset:
+	python3 bench/oscilloscope.py --offset --device $(OSC_DEV) --probe $(OSC_PROBE) --vscale $(OSC_VSCALE) --vdd $(VDD_V)
 
 osc-test:
 	python3 bench/trigger.py BM $(PORT) -n 1 --warmup $(WARMUP) \

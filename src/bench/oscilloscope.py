@@ -223,10 +223,14 @@ def detect_window_and_id_ref(
         return None
 
     # Firmware emits 1..4 ID pulses of ~2..5.5 ms followed by the measurement window.
+    # Widen the accepted range by 2 samples so long captures (e.g. ECDH ref, ~1 ms/sample)
+    # still recognise the ~2 ms ID pulses.
+    dt_ms = (t[-1] - t[0]) / (len(t) - 1) * 1000.0 if len(t) > 1 else 0.0
+    id_lo, id_hi = 1.5 - 2.0 * dt_ms, 6.0 + 2.0 * dt_ms
     first_id_rise: float | None = None
     for t0, t1 in pulses:
         dur_ms = (t1 - t0) * 1000.0
-        if 1.5 <= dur_ms <= 6.0:
+        if id_lo <= dur_ms <= id_hi and dur_ms > 0.5:
             if first_id_rise is None:
                 first_id_rise = t0
         elif first_id_rise is not None and dur_ms >= 0.01:
@@ -908,12 +912,45 @@ def main() -> int:
     ap.add_argument("--device", default="/dev/usbtmc0", help="Linux USBTMC device path (default: /dev/usbtmc0)")
     ap.add_argument("--check", action="store_true", help="Query *IDN? and exit")
     ap.add_argument("--inspect", nargs="+", metavar="CSV", help="Diagnose trigger placement in saved osc_*.csv files")
+    ap.add_argument(
+        "--offset",
+        action="store_true",
+        help="Measure CH3-CH1 offset with BOTH probe tips on the same node (S+); prints osc_shunt_offset",
+    )
+    ap.add_argument("--probe", type=float, default=10.0, help="Probe attenuation for --offset (default: 10.0)")
+    ap.add_argument("--vscale", type=float, default=0.10, help="CH1/CH3 V/div for --offset (default: 0.10)")
+    ap.add_argument("--vdd", type=float, default=5.30, help="Nominal S+ for --offset window centering (default: 5.30)")
     args = ap.parse_args()
 
     if args.inspect:
         for path in args.inspect:
             print(inspect_osc_csv(path))
         return 0
+
+    if args.offset:
+        scope = KeysightInfiniiVision(
+            device=args.device, mode="three_channel", probe_attenuation=args.probe, v_scale_v=args.vscale, vdd_v=args.vdd
+        )
+        try:
+            print(f"[OSC] Connected: {scope.connect()}")
+            scope.configure()
+            samples = []
+            for _ in range(5):
+                b = scope.capture_baseline_idle(duration_s=0.05)
+                samples.append(b["v_ch3_idle_mean_v"] - b["v_ch1_idle_mean_v"])
+                clip = b.get("osc_clipped_samples", 0)
+            off = sum(samples) / len(samples)
+            print(f"[OSC] CH1 mean={b['v_ch1_idle_mean_v']} V | CH3 mean={b['v_ch3_idle_mean_v']} V | clipped={clip}")
+            print(f"[OSC] CH3-CH1 per capture (mV): {', '.join(f'{x * 1000:.2f}' for x in samples)}")
+            print(f"[OSC] osc_shunt_offset={off:.5f}  (= {off / 10.0 * 1000:.2f} mA error at 10 Ohm if left uncorrected)")
+            if clip:
+                print("[OSC] WARNING: clipping; check vdd_v / probes before trusting this offset", file=sys.stderr)
+            return 0
+        except OSError as exc:
+            print(f"[OSC] ERROR: {exc}", file=sys.stderr)
+            return 1
+        finally:
+            scope.close()
 
     scope = KeysightInfiniiVision(device=args.device)
     try:

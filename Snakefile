@@ -14,6 +14,7 @@
 #   snakemake -j1 slides        # Build Marp slides (docs/build/slides/)
 #   snakemake -j1 paper         # Build ACM paper (docs/build/paper/main.pdf)
 #   snakemake -j1 osc_check        # Check USBTMC connection (*IDN?) to Keysight MSOX3014T
+#   snakemake -j1 osc_offset       # Measure CH3-CH1 offset (both tips on S+) -> osc_shunt_offset
 #   snakemake -j1 osc_test         # Run 1-round BM smoke test with Keysight MSOX3014T
 #   snakemake -j1 bench            # Run pilot hardware bench campaign (MSOX3014T)
 #   snakemake -j1 experiment       # Pilot bench campaign + update analysis
@@ -124,7 +125,7 @@ def _bench_make_args(include_phase_and_snap: bool = True) -> str:
         f"WARMUP={config.get('warmup', 3)}",
         f"BLOCKS={config.get('blocks', 5)}",
         f"SEED={config.get('seed') or ''}",
-        f"TAG={config.get('tag', 'dsox1102g')}",
+        f"TAG={config.get('tag', 'msox3014t')}",
         f"ALGS_FILTER={algs_f}",
         f"VARIANTS_FILTER={vars_f}",
         f"OPTS_FILTER={opts_f}",
@@ -160,6 +161,16 @@ rule osc_check:
         osc_dev=config.get("osc_dev", OSC_CFG.get("device", "/dev/usbtmc0")),
     shell:
         "make -C src osc-check OSC_DEV={params.osc_dev}"
+
+
+rule osc_offset:
+    params:
+        osc_dev=config.get("osc_dev", OSC_CFG.get("device", "/dev/usbtmc0")),
+        osc_probe=config.get("osc_probe", OSC_CFG.get("probe_attenuation", 10.0)),
+        osc_vscale=config.get("osc_vscale", OSC_CFG.get("v_scale_v", 0.10)),
+        vdd_v=config.get("vdd_v", OSC_CFG.get("vdd_v", 5.30)),
+    shell:
+        "make -C src osc-offset OSC_DEV={params.osc_dev} OSC_PROBE={params.osc_probe} OSC_VSCALE={params.osc_vscale} VDD_V={params.vdd_v}"
 
 
 rule osc_test:
