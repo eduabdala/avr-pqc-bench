@@ -49,6 +49,7 @@ from dataclasses import dataclass
 
 # Keysight InfiniiVision 1000 X-Series (DSOX1102G) SCPI constants
 OPER_RUN_BIT = 1 << 3  # :OPERegister:CONDition? bit 3 (1 = running/armed, 0 = stopped)
+OPER_WAIT_TRIG_BIT = 1 << 5  # :OPERegister:CONDition? bit 5 (1 = armed, waiting for trigger)
 
 # Expected execution durations (ms) per (algorithm, variant, command) used to size
 # the horizontal timebase tightly (maximizing sample-rate & vertical HRES bits).
@@ -640,7 +641,7 @@ class KeysightInfiniiVision:
         io.write(":WAVeform:UNSigned ON")
         io.write(":WAVeform:POINts:MODE MAXimum")
 
-    def arm_single(self, expected_ms: float) -> None:
+    def arm_single(self, expected_ms: float, arm_timeout_s: float = 3.0) -> None:
         """Size horizontal timebase for the upcoming operation and arm single-shot capture."""
         # Add margin for ID pulses (~35 ms) + operation duration (~1.3x).
         span_s = max(0.01, (expected_ms * 1.35 + 45.0) / 1000.0)
@@ -648,7 +649,24 @@ class KeysightInfiniiVision:
         self._io.write(":TIMebase:POSition 0")
         self._io.query(":TER?")  # clear any stale trigger event flag
         self._io.write(":SINGle")
-        time.sleep(0.03)  # give DSOX1102G time to arm before MCU trigger fires
+        # Coming out of STOP (after configure() or a completed capture) the MSOX3014T can take
+        # well over 30 ms to arm. If the MCU fires its PA0 pulses before that, the capture is
+        # missed and wait_complete() times out. Block until the scope reports it is armed.
+        if not self.wait_armed(timeout_s=arm_timeout_s):
+            print("[OSC] WARNING: scope did not report armed (Wait Trig) before the command", file=sys.stderr)
+
+    def wait_armed(self, timeout_s: float = 3.0) -> bool:
+        """Poll :OPERegister:CONDition? until the Wait Trig bit is set (trigger armed)."""
+        deadline = time.perf_counter() + timeout_s
+        while time.perf_counter() < deadline:
+            try:
+                cond = int(self._io.query(":OPERegister:CONDition?"))
+                if cond & OPER_WAIT_TRIG_BIT:
+                    return True
+            except (OSError, ValueError):
+                pass
+            time.sleep(0.005)
+        return False
 
     def wait_complete(self, timeout_s: float = 20.0) -> bool:
         """Wait until the single-shot acquisition completes (OPERegister RUN bit clears)."""
