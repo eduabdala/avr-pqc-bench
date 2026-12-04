@@ -503,8 +503,15 @@ class UsbtmcTransport:
     def query(self, cmd: str, chunk_size: int = 65536) -> str:
         self.write(cmd)
         assert self._fd is not None
-        data = os.read(self._fd, chunk_size)
-        return data.decode("ascii", errors="replace").strip()
+        # A reply is complete only at its terminating newline. One read() can return a
+        # partial message (e.g. just "+1" of a WAVeform:PREamble? reply), so keep reading.
+        buf = bytearray(os.read(self._fd, chunk_size))
+        while not buf.endswith(b"\n"):
+            chunk = os.read(self._fd, chunk_size)
+            if not chunk:
+                break
+            buf.extend(chunk)
+        return bytes(buf).decode("ascii", errors="replace").strip()
 
     def query_binary_block(self, cmd: str, chunk_size: int = 65536) -> bytes:
         """Query an IEEE 488.2 definite-length binary block, looping until complete."""
