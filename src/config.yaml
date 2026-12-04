@@ -53,11 +53,16 @@ phase: "pilot"
 snapshot_code: true   # always freeze code/src_snapshot.tar.gz (~0.4 MB) for full rebuildability
 sut_power_boundary: "full_board_5v_battery_mt3608_shunt_usb_data_only"
 
-# Primary bench instrument: Keysight InfiniiVision DSOX1102G (USBTMC / SCPI)
+# Primary bench instrument: Keysight InfiniiVision MSOX3014T (USBTMC / SCPI)
 # Bench power path: Battery -> MT3608 step-up (S+) -> R_shunt -> Nano Every +5V pin (S-)
 # USB cable has +5V/VCC disconnected (D+, D-, GND only -> zero current leakage via USB).
-# Parallel 2-channel capture (ALL probe GND clips connected ONLY to common GND):
-#   - mode: "highside_vdrop" (default):
+# Parallel capture (ALL probe GND clips connected ONLY to common GND):
+#   - mode: "three_channel" (default; needs a 3+ channel scope):
+#       CH1 -> Nano Every +5V pin (S-, post-shunt)
+#       CH2 -> PA0 / D2 trigger & timing window
+#       CH3 -> S+ (battery regulator / MT3608 output, before R_shunt)
+#       v_shunt(t) = V_CH3(t) - V_CH1(t); I(t) = v_shunt(t) / R_shunt
+#   - mode: "highside_vdrop" (2 channels, constant vdd_v as S+):
 #       CH1 -> Nano Every +5V pin (S-, post-shunt, referenced to common GND)
 #       CH2 -> PA0 / D2 trigger & timing window (replaces logic analyzer)
 #   - mode: "shunt_trigger" (if using a GND-referenced current-sense amp e.g. INA180/INA240):
@@ -65,14 +70,14 @@ sut_power_boundary: "full_board_5v_battery_mt3608_shunt_usb_data_only"
 #   - mode: "diff" (CH1 = S+ MT3608 +5V, CH2 = S- Nano Every +5V, EXT = PA0 trigger)
 oscilloscope:
   enabled: true
-  model: "Keysight InfiniiVision DSOX1102G"
+  model: "Keysight InfiniiVision MSOX3014T"
   device: "/dev/usbtmc0"
-  mode: "highside_vdrop"  # "highside_vdrop" | "shunt_trigger" | "diff"
+  mode: "three_channel"  # "three_channel" | "highside_vdrop" | "shunt_trigger" | "diff"
   shunt_ohm: 10.0         # measured shunt (10x 1 Ohm 1% metal film in series -> ~10.0 Ohm +/-0.32%)
   shunt_gain: 1.0         # voltage gain (1.0 for direct shunt; e.g. 20.0/50.0 for INA180/INA240)
-  vdd_v: 5.30             # measured regulated MT3608 output S+ before shunt (5.30 V -> ~4.90 V at board @ 10 Ohm)
+  vdd_v: 5.30             # nominal S+ (centers CH1/CH3 in three_channel; constant supply in highside_vdrop/shunt_trigger)
   probe_attenuation: 10.0 # probe switch setting (10.0 allows 5V offset at 0.10 V/div; if 1.0, use v_scale_v >= 0.20)
-  v_scale_v: 0.10         # CH1 vertical scale (V/div; 0.10 V/div w/ 10x probe gives 0.80 V HRES span)
+  v_scale_v: 0.10         # CH1/CH3 vertical scale (V/div; 0.10 V/div w/ 10x probe gives 0.80 V HRES span)
   trig_level_v: 2.5       # rising-edge trigger threshold on PA0 (V)
   points: 20000           # waveform points per channel (16-bit WORD HRES)
   shunt_offset_v: 0.0     # optional calibrated zero-current offset (V)

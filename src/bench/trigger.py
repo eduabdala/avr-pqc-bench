@@ -2,7 +2,7 @@
 """trigger.py — CLI to trigger ATmega4809 KEM operations with Keysight DSOX1102G (and optional LA).
 
 Examples:
-    # Single operation with Keysight DSOX1102G energy/power capture:
+    # Single operation with Keysight MSOX3014T energy/power capture:
     python3 src/bench/trigger.py K /dev/ttyACM0 --osc-dev /dev/usbtmc0 --shunt-ohm 10
 
     # Full KEM + encrypted message exchange (K -> E -> D -> M) with DSOX1102G:
@@ -45,7 +45,7 @@ if _SRC_DIR not in sys.path:
     sys.path.insert(0, _SRC_DIR)
 
 from bench.logic_analyzer import SigrokLogicAnalyzer, decode_la_pulses, save_la_csv  # noqa: E402
-from bench.oscilloscope import KeysightDSOX1102G, expected_duration_ms  # noqa: E402
+from bench.oscilloscope import KeysightInfiniiVision, expected_duration_ms  # noqa: E402
 from bench.serial_io import OP_NAMES, open_serial, read_mcu_temp_c, run_single_cmd  # noqa: E402
 
 
@@ -98,7 +98,7 @@ def _print_battery_summary(results: list[dict], repeat: int, seq: list[str], war
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Trigger ATmega4809 KEM commands with Keysight DSOX1102G oscilloscope (and optional LA)."
+        description="Trigger ATmega4809 KEM commands with Keysight MSOX3014T oscilloscope (and optional LA)."
     )
     parser.add_argument("cmd", help="Command: K, E, D, M, P, B (K->E->D), BM (K->E->D->M), or sequence")
     parser.add_argument("port", nargs="?", default="/dev/ttyACM0", help="Serial port (default: /dev/ttyACM0)")
@@ -151,9 +151,9 @@ def main() -> int:
     parser.add_argument("--osc-dev", default=None, help="USBTMC device for Keysight DSOX1102G (e.g. /dev/usbtmc0)")
     parser.add_argument(
         "--osc-mode",
-        choices=("highside_vdrop", "shunt_trigger", "diff"),
-        default="highside_vdrop",
-        help="Scope wiring mode: highside_vdrop (CH1=SUT +5V post-shunt, CH2=PA0), shunt_trigger (amp + PA0), or diff",
+        choices=("three_channel", "highside_vdrop", "shunt_trigger", "diff"),
+        default="three_channel",
+        help="Scope wiring mode: three_channel (CH1=S- post-shunt, CH2=PA0, CH3=S+ pre-shunt), highside_vdrop (CH1=S-, CH2=PA0, constant Vdd), shunt_trigger (amp + PA0), or diff",
     )
     parser.add_argument("--shunt-ohm", type=float, default=10.0, help="Shunt resistor value in Ohms (default: 10.0)")
     parser.add_argument("--shunt-gain", type=float, default=1.0, help="Current-sense voltage gain (default: 1.0)")
@@ -201,9 +201,9 @@ def main() -> int:
         print(f"Error opening {args.port}: {exc}", file=sys.stderr)
         return 1
 
-    scope: KeysightDSOX1102G | None = None
+    scope: KeysightInfiniiVision | None = None
     if args.osc_dev:
-        scope = KeysightDSOX1102G(
+        scope = KeysightInfiniiVision(
             device=args.osc_dev,
             mode=args.osc_mode,
             shunt_ohm=args.shunt_ohm,
@@ -329,7 +329,7 @@ def main() -> int:
                         res.update(osc_metrics)
                         if osc_metrics.get("osc_clipped_samples", 0) > 0:
                             print(
-                                f"[OSC] WARNING: CH1 ADC clipping detected ({osc_metrics['osc_clipped_samples']} samples)! "
+                                f"[OSC] WARNING: CH1/CH3 ADC clipping detected ({osc_metrics['osc_clipped_samples']} samples)! "
                                 "Increase v_scale_v in src/config.yaml.",
                                 file=sys.stderr,
                             )
@@ -341,7 +341,7 @@ def main() -> int:
                             + (f" | id_ref={osc_metrics['id_ref_ms']} ms" if osc_metrics.get("id_ref_ms") is not None else "")
                         )
                     else:
-                        print(f"[OSC] WARNING: DSOX1102G timed out waiting for trigger on {c}", file=sys.stderr)
+                        print(f"[OSC] WARNING: oscilloscope timed out waiting for trigger on {c}", file=sys.stderr)
 
                 results.append(res)
                 if step_idx < total_steps and args.delay > 0:

@@ -13,9 +13,9 @@
 #   snakemake -j1 analysis      # Run only catalog -> prepare -> Quarto/R
 #   snakemake -j1 slides        # Build Marp slides (docs/build/slides/)
 #   snakemake -j1 paper         # Build ACM paper (docs/build/paper/main.pdf)
-#   snakemake -j1 osc_check        # Check USBTMC connection (*IDN?) to Keysight DSOX1102G
-#   snakemake -j1 osc_test         # Run 1-round BM smoke test with Keysight DSOX1102G
-#   snakemake -j1 bench            # Run pilot hardware bench campaign (DSOX1102G)
+#   snakemake -j1 osc_check        # Check USBTMC connection (*IDN?) to Keysight MSOX3014T
+#   snakemake -j1 osc_test         # Run 1-round BM smoke test with Keysight MSOX3014T
+#   snakemake -j1 bench            # Run pilot hardware bench campaign (MSOX3014T)
 #   snakemake -j1 experiment       # Pilot bench campaign + update analysis
 #   snakemake -j1 experiment_final # Archival final campaign (clean git + code/ + SHA256SUMS) + analysis
 #   snakemake -j1 experiment_O0    # Complementary -O0 vs. -O3 bench campaign
@@ -108,7 +108,7 @@ def _bench_make_args(include_phase_and_snap: bool = True) -> str:
         f"PORT={config.get('port', config.get('serial_port', '/dev/ttyACM0'))}",
         f"USE_OSC={_flag01(config.get('use_osc'), OSC_CFG.get('enabled', True))}",
         f"OSC_DEV={config.get('osc_dev', OSC_CFG.get('device', '/dev/usbtmc0'))}",
-        f"OSC_MODE={config.get('osc_mode', OSC_CFG.get('mode', 'highside_vdrop'))}",
+        f"OSC_MODE={config.get('osc_mode', OSC_CFG.get('mode', 'three_channel'))}",
         f"SHUNT_OHM={config.get('shunt_ohm', OSC_CFG.get('shunt_ohm', 10.0))}",
         f"SHUNT_GAIN={config.get('shunt_gain', OSC_CFG.get('shunt_gain', 1.0))}",
         f"VDD_V={config.get('vdd_v', OSC_CFG.get('vdd_v', 5.30))}",
@@ -166,7 +166,7 @@ rule osc_test:
     params:
         port=config.get("port", config.get("serial_port", "/dev/ttyACM0")),
         osc_dev=config.get("osc_dev", OSC_CFG.get("device", "/dev/usbtmc0")),
-        osc_mode=config.get("osc_mode", OSC_CFG.get("mode", "highside_vdrop")),
+        osc_mode=config.get("osc_mode", OSC_CFG.get("mode", "three_channel")),
         shunt_ohm=config.get("shunt_ohm", OSC_CFG.get("shunt_ohm", 10.0)),
         shunt_gain=config.get("shunt_gain", OSC_CFG.get("shunt_gain", 1.0)),
         vdd_v=config.get("vdd_v", OSC_CFG.get("vdd_v", 5.30)),
@@ -218,7 +218,7 @@ rule experiment_O0:
         port=config.get("port", config.get("serial_port", "/dev/ttyACM0")),
         use_osc=_flag01(config.get("use_osc"), OSC_CFG.get("enabled", True)),
         osc_dev=config.get("osc_dev", OSC_CFG.get("device", "/dev/usbtmc0")),
-        osc_mode=config.get("osc_mode", OSC_CFG.get("mode", "highside_vdrop")),
+        osc_mode=config.get("osc_mode", OSC_CFG.get("mode", "three_channel")),
         shunt_ohm=config.get("shunt_ohm", OSC_CFG.get("shunt_ohm", 10.0)),
         shunt_gain=config.get("shunt_gain", OSC_CFG.get("shunt_gain", 1.0)),
         vdd_v=config.get("vdd_v", OSC_CFG.get("vdd_v", 5.30)),

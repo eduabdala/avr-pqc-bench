@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""oscilloscope.py — Keysight InfiniiVision DSOX1102G driver (USBTMC/SCPI) & energy integrator.
+"""oscilloscope.py — Keysight InfiniiVision (MSOX3014T / DSOX1102G) driver (USBTMC/SCPI) & energy integrator.
 
 Talks SCPI directly over the Linux kernel `usbtmc` character device
 (`/dev/usbtmc0`), requiring zero external VISA libraries. Uses High-Resolution
@@ -7,6 +7,14 @@ acquisition (`:ACQuire:TYPE HRESolution`) with 16-bit (`WORD`) waveform transfer
 to maximize vertical precision on millisecond-scale PQC executions.
 
 Supported wiring modes (ALL probe GND clips connect ONLY to common GND):
+  - three_channel (default; requires a 4-channel scope such as the MSOX3014T):
+      CHAN1 -> Nano Every +5V pin (S-, post-shunt)
+      CHAN2 -> TP4 (D2 / PA0 trigger & measurement window)
+      CHAN3 -> S+ (battery regulator / MT3608 output, before R_shunt)
+      Measures the supply live instead of assuming a constant `vdd_v`:
+      v_shunt(t) = (V_CH3(t) - V_CH1(t)) - shunt_offset_v, I(t) = v_shunt(t) / R_shunt,
+      V_SUT(t) = V_CH1(t), P(t) = V_SUT(t) * I(t), E_op = integral(P(t) dt) over the PA0 window.
+
   - highside_vdrop (recommended for MT3608 +5V -> R_shunt -> Nano Every +5V without amp):
       CHAN1 -> Nano Every +5V pin (S-, post-shunt, referenced to common GND)
       CHAN2 -> TP4 (D2 / PA0 trigger & measurement window, referenced to common GND)
@@ -70,6 +78,9 @@ EXPECTED_OP_MS = {
     ("ecdh", "ref", "D"): 7600.0,
     ("ecdh", "ref", "M"): 5.0,
 }
+
+
+MODES = ("three_channel", "highside_vdrop", "shunt_trigger", "diff")
 
 
 @dataclass(frozen=True)
@@ -163,18 +174,8 @@ def _trapezoid(y: list[float], x: list[float]) -> float:
     return total
 
 
-def detect_window_and_id_ref(
-    t: list[float],
-    v_trig: list[float],
-    threshold: float = 2.5,
-) -> tuple[float, float, float | None] | None:
-    """Find [t0, t1] (seconds) and optional ID-pulse clock reference `id_ref_ms` on PA0.
-
-    Uses linear sub-sample interpolation at both rising and falling threshold crossings
-    to eliminate discrete sample-grid quantization steps in latency distributions/QQ-plots.
-    When firmware ID pulses (~1.5..6.0 ms) precede the window, `id_ref_ms` measures the
-    fixed-cycle span from the first ID rising edge to `t0`, tracking internal RC clock drift.
-    """
+def find_pulses(t: list[float], v_trig: list[float], threshold: float = 2.5) -> list[tuple[float, float]]:
+    """Return (t_rise, t_fall) of every HIGH pulse on the PA0 trace, with sub-sample interpolation."""
     pulses: list[tuple[float, float]] = []
     in_high = False
     t_rise = 0.0
@@ -201,6 +202,22 @@ def detect_window_and_id_ref(
         v_prev = vi
     if in_high and t:
         pulses.append((t_rise, t[-1]))
+    return pulses
+
+
+def detect_window_and_id_ref(
+    t: list[float],
+    v_trig: list[float],
+    threshold: float = 2.5,
+) -> tuple[float, float, float | None] | None:
+    """Find [t0, t1] (seconds) and optional ID-pulse clock reference `id_ref_ms` on PA0.
+
+    Uses linear sub-sample interpolation at both rising and falling threshold crossings
+    to eliminate discrete sample-grid quantization steps in latency distributions/QQ-plots.
+    When firmware ID pulses (~1.5..6.0 ms) precede the window, `id_ref_ms` measures the
+    fixed-cycle span from the first ID rising edge to `t0`, tracking internal RC clock drift.
+    """
+    pulses = find_pulses(t, v_trig, threshold)
     if not pulses:
         return None
 
@@ -254,7 +271,7 @@ def integrate_energy_diff(
     lo = t[0] if t_start is None else t_start
     hi = t[n - 1] if t_end is None else t_end
 
-    ts, ps, cur_a, vsut = [], [], [], []
+    ts, ps, cur_a, vsut, vsup = [], [], [], [], []
     for i in range(n):
         ti = t[i]
         if ti < lo or ti > hi:
@@ -266,6 +283,7 @@ def integrate_energy_diff(
         ps.append(p_sut)
         cur_a.append(i_sut)
         vsut.append(v_ch2[i])
+        vsup.append(v_ch1[i])
 
     if len(ts) < 2:
         return {
@@ -275,6 +293,7 @@ def integrate_energy_diff(
             "current_ma_mean": math.nan,
             "current_ma_peak": math.nan,
             "v_sut_v_mean": math.nan,
+            "v_supply_v_mean": math.nan,
             "n_samples": len(ts),
         }
 
@@ -298,6 +317,7 @@ def integrate_energy_diff(
         "current_ma_mean": round(mean_i_a * 1e3, 3),
         "current_ma_peak": round(peak_i_a * 1e3, 3),
         "v_sut_v_mean": round(mean_v, 4),
+        "v_supply_v_mean": round(sum(vsup) / len(vsup), 4),
         "n_samples": len(ts),
     }
 
@@ -389,21 +409,69 @@ def integrate_energy_highside_vdrop(
     return res
 
 
+def integrate_energy_three_channel(
+    t: list[float],
+    v_sut_rail: list[float],
+    v_trig: list[float],
+    v_supply_rail: list[float],
+    shunt_ohm: float,
+    *,
+    trig_threshold_v: float = 2.5,
+    shunt_offset_v: float = 0.0,
+) -> dict:
+    """Latency, id_ref_ms and energy with CH1 = S- (post-shunt), CH2 = PA0, CH3 = S+ (pre-shunt).
+
+    The voltage across the shunt is measured sample by sample (V_CH3 - V_CH1), so supply
+    sag or ripple from the battery regulator no longer biases the current estimate.
+    """
+    found = detect_window_and_id_ref(t, v_trig, threshold=trig_threshold_v)
+    if found is None:
+        return {
+            "window_ms": math.nan,
+            "id_ref_ms": None,
+            "energy_uj": math.nan,
+            "power_mw_mean": math.nan,
+            "current_ma_mean": math.nan,
+            "current_ma_peak": math.nan,
+            "v_sut_v_mean": math.nan,
+            "v_supply_v_mean": math.nan,
+            "n_samples": 0,
+        }
+    t0, t1, id_ref_ms = found
+    res = integrate_energy_diff(
+        t,
+        v_supply_rail,
+        v_sut_rail,
+        shunt_ohm,
+        t_start=t0,
+        t_end=t1,
+        shunt_offset_v=shunt_offset_v,
+    )
+    res["id_ref_ms"] = id_ref_ms
+    return res
+
+
 def save_osc_csv(
     path: str,
     t: list[float],
     ch1: list[float],
     ch2: list[float],
     meta: dict,
+    ch3: list[float] | None = None,
 ) -> None:
-    """Save captured two-channel oscilloscope waveform with metadata header."""
+    """Save captured oscilloscope waveform (2 or 3 channels) with metadata header."""
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     header_kv = ", ".join(f"{k}={v}" for k, v in meta.items())
     with open(path, "w", encoding="utf-8") as fh:
         fh.write(f"# {header_kv}\n")
-        fh.write("t_s,ch1_v,ch2_v\n")
-        for ti, v1, v2 in zip(t, ch1, ch2):
-            fh.write(f"{ti:.9f},{v1:.6f},{v2:.6f}\n")
+        if ch3 is None:
+            fh.write("t_s,ch1_v,ch2_v\n")
+            for ti, v1, v2 in zip(t, ch1, ch2):
+                fh.write(f"{ti:.9f},{v1:.6f},{v2:.6f}\n")
+        else:
+            fh.write("t_s,ch1_v,ch2_v,ch3_v\n")
+            for ti, v1, v2, v3 in zip(t, ch1, ch2, ch3):
+                fh.write(f"{ti:.9f},{v1:.6f},{v2:.6f},{v3:.6f}\n")
 
 
 class UsbtmcTransport:
@@ -461,14 +529,14 @@ class UsbtmcTransport:
         return parse_ieee_block(bytes(buf))
 
 
-class KeysightDSOX1102G:
-    """High-level controller for the Keysight InfiniiVision DSOX1102G oscilloscope."""
+class KeysightInfiniiVision:
+    """High-level controller for Keysight InfiniiVision scopes (MSOX3014T, DSOX1102G; same SCPI set)."""
 
     def __init__(
         self,
         device: str = "/dev/usbtmc0",
         *,
-        mode: str = "shunt_trigger",
+        mode: str = "three_channel",
         shunt_ohm: float = 10.0,
         shunt_gain: float = 1.0,
         vdd_v: float = 5.0,
@@ -478,10 +546,8 @@ class KeysightDSOX1102G:
         points: int = 20000,
         shunt_offset_v: float = 0.0,
     ):
-        if mode not in ("diff", "shunt_trigger", "highside_vdrop"):
-            raise ValueError(
-                f"Unsupported oscilloscope mode '{mode}'; use 'highside_vdrop', 'shunt_trigger', or 'diff'."
-            )
+        if mode not in MODES:
+            raise ValueError(f"Unsupported oscilloscope mode '{mode}'; use one of {', '.join(MODES)}.")
         self.device = device
         self.mode = mode
         self.shunt_ohm = shunt_ohm
@@ -519,7 +585,7 @@ class KeysightDSOX1102G:
         io.write(f":CHANnel1:SCALe {self.v_scale_v}")
         if self.mode == "diff":
             ch1_offset = self.vdd_v
-        elif self.mode == "highside_vdrop":
+        elif self.mode in ("highside_vdrop", "three_channel"):
             # Center CH1 just below Vdd so voltage drops across R_shunt stay inside the 8-div HRES window.
             ch1_offset = self.vdd_v - 2.0 * self.v_scale_v
         else:
@@ -538,6 +604,15 @@ class KeysightDSOX1102G:
             io.write(":CHANnel2:SCALe 2.0")
             io.write(":CHANnel2:OFFSet 2.5")
             trig_src = "CHANnel2"
+
+        if self.mode == "three_channel":
+            # Channel 3: S+ (regulator output, pre-shunt). Same window as CH1 so both fit the HRES span.
+            io.write(":CHANnel3:DISPlay ON")
+            io.write(f":CHANnel3:PROBe {self.probe_attenuation}")
+            io.write(":CHANnel3:COUPling DC")
+            io.write(f":CHANnel3:SCALe {self.v_scale_v}")
+            io.write(f":CHANnel3:OFFSet {ch1_offset}")
+            io.write(":CHANnel4:DISPlay OFF")
 
         # Rising-edge trigger on PA0 (D2)
         io.write(":TRIGger:MODE EDGE")
@@ -592,17 +667,29 @@ class KeysightDSOX1102G:
         io.write(f":TIMebase:RANGe {duration_s:.6g}")
         io.write(":TIMebase:POSition 0")
         io.write(":TRIGger:SWEep AUTO")
-        io.write(":DIGitize CHANnel1,CHANnel2")
+        three = self.mode == "three_channel"
+        io.write(":DIGitize CHANnel1,CHANnel2,CHANnel3" if three else ":DIGitize CHANnel1,CHANnel2")
         io.write(":TRIGger:SWEep NORMal")
 
         t1, v1, pre1, clip1 = self.read_channel(1)
         _, v2, _, clip2 = self.read_channel(2)
+        v3: list[float] = []
+        clip3 = 0
+        if three:
+            _, v3, _, clip3 = self.read_channel(3)
         if not v1:
             return {"status": "empty"}
 
         v1_mean = sum(v1) / len(v1)
         v1_sd = math.sqrt(sum((x - v1_mean) ** 2 for x in v1) / max(1, len(v1) - 1))
-        if self.mode == "highside_vdrop":
+        extra: dict = {}
+        if three:
+            v3_mean = sum(v3) / len(v3)
+            v_sut = v1_mean
+            i_ma = ((v3_mean - v1_mean) - self.shunt_offset_v) / self.shunt_ohm * 1000.0
+            extra["v_ch3_idle_mean_v"] = round(v3_mean, 5)
+            extra["v_supply_idle_v"] = round(v3_mean, 4)
+        elif self.mode == "highside_vdrop":
             v_sut = v1_mean
             i_ma = ((self.vdd_v - v1_mean) - self.shunt_offset_v) / self.shunt_ohm * 1000.0
         elif self.mode == "diff":
@@ -614,7 +701,7 @@ class KeysightDSOX1102G:
             v_sut = self.vdd_v - v_drop
             i_ma = (v_drop / self.shunt_ohm) * 1000.0
         return {
-            "instrument": self.idn or "Keysight DSOX1102G",
+            "instrument": self.idn or "Keysight InfiniiVision",
             "mode": self.mode,
             "duration_s": duration_s,
             "n_samples": len(v1),
@@ -624,7 +711,8 @@ class KeysightDSOX1102G:
             "v_sut_idle_v": round(v_sut, 4),
             "current_ma_idle_mean": round(i_ma, 3),
             "power_mw_idle_mean": round(v_sut * i_ma, 3),
-            "osc_clipped_samples": clip1 + (clip2 if self.mode == "diff" else 0),
+            "osc_clipped_samples": clip1 + (clip2 if self.mode == "diff" else 0) + clip3,
+            **extra,
         }
 
     def fetch_and_integrate(
@@ -635,11 +723,28 @@ class KeysightDSOX1102G:
         csv_out: str | None = None,
         meta: dict | None = None,
     ) -> dict:
-        """Download CH1/CH2 after acquisition, integrate energy, and optionally save CSV."""
+        """Download CH1/CH2(/CH3) after acquisition, integrate energy, and optionally save CSV."""
         t1, v1, pre1, clip1 = self.read_channel(1)
         _, v2, _, clip2 = self.read_channel(2)
+        v3: list[float] | None = None
+        clip3 = 0
+        if self.mode == "three_channel":
+            _, v3, _, clip3 = self.read_channel(3)
 
-        if self.mode == "highside_vdrop":
+        if self.mode == "three_channel":
+            assert v3 is not None
+            metrics = integrate_energy_three_channel(
+                t1,
+                v1,
+                v2,
+                v3,
+                self.shunt_ohm,
+                trig_threshold_v=self.trig_level_v,
+                shunt_offset_v=self.shunt_offset_v,
+            )
+            metrics["t_osc_ms"] = metrics["window_ms"]
+            clipped = clip1 + clip3
+        elif self.mode == "highside_vdrop":
             metrics = integrate_energy_highside_vdrop(
                 t1,
                 v1,
@@ -687,7 +792,7 @@ class KeysightDSOX1102G:
 
         if csv_out:
             full_meta = {
-                "instrument": self.idn or "Keysight DSOX1102G",
+                "instrument": self.idn or "Keysight InfiniiVision",
                 "mode": self.mode,
                 "shunt_ohm": self.shunt_ohm,
                 "vdd_v": self.vdd_v,
@@ -695,7 +800,7 @@ class KeysightDSOX1102G:
                 "clipped_samples": clipped,
                 **(meta or {}),
             }
-            save_osc_csv(csv_out, t1, v1, v2, full_meta)
+            save_osc_csv(csv_out, t1, v1, v2, full_meta, ch3=v3)
         return metrics
 
 
@@ -716,13 +821,70 @@ def expected_duration_ms(
     return base * clk_scale
 
 
+ID_PULSES_BY_OP = {"keygen": 1, "encaps": 2, "decaps": 3, "msgcrypt": 4}
+
+
+def inspect_osc_csv(path: str, threshold: float = 2.5) -> dict:
+    """Diagnose trigger placement in a saved osc_*.csv (columns t_s,ch1_v,ch2_v[,ch3_v]).
+
+    With TIMebase reference LEFT / position 0 the first PA0 rising edge (first ID pulse)
+    must sit at t = 0. Reports where it actually is, how many ID pulses were seen versus
+    the number the firmware emits for that operation, and the idle margin after the window.
+    """
+    meta: dict[str, str] = {}
+    t: list[float] = []
+    ch2: list[float] = []
+    with open(path, encoding="utf-8") as fh:
+        for line in fh:
+            if line.startswith("#"):
+                for kv in line[1:].split(","):
+                    if "=" in kv:
+                        k, v = kv.split("=", 1)
+                        meta[k.strip()] = v.strip()
+            elif line.startswith("t_s"):
+                continue
+            else:
+                parts = line.split(",")
+                t.append(float(parts[0]))
+                ch2.append(float(parts[2]))
+    pulses = find_pulses(t, ch2, threshold)
+    dt = (t[-1] - t[0]) / (len(t) - 1) if len(t) > 1 else math.nan
+    found = detect_window_and_id_ref(t, ch2, threshold)
+    expected_ids = ID_PULSES_BY_OP.get(meta.get("op", ""))
+    n_id = sum(1 for a, b in pulses if 1.5 <= (b - a) * 1000.0 <= 6.0)
+    return {
+        "file": os.path.basename(path),
+        "op": meta.get("op"),
+        "capture_ms": round((t[-1] - t[0]) * 1000.0, 3),
+        "sample_dt_us": round(dt * 1e6, 3),
+        "first_rise_ms": round((pulses[0][0] - t[0]) * 1000.0, 4) if pulses else None,
+        "pulses_seen": len(pulses),
+        "id_pulses_seen": n_id,
+        "id_pulses_expected": expected_ids,
+        "window_start_ms": round((found[0] - t[0]) * 1000.0, 4) if found else None,
+        "window_end_ms": round((found[1] - t[0]) * 1000.0, 4) if found else None,
+        "tail_margin_ms": round((t[-1] - found[1]) * 1000.0, 3) if found else None,
+        "starts_high": bool(ch2 and ch2[0] >= threshold),
+    }
+
+
+# Backward-compatible name used by earlier scripts.
+KeysightDSOX1102G = KeysightInfiniiVision
+
+
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Keysight InfiniiVision DSOX1102G connectivity check")
+    ap = argparse.ArgumentParser(description="Keysight InfiniiVision (MSOX3014T / DSOX1102G) connectivity check")
     ap.add_argument("--device", default="/dev/usbtmc0", help="Linux USBTMC device path (default: /dev/usbtmc0)")
     ap.add_argument("--check", action="store_true", help="Query *IDN? and exit")
+    ap.add_argument("--inspect", nargs="+", metavar="CSV", help="Diagnose trigger placement in saved osc_*.csv files")
     args = ap.parse_args()
 
-    scope = KeysightDSOX1102G(device=args.device)
+    if args.inspect:
+        for path in args.inspect:
+            print(inspect_osc_csv(path))
+        return 0
+
+    scope = KeysightInfiniiVision(device=args.device)
     try:
         idn = scope.connect()
         print(f"[OSC] Connected: {idn}")

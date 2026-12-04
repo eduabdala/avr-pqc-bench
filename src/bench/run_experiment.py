@@ -45,7 +45,7 @@ from bench.firmware import (  # noqa: E402
     hex_flash_bytes,
     query_tool_version,
 )
-from bench.oscilloscope import KeysightDSOX1102G  # noqa: E402
+from bench.oscilloscope import KeysightInfiniiVision  # noqa: E402
 from bench.provenance import (  # noqa: E402
     collect_git_info,
     collect_host_info,
@@ -81,6 +81,7 @@ OBS_FIELDS = [
     "current_ma_mean",
     "current_ma_peak",
     "v_sut_v_mean",
+    "v_supply_v_mean",
     "power_mw_mean",
     "energy_uj",
     "shunt_ohm",
@@ -127,6 +128,7 @@ def _coerce_telemetry_row(row: dict) -> dict:
         "current_ma_mean",
         "current_ma_peak",
         "v_sut_v_mean",
+        "v_supply_v_mean",
         "power_mw_mean",
         "energy_uj",
         "shunt_ohm",
@@ -373,12 +375,12 @@ def main() -> int:
     ap.add_argument("--require-clean-git", action="store_true", help="Abort if git working tree has uncommitted changes (always on for --phase final unless --allow-dirty-git)")
     ap.add_argument("--allow-dirty-git", action="store_true", help="Permit --phase final even with uncommitted changes")
 
-    # Keysight DSOX1102G oscilloscope overrides
+    # Keysight InfiniiVision (MSOX3014T) oscilloscope overrides
     ap.add_argument("--osc-dev", default=None, help="USBTMC device path (default: config.yaml oscilloscope.device)")
-    ap.add_argument("--osc-mode", choices=["highside_vdrop", "shunt_trigger", "diff"], default=None)
+    ap.add_argument("--osc-mode", choices=["three_channel", "highside_vdrop", "shunt_trigger", "diff"], default=None)
     ap.add_argument("--shunt-ohm", type=float, default=None)
     ap.add_argument("--shunt-gain", type=float, default=None)
-    ap.add_argument("--vdd", type=float, default=None, help="Measured regulated supply voltage S+ (V)")
+    ap.add_argument("--vdd", type=float, default=None, help="Nominal S+ voltage (V); only centers CH1/CH3 in three_channel mode, else used as the constant supply")
     ap.add_argument("--osc-probe", type=float, default=None, help="Probe attenuation (default: config.yaml 10.0)")
     ap.add_argument("--osc-vscale", type=float, default=None, help="CH1 vertical scale in V/div (default: config.yaml 0.10)")
     ap.add_argument("--osc-trig-level", type=float, default=None, help="CH2 PA0 trigger threshold in V (default: 2.5)")
@@ -422,7 +424,7 @@ def main() -> int:
     if osc_enabled:
         osc_cfg = {
             "device": args.osc_dev or osc_raw.get("device", "/dev/usbtmc0"),
-            "mode": args.osc_mode or osc_raw.get("mode", "highside_vdrop"),
+            "mode": args.osc_mode or osc_raw.get("mode", "three_channel"),
             "shunt_ohm": args.shunt_ohm if args.shunt_ohm is not None else float(osc_raw.get("shunt_ohm", 10.0)),
             "shunt_gain": args.shunt_gain if args.shunt_gain is not None else float(osc_raw.get("shunt_gain", 1.0)),
             "vdd_v": args.vdd if args.vdd is not None else float(osc_raw.get("vdd_v", 5.30)),
@@ -453,14 +455,14 @@ def main() -> int:
     if osc_cfg:
         if not os.path.exists(osc_cfg["device"]):
             print(
-                f"!! [ERROR] Keysight DSOX1102G not found at {osc_cfg['device']}.\n"
+                f"!! [ERROR] Keysight oscilloscope (MSOX3014T) not found at {osc_cfg['device']}.\n"
                 f"!! Connect the oscilloscope via USB (check `ls /dev/usbtmc*` or `snakemake -j1 osc_check`),\n"
                 f"!! or pass `--no-osc` to run without oscilloscope capture.",
                 file=sys.stderr,
             )
             return 1
         try:
-            probe_scope = KeysightDSOX1102G(device=osc_cfg["device"])
+            probe_scope = KeysightInfiniiVision(device=osc_cfg["device"])
             osc_idn = probe_scope.connect()
             probe_scope.close()
         except OSError as exc:
@@ -613,7 +615,7 @@ def main() -> int:
     print(f">> Serial           : {port}")
     print(
         f">> Oscilloscope     : "
-        + (f"{osc_idn or 'DSOX1102G'} @ {osc_cfg['device']} (mode={osc_cfg['mode']}, R_shunt={osc_cfg['shunt_ohm']} Ohm, Vdd={osc_cfg['vdd_v']} V)" if osc_cfg else "OFF")
+        + (f"{osc_idn or 'MSOX3014T'} @ {osc_cfg['device']} (mode={osc_cfg['mode']}, R_shunt={osc_cfg['shunt_ohm']} Ohm, Vdd={osc_cfg['vdd_v']} V)" if osc_cfg else "OFF")
     )
     print(f">> Logic Analyzer   : " + (f"ON @ {la_cfg['rate_hz'] // 1000} kHz (validation)" if la_cfg else "OFF"))
     print(f"{'=' * 75}\n")
@@ -730,6 +732,7 @@ def main() -> int:
                     "current_ma_mean": item.get("current_ma_mean"),
                     "current_ma_peak": item.get("current_ma_peak"),
                     "v_sut_v_mean": item.get("v_sut_v_mean"),
+                    "v_supply_v_mean": item.get("v_supply_v_mean"),
                     "power_mw_mean": item.get("power_mw_mean"),
                     "energy_uj": item.get("energy_uj"),
                     "shunt_ohm": item.get("shunt_ohm"),

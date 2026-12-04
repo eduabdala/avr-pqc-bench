@@ -8,7 +8,7 @@ Flash ROM de dois KEMs pós-quânticos (**Kyber-512** e **CTRU-Light**) e de um
 baseline clássico (**ECDH secp256r1**, `micro-ecc`) no Arduino Nano Every
 (**ATmega4809**, 8 bits single-core, 20 MHz, 6 KB de SRAM, 48 KB de Flash), com
 janela física de medição no pino GPIO `PA0` (`D2`), instrumentação principal via
-osciloscópio **Keysight InfiniiVision DSOX1102G** (USBTMC/SCPI + shunt de precisão)
+osciloscópio **Keysight InfiniiVision MSOX3014T** (USBTMC/SCPI + shunt de precisão, 3 canais: CH1 pós-shunt, CH2 PA0, CH3 S+ pré-shunt)
 e analisador lógico USB opcional para validação de temporização. O projeto é fatorial completo:
 **algoritmo × implementação (`ref`, `asm`) × otimização (`-O3`, `-Os`) × operação (`keygen`, `encaps`, `decaps`)**.
 
@@ -87,8 +87,8 @@ snakemake -j1 analysis       # Roda apenas o pipeline de dados (analysis/Snakefi
 snakemake -j1 slides         # Gera PDFs e HTMLs dos slides em docs/build/slides/ (make -C docs slides)
 snakemake -j1 sut_figures    # Regenera as figuras vetoriais e o fluxo animado do SUT (make -C docs sut-figures)
 snakemake -j1 paper          # Compila docs/build/paper/main.pdf (make -C docs paper [RESULTS_DIR=...])
-snakemake -j1 osc_check        # Verifica comunicação USBTMC (*IDN?) com o Keysight DSOX1102G
-snakemake -j1 osc_test         # Teste rápido de 1 rodada (K->E->D->M) com o Keysight DSOX1102G
+snakemake -j1 osc_check        # Verifica comunicação USBTMC (*IDN?) com o Keysight MSOX3014T
+snakemake -j1 osc_test         # Teste rápido de 1 rodada (K->E->D->M) com o Keysight MSOX3014T
 snakemake -j1 bench            # Executa coleta piloto na bancada (ATmega4809 + Keysight DSOX1102G)
 snakemake -j1 experiment       # Coleta piloto na bancada + atualiza catálogo e análise
 snakemake -j1 experiment_final # Campanha final arquival (git limpo + code/ + .elf/.map + SHA256SUMS) + análise
