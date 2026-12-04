@@ -575,6 +575,12 @@ class KeysightInfiniiVision:
         return self.idn
 
     def close(self) -> None:
+        """Return the scope to free-running AUTO so the screen keeps updating after the script."""
+        try:
+            self._io.write(":TRIGger:SWEep AUTO")
+            self._io.write(":RUN")
+        except (OSError, AssertionError):
+            pass
         self._io.close()
 
     def configure(self) -> None:
