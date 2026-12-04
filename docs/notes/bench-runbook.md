@@ -62,13 +62,18 @@ The SUT power boundary recorded in `metadata.csv` is **`full_board_5v_battery_mt
    - **Recommended:** **10× `1 Ω 1%` in series (`10.0 Ω ±0.32%`)** with MT3608 trimpot set to **`5.30 V`** at `S+` → `~300 mV` drop across the shunt and `~5.00 V` at the board `+5V` pin (`S-`).
    - *(Alternative: 5× `1 Ω` in series = `5.0 Ω` with `S+ ≈ 5.15 V` → `~150 mV` drop. A single `1 Ω` resistor yields only `~30 mV` over a `5 V` rail and is best paired with a GND-referenced high-side amplifier such as INA180/INA240 using `osc_mode=shunt_trigger`.)*
    - Add a `100 µF` electrolytic + `100 nF` ceramic decoupling capacitor on `S+` (MT3608 output, before the shunt) to smooth the 1.2 MHz switching ripple.
-4. **DSOX1102G vertical offset limit (`10×` vs `1×` probe):**
-   - To center `CH1` around `~5 V` in `highside_vdrop` mode:
-     - **Probe switch `10×`** (`probe_attenuation: 10.0`, default): supports `v_scale_v: 0.10` (`100 mV/div`, offset range ±20 V).
-     - **Probe switch `1×`** (`probe_attenuation: 1.0`): offset range is ±2 V at `≤100 mV/div`, so set **`v_scale_v: 0.20`** (`200 mV/div`, offset range ±25 V).
+4. **DSOX1102G physical setup (rear USB-B, `10×` probe switches & anti-short rule):**
+   - **Rear USB-B (`USB DEVICE`) port:** Connect the Linux host to the **rear-panel square USB-B port** on the Keysight DSOX1102G (not the front USB-A host port).
+   - **Both probe slide switches on `10×`:** Set **both `CH1` and `CH2` probes physically to `10×`** (`osc_probe=10.0`, default). The script configures `:CHANnel1:PROBe 10` and `:CHANnel2:PROBe 10` automatically, and `10×` is required on the DSOX1102G to apply a `~5.1 V` vertical offset at `v_scale_v=0.10` (`100 mV/div`, offset range ±20 V). *(If forced to use `1×` probes, set `osc_probe=1.0 osc_vscale=0.20` on both probes and CLI.)*
+   - **Zero manual front-panel scaling needed:** `oscilloscope.py` automatically configures DC coupling, 16-bit High-Resolution mode (`HRESolution`), vertical scales/offsets, `CH2` rising-edge trigger (`2.5 V`), `SINGLE` capture, and per-operation/per-clock horizontal timebase via SCPI.
+   - **Probe connection table (NEVER clip GND onto `+5V` / `S+` / `S-`):**
+     - `CH1` (yellow) tip → Arduino Nano Every `+5V` pin (`S-`, post-shunt) | `CH1` GND clip → **common GND**
+     - `CH2` (green) tip → Arduino Nano Every `D2` (`PA0`) | `CH2` GND clip → **common GND**
+   - **Charger module (e.g. TP4056) isolation rule:** Charge the 18650 cell to `4.20 V` **before** the session, then **unplug the charger USB/mains cable completely** during measurements so the battery remains galvanically isolated (no mains ground loop or switching noise).
 5. **Multimeter calibration before each campaign:**
-   - Start with a **fully charged battery**.
-   - Measure actual `shunt_ohm` and `vdd_v` (`S+` at MT3608 output) under load, update `src/config.yaml` (or pass via `--config`), and verify `S+` again at the end of the campaign.
+   - Start with a **fully charged battery** (e.g., 18650 3.6 V 2600 mAh at `≥ 4.10 V` under load; check `V_open - V_load < 0.15 V`).
+   - Wait **~2 minutes** powered on for thermal stabilization of the ATmega4809 `OSC20M` internal RC oscillator.
+   - Measure actual `shunt_ohm` and `vdd_v` (`S+` at MT3608 output) under load, pass them via `--config`, and re-check `S+` and `V_bat` at the end of the campaign.
 
 ---
 
@@ -204,5 +209,46 @@ Each block runs `warmup + (iterations / blocks)` rounds, so each configuration e
 1. **Why `blocks = 3..5` (never `1`):** interleaving each configuration across 3–5 randomized blocks breaks confounding between execution time and factor levels, enabling direct block-drift estimation (`block_order`) while using `<0.6%` of the ATmega4809's 10,000-cycle Flash endurance.
 2. **Validating `warmup = 3`:** inspect `mcu_temp_c` and `id_ref_ms` across rounds `1..8` of each pilot block (especially `ctru-light`, where 3 rounds last only ~1.5–2.5 s vs. ~40–85 s for `ecdh`). Increase to `warmup = 5` if `ctru-light` still shows transient clock drift after round 3.
 3. **Validating `iterations` ($N$) from the DSOX1102G pilot:** apply Jain's sample-size formula $n = (100\, z_{0.975}\, s / (r\, \bar{y}))^2$ for **both** latency and `energy_uj` (target precision $r = 1\%$). `N = 30` satisfies CLT and ±1% latency precision; increase `N` (e.g., `50` across `5` blocks) only if energy CV exceeds ~2.5%.
-4. **Battery & disk budget:** a 2-hour final run draws `~150 mAh` from a 3.7 V Li-Ion pack (well inside the MT3608's flat regulation band) and writes `~1.0–1.3 GB` of pure CSV waveforms (`2,160` traces × `20,000` points). Keep `observations.csv`, `metadata.json`, `code/`, `bin/`, and `SHA256SUMS` in Git; archive large raw `osc_*.csv` traces compressed or in a release/Zenodo bundle.
+4. **Battery & disk budget:** a 2-hour final run draws `~150–200 mAh` from a 3.6 V 18650 (2600 mAh) cell (`< 8%` of capacity; even a 5-hour 100-rep run draws only `~400 mAh`, ~15% of capacity, staying well inside the MT3608's flat regulation band) and writes `~1.0–1.3 GB` of pure CSV waveforms (`~3,240` traces × `20,000` points for `30/5/3`, or `~3.0 GB` for `100/5/3`). Keep `observations.csv`, `metadata.csv`, `code/`, `bin/`, and `SHA256SUMS` in Git; archive large raw `osc_*.csv` traces compressed or in a release/Zenodo bundle.
+
+---
+
+## 6. Complete Configurable Parameters Reference (`snakemake --config ...`)
+
+Every experimental factor, workload knob, and instrument parameter can be overridden directly via `snakemake -j1 experiment --config key=value ...` (or `experiment_final` / `bench`):
+
+| Category | Parameter (`--config`) | Default (`src/config.yaml`) | Example / Notes |
+| :--- | :--- | :--- | :--- |
+| **Factors** | `algs` (or `algorithms`) | `kyber512,ctru-light,ecdh` | `algs="kyber512,ctru-light"` (comma-separated subset) |
+| | `variants` | `ref,asm` | `variants="asm"` |
+| | `opts` (or `optimization`) | `Os,O3` | `opts="O3,Os"` or `opts="O3"` (leading `-` optional) |
+| | `clocks` (or `clock_mhz`) | `20` | `clocks="20,10,5"` (ATmega4809 `CLKCTRL` prescaler: `20`, `10`, `5` MHz; auto-scales scope timebase & serial timeout) |
+| **Design (Jain)** | `iterations` | `30` | Measured reps per config (e.g. `30`, `50`, `100`) |
+| | `blocks` | `5` | Randomized Flash blocks per config (`3`–`5` recommended) |
+| | `warmup` | `3` | Extra warm-up rounds per block (saved with `is_warmup=True`) |
+| | `seed` | *(random)* | Fixed integer RNG seed for block schedule replay |
+| **Workload** | `msg_sizes` | `16,32,64` | Balanced randomized `MsgCrypt` sizes in bytes (`1..64`; `msg_sizes=0` disables multi-size and sends 1 fixed `M`) |
+| | `delay` | `0.05` | Pause in seconds between consecutive commands |
+| **DSOX1102G** | `use_osc` | `1` | `1` = enabled, `0` = disabled (LA-only or UART-only) |
+| | `osc_dev` | `/dev/usbtmc0` | Linux USBTMC device node |
+| | `osc_mode` | `highside_vdrop` | `highside_vdrop`, `shunt_trigger`, or `diff` |
+| | `vdd_v` | `5.30` | Multimeter-measured `S+` voltage before shunt (V) |
+| | `shunt_ohm` | `10.0` | Multimeter-measured shunt resistance (Ω) |
+| | `shunt_gain` | `1.0` | Amplifier gain (`1.0` direct shunt; `20.0`/`50.0` for INA180/240) |
+| | `osc_probe` | `10.0` | Physical probe switch attenuation (`10.0` or `1.0`) |
+| | `osc_vscale` | `0.10` | `CH1` vertical scale in V/div (`0.10` for `10×`, `≥0.20` for `1×`) |
+| | `osc_trig_level` | `2.5` | Rising-edge trigger threshold on `CH2` (`PA0`) in V |
+| | `osc_points` | `20000` | Waveform points per channel (`16-bit WORD HRES`) |
+| | `osc_shunt_offset` | `0.0` | Optional zero-current offset calibration (V) |
+| | `save_waveforms` | `1` | `1` = save `raw/osc_*/osc_*.csv`, `0` = save only integrated metrics |
+| **Logic Analyzer** | `use_la` | `0` | `1` = enable FX2LAFW validation capture |
+| | `la_rate` | `1000000` | Sample rate in Hz (`1000000` = 1 MHz) |
+| **Execution** | `port` | `/dev/ttyACM0` | Arduino Nano Every serial port |
+| | `phase` | `pilot` | `pilot`, `final`, or `exploratory` (`experiment_final` forces `final`) |
+| | `tag` | `dsox1102g` | Label appended to campaign directory name |
+| | `notes` | `""` | Free-text operator notes persisted in `metadata.csv` |
+| | `retries` | `3` | Max flash+collect retries per block |
+| | `resume` | `""` | Path to an interrupted campaign directory to resume |
+| | `allow_dirty_git` | `0` | `1` = allow `experiment_final` on a dirty working tree |
+| | `snapshot_code` | `1` | `1` = archive `code/src_snapshot.tar.gz` (always on for `final`) |
 

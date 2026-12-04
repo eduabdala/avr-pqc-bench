@@ -81,6 +81,7 @@ snakemake -j1 clean         # Remove todos os artefatos gerados (preserva códig
 
 ```bash
 snakemake -j1 firmware       # Compila apenas os 12 firmwares bare-metal (.hex) (make -C src firmware)
+snakemake -j1 flash          # Compila e grava um firmware específico via UPDI (--config alg=... variant=... opt=... clock=20)
 snakemake -j1 design         # Gera experiment.csv tidy e aleatorizado em data/results/processed/experiment.csv
 snakemake -j1 analysis       # Roda apenas o pipeline de dados (analysis/Snakefile)
 snakemake -j1 slides         # Gera PDFs e HTMLs dos slides em docs/build/slides/ (make -C docs slides)
@@ -96,7 +97,7 @@ snakemake -j1 experiment_O0    # Campanha complementar sem otimização (-O0 vs.
 
 ### Passo a passo da execução na bancada (sempre dentro do Nix)
 
-O guia completo de montagem elétrica, calibração e auditoria está em [`docs/notes/bench-runbook.md`](docs/notes/bench-runbook.md). Resumo operacional:
+O **roteiro experimental completo em português** (com checklist físico da 18650 + MT3608 em 5,20 V + 10× 1 Ω + Tektronix DMM4020 + Keysight DSOX1102G e todos os comandos via `Snakefile`) está em [`docs/notes/roteiro-experimental.md`](docs/notes/roteiro-experimental.md) (versão técnica em inglês em [`docs/notes/bench-runbook.md`](docs/notes/bench-runbook.md)). Resumo operacional:
 
 1. **Entrar no ambiente Nix** (na raiz do repositório — o flake está em `./src`):
    ```bash

@@ -75,6 +75,7 @@ rule design:
 
 OSC_CFG = config.get("oscilloscope", {})
 LA_CFG = config.get("logic_analyzer", {})
+WL_CFG = config.get("workload", {})
 
 
 def _flag01(val, default):
@@ -83,6 +84,75 @@ def _flag01(val, default):
     if isinstance(val, str):
         return 0 if val.strip().lower() in ("0", "false", "no", "off") else 1
     return int(bool(val))
+
+
+def _csv_param(val, *, strip_dash: bool = False) -> str:
+    if val is None or val == "":
+        return ""
+    if isinstance(val, (list, tuple)):
+        items = [str(x).strip() for x in val if str(x).strip()]
+    else:
+        items = [tok.strip() for tok in str(val).replace(",", " ").split() if tok.strip()]
+    if strip_dash:
+        items = [x.lstrip("-") for x in items]
+    return ",".join(items)
+
+
+def _bench_make_args(include_phase_and_snap: bool = True) -> str:
+    algs_f = _csv_param(config.get("algs") or config.get("algorithms"))
+    vars_f = _csv_param(config.get("variants"))
+    opts_f = _csv_param(config.get("opts") or config.get("optimization"), strip_dash=True)
+    clks_f = _csv_param(config.get("clocks") or config.get("clock_mhz"))
+    msg_sz = _csv_param(config.get("msg_sizes"))
+    kv = [
+        f"PORT={config.get('port', config.get('serial_port', '/dev/ttyACM0'))}",
+        f"USE_OSC={_flag01(config.get('use_osc'), OSC_CFG.get('enabled', True))}",
+        f"OSC_DEV={config.get('osc_dev', OSC_CFG.get('device', '/dev/usbtmc0'))}",
+        f"OSC_MODE={config.get('osc_mode', OSC_CFG.get('mode', 'highside_vdrop'))}",
+        f"SHUNT_OHM={config.get('shunt_ohm', OSC_CFG.get('shunt_ohm', 10.0))}",
+        f"SHUNT_GAIN={config.get('shunt_gain', OSC_CFG.get('shunt_gain', 1.0))}",
+        f"VDD_V={config.get('vdd_v', OSC_CFG.get('vdd_v', 5.30))}",
+        f"OSC_PROBE={config.get('osc_probe', OSC_CFG.get('probe_attenuation', 10.0))}",
+        f"OSC_VSCALE={config.get('osc_vscale', OSC_CFG.get('v_scale_v', 0.10))}",
+        f"OSC_TRIG_LEVEL={config.get('osc_trig_level', OSC_CFG.get('trig_level_v', 2.5))}",
+        f"OSC_POINTS={config.get('osc_points', OSC_CFG.get('points', 20000))}",
+        f"OSC_SHUNT_OFFSET={config.get('osc_shunt_offset', OSC_CFG.get('shunt_offset_v', 0.0))}",
+        f"SAVE_WAVEFORMS={_flag01(config.get('save_waveforms'), OSC_CFG.get('save_waveforms', True))}",
+        f"USE_LA={_flag01(config.get('use_la'), LA_CFG.get('enabled', False))}",
+        f"LA_RATE={config.get('la_rate', LA_CFG.get('rate_hz', 1000000))}",
+        f"ITERATIONS={config.get('iterations', 30)}",
+        f"WARMUP={config.get('warmup', 3)}",
+        f"BLOCKS={config.get('blocks', 5)}",
+        f"SEED={config.get('seed') or ''}",
+        f"TAG={config.get('tag', 'dsox1102g')}",
+        f"ALGS_FILTER={algs_f}",
+        f"VARIANTS_FILTER={vars_f}",
+        f"OPTS_FILTER={opts_f}",
+        f"CLOCKS={clks_f}",
+        f"MSG_SIZES={msg_sz}",
+        f"DELAY={config.get('delay', WL_CFG.get('inter_cmd_delay_s', 0.05))}",
+        f"RETRIES={config.get('retries', 3)}",
+        f"RESUME={config.get('resume', '')}",
+        f"ALLOW_DIRTY_GIT={_flag01(config.get('allow_dirty_git'), False)}",
+    ]
+    if include_phase_and_snap:
+        kv.append(f"PHASE={config.get('phase', 'pilot')}")
+        kv.append(f"SNAPSHOT_CODE={_flag01(config.get('snapshot_code'), True)}")
+    notes = str(config.get("notes") or "").replace('"', '\\"')
+    if notes:
+        kv.append(f'NOTES="{notes}"')
+    return " ".join(kv)
+
+
+rule flash:
+    params:
+        port=config.get("port", config.get("serial_port", "/dev/ttyACM0")),
+        alg=config.get("alg", "kyber512"),
+        variant=config.get("variant", "asm"),
+        opt=str(config.get("opt", "O3")).lstrip("-"),
+        clock_mhz=int(float(config.get("clock", config.get("clock_mhz_test", 20)))),
+    shell:
+        "make -C src flash PORT={params.port} ALG={params.alg} VARIANT={params.variant} OPT={params.opt} CLOCK_MHZ={params.clock_mhz}"
 
 
 rule osc_check:
@@ -99,58 +169,34 @@ rule osc_test:
         osc_mode=config.get("osc_mode", OSC_CFG.get("mode", "highside_vdrop")),
         shunt_ohm=config.get("shunt_ohm", OSC_CFG.get("shunt_ohm", 10.0)),
         shunt_gain=config.get("shunt_gain", OSC_CFG.get("shunt_gain", 1.0)),
-        vdd_v=config.get("vdd_v", OSC_CFG.get("vdd_v", 5.0)),
+        vdd_v=config.get("vdd_v", OSC_CFG.get("vdd_v", 5.20)),
+        osc_probe=config.get("osc_probe", OSC_CFG.get("probe_attenuation", 10.0)),
+        osc_vscale=config.get("osc_vscale", OSC_CFG.get("v_scale_v", 0.10)),
+        osc_trig_level=config.get("osc_trig_level", OSC_CFG.get("trig_level_v", 2.5)),
+        osc_points=config.get("osc_points", OSC_CFG.get("points", 20000)),
+        osc_shunt_offset=config.get("osc_shunt_offset", OSC_CFG.get("shunt_offset_v", 0.0)),
         warmup=config.get("warmup", 3),
         alg=config.get("alg", "kyber512"),
         variant=config.get("variant", "asm"),
         opt=config.get("opt", "-O3"),
+        clock_mhz=int(float(config.get("clock", config.get("clock_mhz_test", 20)))),
     shell:
-        "make -C src osc-test PORT={params.port} OSC_DEV={params.osc_dev} OSC_MODE={params.osc_mode} SHUNT_OHM={params.shunt_ohm} SHUNT_GAIN={params.shunt_gain} VDD_V={params.vdd_v} WARMUP={params.warmup} ALG={params.alg} VARIANT={params.variant} OPT={params.opt}"
+        "make -C src osc-test PORT={params.port} OSC_DEV={params.osc_dev} OSC_MODE={params.osc_mode} SHUNT_OHM={params.shunt_ohm} SHUNT_GAIN={params.shunt_gain} VDD_V={params.vdd_v} OSC_PROBE={params.osc_probe} OSC_VSCALE={params.osc_vscale} OSC_TRIG_LEVEL={params.osc_trig_level} OSC_POINTS={params.osc_points} OSC_SHUNT_OFFSET={params.osc_shunt_offset} WARMUP={params.warmup} ALG={params.alg} VARIANT={params.variant} OPT={params.opt} CLOCK_MHZ={params.clock_mhz}"
 
 
 rule bench:
     params:
-        port=config.get("port", config.get("serial_port", "/dev/ttyACM0")),
-        use_osc=_flag01(config.get("use_osc"), OSC_CFG.get("enabled", True)),
-        osc_dev=config.get("osc_dev", OSC_CFG.get("device", "/dev/usbtmc0")),
-        osc_mode=config.get("osc_mode", OSC_CFG.get("mode", "highside_vdrop")),
-        shunt_ohm=config.get("shunt_ohm", OSC_CFG.get("shunt_ohm", 10.0)),
-        shunt_gain=config.get("shunt_gain", OSC_CFG.get("shunt_gain", 1.0)),
-        vdd_v=config.get("vdd_v", OSC_CFG.get("vdd_v", 5.30)),
-        use_la=_flag01(config.get("use_la"), LA_CFG.get("enabled", False)),
-        la_rate=config.get("la_rate", LA_CFG.get("rate_hz", 1000000)),
-        n=config.get("iterations", 30),
-        warmup=config.get("warmup", 3),
-        seed=config.get("seed") or "",
-        blocks=config.get("blocks", 5),
-        phase=config.get("phase", "pilot"),
-        tag=config.get("tag", "dsox1102g"),
-        snapshot_code=_flag01(config.get("snapshot_code"), True),
+        make_args=_bench_make_args(include_phase_and_snap=True),
     shell:
-        "make -C src bench PORT={params.port} PHASE={params.phase} USE_OSC={params.use_osc} OSC_DEV={params.osc_dev} OSC_MODE={params.osc_mode} SHUNT_OHM={params.shunt_ohm} SHUNT_GAIN={params.shunt_gain} VDD_V={params.vdd_v} USE_LA={params.use_la} LA_RATE={params.la_rate} ITERATIONS={params.n} WARMUP={params.warmup} SEED={params.seed} BLOCKS={params.blocks} SNAPSHOT_CODE={params.snapshot_code} TAG={params.tag}"
+        "make -C src bench {params.make_args}"
 
 
 rule experiment:
     params:
-        port=config.get("port", config.get("serial_port", "/dev/ttyACM0")),
-        use_osc=_flag01(config.get("use_osc"), OSC_CFG.get("enabled", True)),
-        osc_dev=config.get("osc_dev", OSC_CFG.get("device", "/dev/usbtmc0")),
-        osc_mode=config.get("osc_mode", OSC_CFG.get("mode", "highside_vdrop")),
-        shunt_ohm=config.get("shunt_ohm", OSC_CFG.get("shunt_ohm", 10.0)),
-        shunt_gain=config.get("shunt_gain", OSC_CFG.get("shunt_gain", 1.0)),
-        vdd_v=config.get("vdd_v", OSC_CFG.get("vdd_v", 5.30)),
-        use_la=_flag01(config.get("use_la"), LA_CFG.get("enabled", False)),
-        la_rate=config.get("la_rate", LA_CFG.get("rate_hz", 1000000)),
-        n=config.get("iterations", 30),
-        warmup=config.get("warmup", 3),
-        seed=config.get("seed") or "",
-        blocks=config.get("blocks", 5),
-        phase=config.get("phase", "pilot"),
-        tag=config.get("tag", "dsox1102g"),
-        snapshot_code=_flag01(config.get("snapshot_code"), True),
+        make_args=_bench_make_args(include_phase_and_snap=True),
     shell:
         r"""
-        make -C src bench PORT={params.port} PHASE={params.phase} USE_OSC={params.use_osc} OSC_DEV={params.osc_dev} OSC_MODE={params.osc_mode} SHUNT_OHM={params.shunt_ohm} SHUNT_GAIN={params.shunt_gain} VDD_V={params.vdd_v} USE_LA={params.use_la} LA_RATE={params.la_rate} ITERATIONS={params.n} WARMUP={params.warmup} SEED={params.seed} BLOCKS={params.blocks} SNAPSHOT_CODE={params.snapshot_code} TAG={params.tag}
+        make -C src bench {params.make_args}
         make -C src design
         snakemake -s analysis/Snakefile --nolock -j1
         """
@@ -158,23 +204,10 @@ rule experiment:
 
 rule experiment_final:
     params:
-        port=config.get("port", config.get("serial_port", "/dev/ttyACM0")),
-        use_osc=_flag01(config.get("use_osc"), OSC_CFG.get("enabled", True)),
-        osc_dev=config.get("osc_dev", OSC_CFG.get("device", "/dev/usbtmc0")),
-        osc_mode=config.get("osc_mode", OSC_CFG.get("mode", "highside_vdrop")),
-        shunt_ohm=config.get("shunt_ohm", OSC_CFG.get("shunt_ohm", 10.0)),
-        shunt_gain=config.get("shunt_gain", OSC_CFG.get("shunt_gain", 1.0)),
-        vdd_v=config.get("vdd_v", OSC_CFG.get("vdd_v", 5.30)),
-        use_la=_flag01(config.get("use_la"), LA_CFG.get("enabled", False)),
-        la_rate=config.get("la_rate", LA_CFG.get("rate_hz", 1000000)),
-        n=config.get("iterations", 30),
-        warmup=config.get("warmup", 3),
-        seed=config.get("seed") or "",
-        blocks=config.get("blocks", 5),
-        tag=config.get("tag", "dsox1102g"),
+        make_args=_bench_make_args(include_phase_and_snap=False),
     shell:
         r"""
-        make -C src bench-final PORT={params.port} USE_OSC={params.use_osc} OSC_DEV={params.osc_dev} OSC_MODE={params.osc_mode} SHUNT_OHM={params.shunt_ohm} SHUNT_GAIN={params.shunt_gain} VDD_V={params.vdd_v} USE_LA={params.use_la} LA_RATE={params.la_rate} ITERATIONS={params.n} WARMUP={params.warmup} SEED={params.seed} BLOCKS={params.blocks} TAG={params.tag}
+        make -C src bench-final {params.make_args}
         make -C src design
         snakemake -s analysis/Snakefile --nolock -j1
         """

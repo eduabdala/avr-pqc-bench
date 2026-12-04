@@ -699,12 +699,21 @@ class KeysightDSOX1102G:
         return metrics
 
 
-def expected_duration_ms(alg: str, cmd: str, opt: str = "-O3", variant: str = "ref") -> float:
+def expected_duration_ms(
+    alg: str,
+    cmd: str,
+    opt: str = "-O3",
+    variant: str = "ref",
+    clock_mhz: float = 20.0,
+) -> float:
     opt_norm = opt if opt.startswith("-") else f"-{opt}"
     base = EXPECTED_OP_MS.get((alg, variant, cmd))
     if base is None:
         base = EXPECTED_OP_MS.get((alg, "ref", cmd), 1000.0)
-    return base * 3.0 if opt_norm == "-O0" else base
+    if opt_norm == "-O0":
+        base *= 3.0
+    clk_scale = 20.0 / clock_mhz if clock_mhz > 0 else 1.0
+    return base * clk_scale
 
 
 def main() -> int:

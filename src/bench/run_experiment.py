@@ -211,7 +211,9 @@ def run_hardware_collection(
     msg_random = bool(wl.get("msg_random_content", True))
     inter_delay = float(wl.get("inter_cmd_delay_s", 0.05))
 
-    timeout_sec = 35.0 if blk["algorithm"] == "ecdh" else 15.0
+    clk_mhz = float(blk["clock_mhz"])
+    clk_scale = 20.0 / clk_mhz if clk_mhz > 0 else 1.0
+    timeout_sec = (35.0 if blk["algorithm"] == "ecdh" else 15.0) * clk_scale
     if blk["optimization"] == "-O0":
         timeout_sec *= 4
 
@@ -233,6 +235,8 @@ def run_hardware_collection(
         "--variant",
         blk["variant"],
         f"--opt={blk['optimization']}",
+        "--clock-mhz",
+        str(clk_mhz),
         "--timeout",
         str(timeout_sec),
         "--csv-out",
@@ -350,16 +354,20 @@ def main() -> int:
     ap.add_argument("--plan", default=None, help="Existing tidy experiment.csv to execute (default: generate fresh)")
     ap.add_argument("--port", default=None, help="Serial port (default: config.yaml serial_port)")
     ap.add_argument("--alg", choices=["all", "kyber512", "ctru-light", "ecdh"], default=None)
-    ap.add_argument("--variants", nargs="+", default=None)
-    ap.add_argument("--opts", nargs="+", default=None)
-    ap.add_argument("--clocks", nargs="+", type=float, default=None)
+    ap.add_argument("--algs", nargs="+", default=None, help="One or more algorithms (space or comma separated, e.g. kyber512 ctru-light)")
+    ap.add_argument("--variants", nargs="+", default=None, help="Variants to run (e.g. asm ref)")
+    ap.add_argument("--opts", nargs="+", default=None, help="Optimization flags (e.g. O3 Os or -O3 -Os)")
+    ap.add_argument("--clocks", nargs="+", default=None, help="MCU clock frequencies in MHz (20, 10, 5; space or comma separated)")
     ap.add_argument("-n", "--iterations", dest="n", type=int, default=None, help="Measured reps per config")
     ap.add_argument("--blocks", type=int, default=None, help="Flash blocks per config")
     ap.add_argument("--warmup", type=int, default=None, help="Extra warm-up rounds per block (tagged is_warmup=true, separate from -n)")
     ap.add_argument("--seed", type=int, default=None, help="Optional fixed seed (default: random every run)")
+    ap.add_argument("--msg-sizes", nargs="+", default=None, help="MsgCrypt payload sizes in bytes (e.g. 16 32 64; pass 0 for fixed --msg)")
+    ap.add_argument("--no-msg-random", action="store_true", help="Disable random MsgCrypt content (use fixed payload)")
+    ap.add_argument("--delay", type=float, default=None, help="Inter-command delay in seconds (default: config.yaml)")
     ap.add_argument("--phase", choices=["pilot", "final", "exploratory"], default=None, help="Experiment phase (default: config.yaml phase)")
     ap.add_argument("--tag", default="", help="Optional label appended to campaign directory name")
-    ap.add_argument("--notes", default="", help="Optional operator notes recorded in metadata.json")
+    ap.add_argument("--notes", default="", help="Optional operator notes recorded in metadata.csv")
     ap.add_argument("--snapshot-code", dest="snapshot_code", action="store_true", default=None, help="Freeze src/, Snakefile, analysis/ + git diff in exp_dir/code/ (default: config.yaml snapshot_code=true)")
     ap.add_argument("--no-snapshot-code", dest="snapshot_code", action="store_false", help="Disable code/ snapshot (ignored for --phase final)")
     ap.add_argument("--require-clean-git", action="store_true", help="Abort if git working tree has uncommitted changes (always on for --phase final unless --allow-dirty-git)")
@@ -371,6 +379,12 @@ def main() -> int:
     ap.add_argument("--shunt-ohm", type=float, default=None)
     ap.add_argument("--shunt-gain", type=float, default=None)
     ap.add_argument("--vdd", type=float, default=None, help="Measured regulated supply voltage S+ (V)")
+    ap.add_argument("--osc-probe", type=float, default=None, help="Probe attenuation (default: config.yaml 10.0)")
+    ap.add_argument("--osc-vscale", type=float, default=None, help="CH1 vertical scale in V/div (default: config.yaml 0.10)")
+    ap.add_argument("--osc-trig-level", type=float, default=None, help="CH2 PA0 trigger threshold in V (default: 2.5)")
+    ap.add_argument("--osc-points", type=int, default=None, help="Oscilloscope waveform points per channel (default: 20000)")
+    ap.add_argument("--osc-shunt-offset", type=float, default=None, help="Zero-current shunt offset in V (default: 0.0)")
+    ap.add_argument("--no-save-waveforms", action="store_true", help="Skip saving per-op raw/osc_*/osc_*.csv traces")
     ap.add_argument("--no-osc", action="store_true", help="Disable Keysight DSOX1102G capture")
 
     # Optional logic analyzer validation overrides
@@ -411,13 +425,13 @@ def main() -> int:
             "mode": args.osc_mode or osc_raw.get("mode", "highside_vdrop"),
             "shunt_ohm": args.shunt_ohm if args.shunt_ohm is not None else float(osc_raw.get("shunt_ohm", 10.0)),
             "shunt_gain": args.shunt_gain if args.shunt_gain is not None else float(osc_raw.get("shunt_gain", 1.0)),
-            "vdd_v": args.vdd if args.vdd is not None else float(osc_raw.get("vdd_v", 5.0)),
-            "probe_attenuation": float(osc_raw.get("probe_attenuation", 1.0)),
-            "v_scale_v": float(osc_raw.get("v_scale_v", 0.10)),
-            "trig_level_v": float(osc_raw.get("trig_level_v", 2.5)),
-            "points": int(osc_raw.get("points", 20000)),
-            "shunt_offset_v": float(osc_raw.get("shunt_offset_v", 0.0)),
-            "save_waveforms": bool(osc_raw.get("save_waveforms", True)),
+            "vdd_v": args.vdd if args.vdd is not None else float(osc_raw.get("vdd_v", 5.30)),
+            "probe_attenuation": args.osc_probe if args.osc_probe is not None else float(osc_raw.get("probe_attenuation", 10.0)),
+            "v_scale_v": args.osc_vscale if args.osc_vscale is not None else float(osc_raw.get("v_scale_v", 0.10)),
+            "trig_level_v": args.osc_trig_level if args.osc_trig_level is not None else float(osc_raw.get("trig_level_v", 2.5)),
+            "points": args.osc_points if args.osc_points is not None else int(osc_raw.get("points", 20000)),
+            "shunt_offset_v": args.osc_shunt_offset if args.osc_shunt_offset is not None else float(osc_raw.get("shunt_offset_v", 0.0)),
+            "save_waveforms": (not args.no_save_waveforms) and bool(osc_raw.get("save_waveforms", True)),
         }
 
     # Resolve optional logic analyzer config (validation instrument)
@@ -469,13 +483,35 @@ def main() -> int:
         if args.plan:
             plan = read_experiment_csv(args.plan)
         else:
-            algs = None if args.alg in (None, "all") else [args.alg]
+            def _split_tokens(raw_list: list[str] | None) -> list[str] | None:
+                if not raw_list:
+                    return None
+                out: list[str] = []
+                for item in raw_list:
+                    for tok in str(item).replace(",", " ").split():
+                        tok = tok.strip()
+                        if tok:
+                            out.append(tok)
+                return out or None
+
+            algs = _split_tokens(args.algs)
+            if algs is None:
+                algs = None if args.alg in (None, "all") else [args.alg]
+            variants = _split_tokens(args.variants)
+            opts = _split_tokens(args.opts)
+            clocks_raw = _split_tokens(args.clocks)
+            clocks = [float(c) for c in clocks_raw] if clocks_raw else None
+            if clocks:
+                supported_clocks = {20.0, 10.0, 5.0}
+                bad = [c for c in clocks if c not in supported_clocks]
+                if bad:
+                    sys.exit(f"!! Unsupported clock_mhz {bad}: ATmega4809 firmware supports 20, 10, or 5 MHz.")
             plan = build_experiment_plan(
                 cfg,
                 algorithms=algs,
-                variants=args.variants,
-                optimizations=args.opts,
-                clocks=args.clocks,
+                variants=variants,
+                optimizations=opts,
+                clocks=clocks,
                 iterations=args.n,
                 blocks=args.blocks,
                 warmup=args.warmup,
@@ -502,14 +538,18 @@ def main() -> int:
     exp_name = os.path.basename(exp_dir)
 
     wl_raw = dict(cfg.get("workload") or {})
-    wl_msg_sizes = [int(s) for s in (wl_raw.get("msg_sizes") or [])]
+    if args.msg_sizes is not None:
+        raw_sz = [int(tok) for item in args.msg_sizes for tok in str(item).replace(",", " ").split() if tok.strip()]
+        wl_msg_sizes = [] if raw_sz == [0] else raw_sz
+    else:
+        wl_msg_sizes = [int(s) for s in (wl_raw.get("msg_sizes") or [])]
     workload_cfg = {
         "type": wl_raw.get("type", "synthetic_protocol_benchmark"),
         "sequence": wl_raw.get("sequence", "BM"),
         "msg_sizes": wl_msg_sizes,
-        "msg_random_content": bool(wl_raw.get("msg_random_content", True)),
+        "msg_random_content": (not args.no_msg_random) and bool(wl_raw.get("msg_random_content", True)),
         "msg_payload": wl_raw.get("msg_payload", "Sensor Temp: 24.8C"),
-        "inter_cmd_delay_s": float(wl_raw.get("inter_cmd_delay_s", 0.05)),
+        "inter_cmd_delay_s": args.delay if args.delay is not None else float(wl_raw.get("inter_cmd_delay_s", 0.05)),
         "entropy_source": wl_raw.get("entropy_source", "host_os_urandom_outside_window"),
     }
     workload_meta = {

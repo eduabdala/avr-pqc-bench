@@ -140,6 +140,12 @@ def main() -> int:
         help="Implementation variant for tight oscilloscope timebase sizing (default: ref)",
     )
     parser.add_argument("--opt", default="-O3", help="Optimization hint for oscilloscope timebase sizing")
+    parser.add_argument(
+        "--clock-mhz",
+        type=float,
+        default=20.0,
+        help="Target MCU clock frequency in MHz (20, 10, or 5) for oscilloscope timebase and timeout scaling",
+    )
 
     # Keysight InfiniiVision DSOX1102G options (primary instrument)
     parser.add_argument("--osc-dev", default=None, help="USBTMC device for Keysight DSOX1102G (e.g. /dev/usbtmc0)")
@@ -151,8 +157,8 @@ def main() -> int:
     )
     parser.add_argument("--shunt-ohm", type=float, default=10.0, help="Shunt resistor value in Ohms (default: 10.0)")
     parser.add_argument("--shunt-gain", type=float, default=1.0, help="Current-sense voltage gain (default: 1.0)")
-    parser.add_argument("--vdd", type=float, default=5.0, help="Regulated SUT supply voltage in V (default: 5.0)")
-    parser.add_argument("--osc-probe", type=float, default=1.0, help="Probe attenuation factor (default: 1.0)")
+    parser.add_argument("--vdd", type=float, default=5.30, help="Regulated SUT supply voltage in V (default: 5.30)")
+    parser.add_argument("--osc-probe", type=float, default=10.0, help="Probe attenuation factor (default: 10.0)")
     parser.add_argument("--osc-vscale", type=float, default=0.10, help="CH1 vertical scale in V/div (default: 0.10)")
     parser.add_argument("--osc-trig-level", type=float, default=2.5, help="Trigger threshold on PA0 in V (default: 2.5)")
     parser.add_argument("--osc-points", type=int, default=20000, help="Waveform points per channel (default: 20000)")
@@ -178,8 +184,11 @@ def main() -> int:
                 print(f"Error: --msg-sizes values must be in 1..64 B (msg_buf SRAM limit), got {sz}.", file=sys.stderr)
                 return 1
 
+    clk_scale = 20.0 / args.clock_mhz if args.clock_mhz > 0 else 1.0
     if args.timeout <= 10.0 and args.alg == "ecdh":
-        args.timeout = 35.0
+        args.timeout = 35.0 * clk_scale
+    elif args.timeout <= 10.0 and clk_scale > 1.0:
+        args.timeout = 10.0 * clk_scale
 
     total_rounds = args.warmup + args.repeat
     steps_per_round = sum(len(args.msg_sizes) if (c == "M" and args.msg_sizes) else 1 for c in seq)
@@ -289,7 +298,9 @@ def main() -> int:
                     print(f"\n--- [{phase_tag} | Step {step_idx}/{total_steps}: {c} ({OP_NAMES[c]}{sz_tag})] ---")
 
                 if scope is not None and c in ("K", "E", "D", "M"):
-                    scope.arm_single(expected_duration_ms(args.alg, c, args.opt, variant=args.variant))
+                    scope.arm_single(
+                        expected_duration_ms(args.alg, c, args.opt, variant=args.variant, clock_mhz=args.clock_mhz)
+                    )
 
                 res = run_single_cmd(fd, c, args.port, args.baud, args.timeout, state, step_msg, alg=args.alg)
                 if res is None:

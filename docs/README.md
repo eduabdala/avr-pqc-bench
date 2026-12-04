@@ -11,7 +11,8 @@ docs/
 ├── package.json          # Marp CLI dependency and npm scripts
 ├── notes/
 │   ├── 4plot-diagnostics.md
-│   └── bench-runbook.md      # Step-by-step Nix/Snakemake bench execution & wiring guide
+│   ├── bench-runbook.md          # Step-by-step Nix/Snakemake bench execution & wiring guide (EN)
+│   └── roteiro-experimental.md   # Roteiro experimental passo a passo na bancada via Snakefile (PT-BR)
 ├── paper/
 │   ├── acmart.cls
 │   ├── ACM-Reference-Format.bst
