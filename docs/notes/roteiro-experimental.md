@@ -167,7 +167,7 @@ snakemake -j1 osc_test --config \
 - [ ] **Nenhum** aviso `[OSC] WARNING: scope did not report armed`.
 - [ ] **Nenhum** aviso `[OSC] WARNING: CH1/CH3 ADC clipping detected`.
 - [ ] `I_mean` coerente (**`~30–45 mA`**) e positivo.
-- [ ] `id_ref` parecido entre rodadas da mesma operação (mais ou menos `4 ms × nº de pulsos + 5 ms`: K≈9, E≈13, D≈17, M≈21 ms).
+- [ ] `id_ref` **igual** (±0,05 ms) entre rodadas da mesma operação e configuração. O valor absoluto depende do firmware (o `delay_ms_approx` não é calibrado): no `ctru-light asm -Os`, cada pulso de ID leva ~7,6 ms e o intervalo final ~9,5 ms, então K≈17,1, E≈24,7, D≈32,3 e M≈39,9 ms. Se o `id_ref` de M alternar entre 17,1 / 24,7 / 32,3 ms, o osciloscópio está perdendo pulsos de ID (armação atrasada).
 - [ ] Na tela: `CH1` (amarelo) e `CH3` (azul) dentro da tela sem encostar nas bordas; `CH2` (verde) com pulsos de ID + pulso principal voltando a `0 V` antes da borda direita.
 
 Se algum item falhar, veja a **Cola de emergência** no fim deste roteiro antes de seguir.
@@ -221,7 +221,7 @@ python3 src/bench/oscilloscope.py --inspect data/experiments/exp_*_final_safe_ms
 
 Verifique:
 - [ ] `errors_truncated == 0`, `errors_crypto_fail == 0`, `osc_clipped_runs == 0`.
-- [ ] No `--inspect`: `first_rise_ms ≈ 0`, `id_pulses_seen == id_pulses_expected` e `tail_margin_ms > 0`.
+- [ ] No `--inspect`: `pretrigger_ms ≈ 0`, `starts_high == False`, `first_rise_ms ≈ 0`, `id_pulses_seen == id_pulses_expected` e `tail_margin_ms > 0`.
 - [ ] `S+` no multímetro segue em `~5,30 V` e `V_bat` da 18650 está `> 4,05 V`.
 
 ---
@@ -330,5 +330,5 @@ Modos de `osc_mode`: `three_channel` (padrão; `CH1`=`S-`, `CH2`=`PA0`, `CH3`=`S
 | **`CH1/CH3 ADC clipping detected`** | Ponta em `1×` ou `vdd_v` distante de `S+` | Confirmar chavinhas em **`10×`** e `vdd_v` igual ao `S+` do multímetro; se persistir, usar `osc_vscale=0.20` |
 | **`I_mean` negativo** | Pontas de `CH1` e `CH3` trocadas | `CH1` em **`S-`** (pino `+5V` do Arduino) e `CH3` em **`S+`** (saída do MT3608) |
 | **`I_mean` absurdo ou que muda de uma sessão para outra** | Offset entre canais sem calibrar | Refazer a Fase 2.2 (`osc_offset`) e usar o novo `osc_shunt_offset` |
-| **`id_ref` muito diferente entre rodadas da mesma operação** | Trigger capturando a sequência de ID de forma incompleta | Rodar `python3 src/bench/oscilloscope.py --inspect <osc_*.csv>` e conferir `id_pulses_seen` e `first_rise_ms` |
+| **`id_ref` muito diferente entre rodadas da mesma operação** | Osciloscópio armando depois dos primeiros pulsos de ID | `git pull origin main` (o código atual remove o pré-trigger de 10 % e espera a armação); conferir com `python3 src/bench/oscilloscope.py --inspect <osc_*.csv>` (`pretrigger_ms ≈ 0`, `starts_high == False`) |
 | **`Refusing to start archival run with dirty git`** | Arquivo alterado sem commit | Rodar `git status`; se precisar prosseguir no lab, passar `allow_dirty_git=1` |

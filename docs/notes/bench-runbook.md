@@ -148,8 +148,8 @@ Check console output:
 - `KEM validation : OK` and no `[ERROR] ECDH` lines.
 - Every operation (K, E, D, M) prints `[OSC] E_op=...`; no `timed out waiting for trigger` and no `scope did not report armed`.
 - No `[OSC] WARNING: CH1/CH3 ADC clipping detected`.
-- `t_osc` and `id_ref` are reported alongside `E_op`, `I_mean`, `P_mean`, and `id_ref` is stable across rounds of the same operation (≈ `4 ms × n_id + 5 ms`).
-- Saved traces can be checked with `python3 src/bench/oscilloscope.py --inspect <osc_*.csv>` (`first_rise_ms ≈ 0`, `id_pulses_seen == id_pulses_expected`).
+- `t_osc` and `id_ref` are reported alongside `E_op`, `I_mean`, `P_mean`, and `id_ref` is identical (±0.05 ms) across rounds of the same operation and build. Its absolute value depends on the firmware build (`delay_ms_approx` is uncalibrated; ~7.6 ms per ID pulse + ~9.5 ms gap on `ctru-light asm -Os`).
+- Saved traces can be checked with `python3 src/bench/oscilloscope.py --inspect <osc_*.csv>` (`pretrigger_ms ≈ 0`, `starts_high == False`, `id_pulses_seen == id_pulses_expected`).
 
 ### Step 2: Refined MSOX3014T pilot (size `N` and verify warm-up)
 

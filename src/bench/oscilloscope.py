@@ -50,6 +50,9 @@ from dataclasses import dataclass
 # Keysight InfiniiVision 1000 X-Series (DSOX1102G) SCPI constants
 OPER_RUN_BIT = 1 << 3  # :OPERegister:CONDition? bit 3 (1 = running/armed, 0 = stopped)
 OPER_WAIT_TRIG_BIT = 1 << 5  # :OPERegister:CONDition? bit 5 (1 = armed, waiting for trigger)
+# Fraction of the screen left of the trigger with :TIMebase:REFerence LEFT and POSition 0
+# (measured on the MSOX3014T: every saved trace started at -10 % of the range).
+PRETRIGGER_FRACTION = 0.10
 
 # Expected execution durations (ms) per (algorithm, variant, command) used to size
 # the horizontal timebase tightly (maximizing sample-rate & vertical HRES bits).
@@ -219,6 +222,10 @@ def detect_window_and_id_ref(
     fixed-cycle span from the first ID rising edge to `t0`, tracking internal RC clock drift.
     """
     pulses = find_pulses(t, v_trig, threshold)
+    # A pulse already HIGH at the first sample is truncated: its rise and width are unknown,
+    # so it must not be taken as the first ID pulse (it would inflate id_ref_ms).
+    if pulses and v_trig and v_trig[0] >= threshold:
+        pulses = pulses[1:]
     if not pulses:
         return None
 
@@ -660,7 +667,11 @@ class KeysightInfiniiVision:
         self.last_span_s = span_s
         io.write(":STOP")  # leave any stale armed state from a previous missed capture
         io.write(f":TIMebase:RANGe {span_s:.6g}")
-        io.write(":TIMebase:POSition 0")
+        # REFerence LEFT puts the trigger 1 division (10 %) from the left edge, so the scope
+        # first fills a 10 % pre-trigger buffer and ignores edges meanwhile (17 ms for ctru K,
+        # ~2 s for ecdh ref E). Shift the delay by +10 % so the trigger sits on the left edge
+        # and no pre-trigger fill is needed; the record then starts at t = 0 (trigger).
+        io.write(f":TIMebase:POSition {span_s * PRETRIGGER_FRACTION:.6g}")
         io.query("*OPC?")  # wait until the timebase change is applied
         io.query(":TER?")  # clear stale trigger event latch
         io.query(":AER?")  # clear stale arm event latch
@@ -901,6 +912,7 @@ def inspect_osc_csv(path: str, threshold: float = 2.5) -> dict:
         "op": meta.get("op"),
         "capture_ms": round((t[-1] - t[0]) * 1000.0, 3),
         "sample_dt_us": round(dt * 1e6, 3),
+        "pretrigger_ms": round(-t[0] * 1000.0, 3) if t else None,
         "first_rise_ms": round((pulses[0][0] - t[0]) * 1000.0, 4) if pulses else None,
         "pulses_seen": len(pulses),
         "id_pulses_seen": n_id,
