@@ -169,7 +169,7 @@ rule osc_test:
         osc_mode=config.get("osc_mode", OSC_CFG.get("mode", "highside_vdrop")),
         shunt_ohm=config.get("shunt_ohm", OSC_CFG.get("shunt_ohm", 10.0)),
         shunt_gain=config.get("shunt_gain", OSC_CFG.get("shunt_gain", 1.0)),
-        vdd_v=config.get("vdd_v", OSC_CFG.get("vdd_v", 5.20)),
+        vdd_v=config.get("vdd_v", OSC_CFG.get("vdd_v", 5.30)),
         osc_probe=config.get("osc_probe", OSC_CFG.get("probe_attenuation", 10.0)),
         osc_vscale=config.get("osc_vscale", OSC_CFG.get("v_scale_v", 0.10)),
         osc_trig_level=config.get("osc_trig_level", OSC_CFG.get("trig_level_v", 2.5)),

@@ -68,9 +68,9 @@ oscilloscope:
   model: "Keysight InfiniiVision DSOX1102G"
   device: "/dev/usbtmc0"
   mode: "highside_vdrop"  # "highside_vdrop" | "shunt_trigger" | "diff"
-  shunt_ohm: 10.0         # measured shunt (10x 1 Ohm 1% metal film in series -> ~10.0 Ohm)
+  shunt_ohm: 10.0         # measured shunt (10x 1 Ohm 1% metal film in series -> ~10.0 Ohm +/-0.32%)
   shunt_gain: 1.0         # voltage gain (1.0 for direct shunt; e.g. 20.0/50.0 for INA180/INA240)
-  vdd_v: 5.20             # measured regulated MT3608 output S+ before shunt (~5.20 V -> ~4.85-4.95 V at board @ 10 Ohm)
+  vdd_v: 5.30             # measured regulated MT3608 output S+ before shunt (5.30 V -> ~4.90 V at board @ 10 Ohm)
   probe_attenuation: 10.0 # probe switch setting (10.0 allows 5V offset at 0.10 V/div; if 1.0, use v_scale_v >= 0.20)
   v_scale_v: 0.10         # CH1 vertical scale (V/div; 0.10 V/div w/ 10x probe gives 0.80 V HRES span)
   trig_level_v: 2.5       # rising-edge trigger threshold on PA0 (V)

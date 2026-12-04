@@ -97,7 +97,7 @@ snakemake -j1 experiment_O0    # Campanha complementar sem otimização (-O0 vs.
 
 ### Passo a passo da execução na bancada (sempre dentro do Nix)
 
-O **roteiro experimental completo em português** (com checklist físico da 18650 + MT3608 em 5,20 V + 10× 1 Ω + Tektronix DMM4020 + Keysight DSOX1102G e todos os comandos via `Snakefile`) está em [`docs/notes/roteiro-experimental.md`](docs/notes/roteiro-experimental.md) (versão técnica em inglês em [`docs/notes/bench-runbook.md`](docs/notes/bench-runbook.md)). Resumo operacional:
+O **roteiro experimental completo em português** (com checklist físico da 18650 + MT3608 em 5,30 V + 10× 1 Ω + Keysight DSOX1102G e todos os comandos via `Snakefile`) está em [`docs/notes/roteiro-experimental.md`](docs/notes/roteiro-experimental.md) (versão técnica em inglês em [`docs/notes/bench-runbook.md`](docs/notes/bench-runbook.md)). Resumo operacional:
 
 1. **Entrar no ambiente Nix** (na raiz do repositório — o flake está em `./src`):
    ```bash

@@ -2,11 +2,11 @@
 
 Guia operacional completo em português para executar a campanha experimental definitiva do **avr-pqc-bench** utilizando exclusivamente os comandos do **`Snakefile`** na raiz do repositório.
 
-> **Configuração física desta bancada:**
+> **Configuração física desta bancada (validada na mesa):**
 > - **Sistema sob teste (SUT):** Arduino Nano Every (`ATmega4809 @ 20 MHz`, `6 KB SRAM`, `48 KB Flash`)
-> - **Alimentação isolada:** Bateria `18650 (3,6 V 2.600 mAh)` → módulo step-up `MT3608` ajustado em **`S+ ≈ 5,20 V`** → **`10× 1 Ω 1% 1/4 W` em série (`≈ 10,0 Ω`)** → pino `+5V` do Arduino (`S- ≈ 4,85–4,95 V`)
+> - **Alimentação isolada:** Bateria `18650 (3,6 V 2.600 mAh)` → módulo step-up `MT3608` travado em **`S+ = 5,30 V`** (mesmo sob carga!) → **`10× 1 Ω 1% 1/4 W` em série (`10,0 Ω ±0,32%`)** → pino `+5V` do Arduino (**`S- ≈ 4,90 V`**, queda de `400 mV` ≈ `40 mA`)
 > - **Cabo USB do Arduino:** cabo **só dados** (`D+`, `D-`, `GND`; fio vermelho `+5V` desconectado)
-> - **Calibração / Validação:** **Tektronix DMM4020** (5½ dígitos)
+> - **Conferência auxiliar:** multímetro comum
 > - **Instrumento Principal:** **Keysight InfiniiVision DSOX1102G** (USBTMC/SCPI, `mode=highside_vdrop`)
 
 ---
@@ -31,11 +31,11 @@ Guia operacional completo em português para executar a campanha experimental de
 ## Fase 1 — Esquema elétrico e conexões do Keysight DSOX1102G
 
 ```text
-                       S+ (saída regulada do MT3608 ≈ 5,20 V)
+                       S+ (saída regulada do MT3608 = 5,30 V constante)
                                  │
-[18650] ──▶ [MT3608] ────────────┴──[ 10× 1 Ω em série (~10 Ω) ]──┬──▶ [Arduino +5V]
-               │                                                  │
-             [GND]                                          CH1 ponta (S-)
+[18650] ──▶ [MT3608] ────────────┴──[ 10× 1 Ω em série (10,0 Ω) ]──┬──▶ [Arduino +5V (≈ 4,90 V)]
+               │                                                   │
+             [GND]                                           CH1 ponta (S-)
                │
                ├──▶ [Arduino GND] ──▶ Cabo USB só dados (D+, D-, GND; +5V cortado!)
                ├──▶ Garra jacaré GND do CH1
@@ -56,19 +56,18 @@ Guia operacional completo em português para executar a campanha experimental de
 
 ---
 
-## Fase 2 — Calibração metrológica com o Tektronix DMM4020 (5–10 min)
+## Fase 2 — Conferência elétrica rápida antes de começar (3 min)
 
-Antes de rodar qualquer experimento, meça e anote estes valores (eles serão usados nos comandos `snakemake` abaixo e documentam a seção de instrumentação do trabalho):
+Antes de rodar os comandos, confira e anote estes valores com o seu multímetro e com o próprio `CH1` do DSOX1102G:
 
 | Grandeza | Como medir | Valor anotado |
 | :--- | :--- | :--- |
-| **`shunt_ohm`** | **DMM4020 em `4W Ω` (faixa `200 Ω`)**, com 4 cabos (`INPUT HI/LO` + `SENSE HI/LO`) direto nas extremidades dos 10 resistores em série *(com a bateria desligada)* | `______ Ω` *(ex.: `10.042`)* |
-| **`V_bat_inicial`** | **DMM4020 em `20 V DC`** nos polos da 18650 **com o Arduino ligado** (deve marcar `≥ 4,05 V` e cair `< 0,15 V` em relação à bateria desconectada) | `______ V` |
-| **`S+` (DMM4020)** | **DMM4020 em `20 V DC`** entre `S+` (saída do MT3608, **antes** dos 10 resistores) e `GND` com o Arduino ligado | `______ V` *(≈ `5,200 V`)* |
-| **`S+` no `CH1` (`vdd_v`)** | Encoste a ponta **`CH1`** (`10×`) por 5 s em **`S+`** e leia a média DC na tela do DSOX1102G → **use ESTE valor como `vdd_v`** no `snakemake` (cancela o erro de offset DC do próprio osciloscópio!) | `______ V` |
-| **`I_ativo` (DMM4020)** | *(Validação cruzada, 1 min)* Coloque o DMM4020 em **`200 mA DC` em série** com o Arduino, compare com `current_ma_mean` do `osc_test`, e depois **retire o DMM4020 da série** antes da Fase 4 | `______ mA` |
+| **`shunt_ohm`** | `10× 1 Ω 1%` em série tem valor nominal **`10.0 Ω ±0,32%`**. *(Se medir no multímetro comum com a bateria desligada, encoste as pontas do multímetro uma na outra primeiro para descontar a resistência das pontas `R_pontas`: `shunt_ohm = R_lido - R_pontas`.)* | `10.0 Ω` *(ou medido)* |
+| **`V_bat_inicial`** | Multímetro em `20 V DC` nos polos da 18650 **com o Arduino ligado** (deve marcar `≥ 4,05 V`) | `______ V` |
+| **`S+` (multímetro)** | Multímetro em `20 V DC` entre `S+` (saída do MT3608, antes dos resistores) e `GND` com o Arduino ligado | `5,30 V` *(confirmar)* |
+| **`S+` no `CH1` (`vdd_v`)** | Encoste a ponta **`CH1`** (`10×`) por 5 s em **`S+`** e anote a média DC lida na tela do próprio DSOX1102G → **use ESTE valor como `vdd_v`** no `snakemake` (cancela qualquer erro de offset DC entre o multímetro e o osciloscópio!) | `______ V` *(≈ `5,30 V`)* |
 
-Depois de medir `S+` no `CH1`, volte a ponta **`CH1`** para **`S-` (pino `+5V` do Arduino)**. Se desejar, deixe o DMM4020 em modo **`20 V DC` em paralelo entre `S+` e `GND`** (não interfere no circuito e permite acompanhar a estabilidade do MT3608 ao vivo).
+Depois de anotar `S+` no `CH1`, volte a ponta **`CH1`** para **`S-` (pino `+5V` do Arduino, `≈ 4,90 V`)**. Se quiser, pode deixar o multímetro comum em **`20 V DC` em paralelo entre `S+` e `GND`** apenas para observar que o MT3608 segue em `5,30 V`.
 
 ---
 
@@ -110,10 +109,10 @@ snakemake -j1 osc_check
 snakemake -j1 flash --config alg=ctru-light variant=asm opt=-Os clock=20
 
 # 2. Executa 1 rodada completa (K -> E -> D -> M) com captura real no DSOX1102G
-#    (Substitua vdd_v e shunt_ohm pelos valores anotados na Fase 2!)
+#    (Use em vdd_v o valor exato de S+ lido no CH1 na Fase 2!)
 snakemake -j1 osc_test --config \
   alg=ctru-light variant=asm opt=-Os clock=20 \
-  osc_mode=highside_vdrop vdd_v=5.20 shunt_ohm=10.0 \
+  osc_mode=highside_vdrop vdd_v=5.30 shunt_ohm=10.0 \
   osc_probe=10.0 osc_vscale=0.10 warmup=1
 ```
 
@@ -128,7 +127,7 @@ snakemake -j1 flash --config alg=ecdh variant=ref opt=-Os clock=20
 # 2. Executa 1 rodada completa (K -> E -> D -> M) no DSOX1102G
 snakemake -j1 osc_test --config \
   alg=ecdh variant=ref opt=-Os clock=20 \
-  osc_mode=highside_vdrop vdd_v=5.20 shunt_ohm=10.0 \
+  osc_mode=highside_vdrop vdd_v=5.30 shunt_ohm=10.0 \
   osc_probe=10.0 osc_vscale=0.10 warmup=0
 ```
 
@@ -136,7 +135,7 @@ snakemake -j1 osc_test --config \
 
 - [ ] `KEM validation: OK` e `MsgCrypt: OK` nos dois testes (sem erros `TRUNCATED` ou `CRYPTO_FAIL`).
 - [ ] **Nenhum** aviso `[OSC] WARNING: CH1 ADC clipping detected`.
-- [ ] `current_ma_mean` coerente (**`~25–40 mA`**, batendo com o DMM4020) e `v_sut_v_mean` em **`~4,85–4,95 V`**.
+- [ ] `current_ma_mean` coerente (**`~30–45 mA`**, condizente com os `~40 mA` observados na mesa) e `v_sut_v_mean` em **`~4,85–4,95 V`**.
 - [ ] `t_osc` e `id_ref` preenchidos em todas as operações (inclusive no `ecdh ref Encaps` de ~14 s).
 - [ ] Na tela do DSOX1102G: `CH1` (amarelo) bem enquadrado sem encostar nas bordas; `CH2` (verde) com pulsos de ID + pulso principal voltando a `0 V` antes da borda direita.
 
@@ -148,28 +147,27 @@ A execução é dividida em **3 campanhas independentes em ordem crescente de ri
 
 | Etapa | Campanha (`iterations / blocks / warmup`) | Estrutura por configuração | Tempo estimado | Consumo 18650 | Disco (`osc_*.csv`) |
 | :--- | :--- | :--- | :---: | :---: | :---: |
-| **Fases 1–3** | Calibração DMM4020 + `osc_check` + `osc_test` | 2 extremos (`ctru-light` e `ecdh ref`) | ~20 min | ~25 mAh | — |
+| **Fases 1–3** | Conferência no multímetro + `osc_check` + `osc_test` | 2 extremos (`ctru-light` e `ecdh ref`) | ~15 min | ~25 mAh | — |
 | **Fase 4A (SAFE)** | `experiment_final` @ `20 MHz` (`30 / 3 / 2`) | **3 blocos × 10 medidas/bloco = 30 medidas** (+ 2 warm-ups/bloco = 6 warm-ups; 36 flashes) | **~1h25 – 1h40** | ~140 mAh (~5%) | ~0,8 GB |
 | **Fase 4B (ROBUSTA)** | `experiment_final` @ `20 MHz` (`90 / 6 / 2`) *(ou `60 / 6 / 2` se preferir terminar mais cedo)* | **6 blocos × 15 medidas/bloco = 90 medidas** (+ 2 warm-ups/bloco = 12 warm-ups; 72 flashes) | **~4h15 – 4h40** *(~3h10 p/ `60/6/2`)* | ~370 mAh (~14%) | ~2,4 GB |
 | **Fase 6 (Bônus)** | `experiment` PQC @ `20, 10, 5 MHz` (`15 / 3 / 2`) | **3 blocos × 5 medidas/bloco = 15 medidas** por frequência (`kyber512` e `ctru-light`) | **~20 min** | ~30 mAh (~1%) | ~0,4 GB |
-| **Total acumulado** | — | — | **~6h20 – 7h00** *(~5h10 c/ `60/6/2`)* | **~565 mAh (~22% da 18650)** | **~3,6 GB** |
+| **Total acumulado** | — | — | **~6h15 – 6h55** *(~5h05 c/ `60/6/2`)* | **~565 mAh (~22% da 18650)** | **~3,6 GB** |
 
 ---
 
 ## Fase 4A — Campanha SAFE Garantida (`experiment_final`, ~1h25–1h40)
 
-1. Confirme que o **DMM4020 foi retirado da série** (desconectado ou apenas como voltímetro em `S+`).
-2. Confirme `git status` limpo (`experiment_final` exige repositório limpo para garantir rastreabilidade do commit).
-3. Deixe o Arduino ligado na bateria por **2 minutos** (estabilização térmica do oscilador RC `OSC20M`).
-4. Dispare a campanha **SAFE** *(substitua `vdd_v` e `shunt_ohm` pelos seus valores medidos na Fase 2)*:
+1. Confirme `git status` limpo (`experiment_final` exige repositório limpo para garantir rastreabilidade do commit).
+2. Deixe o Arduino ligado na bateria por **2 minutos** (estabilização térmica do oscilador RC `OSC20M`).
+3. Dispare a campanha **SAFE** *(use em `vdd_v` o valor de `S+` lido no `CH1` na Fase 2)*:
 
 ```bash
 snakemake -j1 experiment_final --config \
   iterations=30 blocks=3 warmup=2 \
-  osc_mode=highside_vdrop vdd_v=5.20 shunt_ohm=10.0 \
+  osc_mode=highside_vdrop vdd_v=5.30 shunt_ohm=10.0 \
   osc_probe=10.0 osc_vscale=0.10 \
   tag=safe_dsox1102g_20mhz \
-  notes="SAFE_30x3_18650_2600mAh_MT3608_5.20V_10x1Ohm_DMM4020"
+  notes="SAFE_30x3_18650_2600mAh_MT3608_5.30V_10x1Ohm"
 ```
 
 ### O que a Fase 4A garante em disco
@@ -185,7 +183,7 @@ head -n 35 data/experiments/exp_*_final_safe_dsox1102g_20mhz_*/metadata.csv
 
 Verifique:
 - [ ] `errors_truncated == 0`, `errors_crypto_fail == 0`, `osc_clipped_runs == 0`.
-- [ ] `S+` no DMM4020 continua estável (`≤ 0,010 V` de variação) e `V_bat` da 18650 está `> 4,05 V`.
+- [ ] `S+` no multímetro segue em `5,30 V` e `V_bat` da 18650 está `> 4,05 V`.
 
 ---
 
@@ -198,10 +196,10 @@ Com a **SAFE** 100% garantida e validada em disco, parta para a **ROBUSTA** com 
 # (allow_dirty_git=1 é necessário porque a Fase 4A acabou de gravar dados novos em data/experiments/ e catalog.csv)
 snakemake -j1 experiment_final --config \
   iterations=90 blocks=6 warmup=2 \
-  osc_mode=highside_vdrop vdd_v=5.20 shunt_ohm=10.0 \
+  osc_mode=highside_vdrop vdd_v=5.30 shunt_ohm=10.0 \
   osc_probe=10.0 osc_vscale=0.10 allow_dirty_git=1 \
   tag=robusta_90x6_dsox1102g_20mhz \
-  notes="ROBUSTA_90x6_18650_2600mAh_MT3608_5.20V_10x1Ohm_DMM4020"
+  notes="ROBUSTA_90x6_18650_2600mAh_MT3608_5.30V_10x1Ohm"
 ```
 
 *(Alternativa mais curta caso o relógio esteja apertado: troque apenas `iterations=60` e `tag=robusta_60x6_dsox1102g_20mhz` → **6 blocos × 10 medidas/bloco = 60 medidas/config**, **`~3h00–3h20`**.)*
@@ -214,8 +212,8 @@ snakemake -j1 experiment_final --config \
 
 Logo ao terminar a Fase 4B (ainda com a bateria ligada):
 
-1. Meça no DMM4020 e anote:
-   - **`S+` final:** `______ V` *(ideal: diferença `≤ 0,010 V` em relação ao `S+` inicial)*
+1. Meça no multímetro e anote:
+   - **`S+` final:** `______ V` *(ideal: continua em `5,30 V`)*
    - **`V_bat` final (18650):** `______ V` *(após SAFE + ROBUSTA, deve continuar acima de `~3,90 V`)*
 2. Valide os checksums e os contadores de integridade da campanha ROBUSTA:
 
@@ -243,10 +241,10 @@ Este experimento complementar mede `kyber512` e `ctru-light` nas três frequênc
 snakemake -j1 experiment --config \
   algs="kyber512,ctru-light" clocks="20,10,5" \
   iterations=15 blocks=3 warmup=2 \
-  osc_mode=highside_vdrop vdd_v=5.20 shunt_ohm=10.0 \
+  osc_mode=highside_vdrop vdd_v=5.30 shunt_ohm=10.0 \
   osc_probe=10.0 osc_vscale=0.10 \
   tag=freq_scaling_pqc \
-  notes="PQC_clock_20_10_5MHz_18650_5.20V_10x1Ohm"
+  notes="PQC_clock_20_10_5MHz_18650_5.30V_10x1Ohm"
 ```
 
 ---
@@ -272,7 +270,7 @@ Qualquer parâmetro pode ser passado em `snakemake -j1 experiment --config chave
 | **Fatores (DoE)** | `algs`, `variants`, `opts`, `clocks` | `kyber512,ctru-light,ecdh`, `ref,asm`, `Os,O3`, `20` | `algs="kyber512,ctru-light" clocks="20,10,5"` |
 | **Amostragem** | `iterations`, `blocks`, `warmup`, `seed` | `30`, `5`, `3`, *(aleatória)* | `iterations=30 blocks=3 warmup=2` |
 | **Carga** | `msg_sizes`, `delay` | `16,32,64`, `0.05` | `msg_sizes="16,32,64"` (`0` desativa multi-tamanho) |
-| **DSOX1102G** | `use_osc`, `osc_mode`, `vdd_v`, `shunt_ohm`, `osc_probe`, `osc_vscale`, `osc_points`, `save_waveforms` | `1`, `highside_vdrop`, `5.20`, `10.0`, `10.0`, `0.10`, `20000`, `1` | `vdd_v=5.20 shunt_ohm=10.0 osc_probe=10.0` |
+| **DSOX1102G** | `use_osc`, `osc_mode`, `vdd_v`, `shunt_ohm`, `osc_probe`, `osc_vscale`, `osc_points`, `save_waveforms` | `1`, `highside_vdrop`, `5.30`, `10.0`, `10.0`, `0.10`, `20000`, `1` | `vdd_v=5.30 shunt_ohm=10.0 osc_probe=10.0` |
 | **Analisador Lógico** | `use_la`, `la_rate` | `0`, `1000000` | `use_osc=0 use_la=1 la_rate=1000000` |
 | **Controle** | `port`, `tag`, `notes`, `retries`, `resume`, `allow_dirty_git` | `/dev/ttyACM0`, `dsox1102g`, `""`, `3`, `""`, `0` | `resume=data/experiments/exp_...` |
 
@@ -282,7 +280,7 @@ Qualquer parâmetro pode ser passado em `snakemake -j1 experiment --config chave
 
 | Sintoma | Causa provável | Ação imediata |
 | :--- | :--- | :--- |
-| **Campanha interrompida no meio** (cabo esbarrado, etc.) | Falha física temporária | Retomar exatamente de onde parou sem perder os blocos concluídos:<br>`snakemake -j1 experiment_final --config resume=data/experiments/exp_... vdd_v=5.20 shunt_ohm=10.0` |
+| **Campanha interrompida no meio** (cabo esbarrado, etc.) | Falha física temporária | Retomar exatamente de onde parou sem perder os blocos concluídos:<br>`snakemake -j1 experiment_final --config resume=data/experiments/exp_... vdd_v=5.30 shunt_ohm=10.0 allow_dirty_git=1` |
 | **`/dev/usbtmc0` não encontrado** | Cabo na USB frontal ou osciloscópio desligado | Plugar cabo USB-B na porta **traseira `USB DEVICE`** e conferir `ls /dev/usbtmc*` |
 | **`CH1 ADC clipping detected`** | Ponta `CH1` em `1×` ou `vdd_v` distante de `S+` | Confirmar chavinha em **`10×`** e `vdd_v` lido no `CH1`; se persistir, usar `osc_vscale=0.20` |
 | **`current_ma_mean` negativo ou absurdo** | `CH1` ligado em `S+` (antes do shunt) ou `vdd_v` com offset | Confirmar `CH1` em **`S-`** (pino `+5V` do Arduino) e recalibrar `vdd_v` lendo `S+` no próprio `CH1` |
