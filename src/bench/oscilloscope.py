@@ -572,6 +572,7 @@ class KeysightInfiniiVision:
         self.shunt_offset_v = shunt_offset_v
         self._io = UsbtmcTransport(device)
         self.idn: str = ""
+        self.last_span_s: float = 0.0
 
     def connect(self) -> str:
         self._io.open()
@@ -645,27 +646,35 @@ class KeysightInfiniiVision:
         io.write(":WAVeform:UNSigned ON")
         io.write(":WAVeform:POINts:MODE MAXimum")
 
-    def arm_single(self, expected_ms: float, arm_timeout_s: float = 3.0) -> None:
-        """Size horizontal timebase for the upcoming operation and arm single-shot capture."""
-        # Add margin for ID pulses (~35 ms) + operation duration (~1.3x).
+    def arm_single(self, expected_ms: float, arm_timeout_s: float = 3.0, arm_margin_s: float = 0.15) -> None:
+        """Size horizontal timebase for the upcoming operation and arm single-shot capture.
+
+        Returns only after the scope has latched a fresh arm event plus `arm_margin_s`, so the
+        MCU command (sent right after) cannot fire its PA0 ID pulses before the trigger is live.
+        Bench data on the MSOX3014T showed arming finishing 8-25 ms after the first ID pulse,
+        which lost 1-3 ID pulses on M and the whole K/E/D captures.
+        """
+        io = self._io
+        # Add margin for ID pulses (~40 ms) + operation duration (~1.3x).
         span_s = max(0.01, (expected_ms * 1.35 + 45.0) / 1000.0)
-        self._io.write(f":TIMebase:RANGe {span_s:.6g}")
-        self._io.write(":TIMebase:POSition 0")
-        self._io.query(":TER?")  # clear any stale trigger event flag
-        self._io.write(":SINGle")
-        # Coming out of STOP (after configure() or a completed capture) the MSOX3014T can take
-        # well over 30 ms to arm. If the MCU fires its PA0 pulses before that, the capture is
-        # missed and wait_complete() times out. Block until the scope reports it is armed.
+        self.last_span_s = span_s
+        io.write(":STOP")  # leave any stale armed state from a previous missed capture
+        io.write(f":TIMebase:RANGe {span_s:.6g}")
+        io.write(":TIMebase:POSition 0")
+        io.query("*OPC?")  # wait until the timebase change is applied
+        io.query(":TER?")  # clear stale trigger event latch
+        io.query(":AER?")  # clear stale arm event latch
+        io.write(":SINGle")
         if not self.wait_armed(timeout_s=arm_timeout_s):
-            print("[OSC] WARNING: scope did not report armed (Wait Trig) before the command", file=sys.stderr)
+            print("[OSC] WARNING: scope did not report armed before the command", file=sys.stderr)
+        time.sleep(arm_margin_s)
 
     def wait_armed(self, timeout_s: float = 3.0) -> bool:
-        """Poll :OPERegister:CONDition? until the Wait Trig bit is set (trigger armed)."""
+        """Poll the Arm Event Register (:AER?, latched) until the trigger is armed."""
         deadline = time.perf_counter() + timeout_s
         while time.perf_counter() < deadline:
             try:
-                cond = int(self._io.query(":OPERegister:CONDition?"))
-                if cond & OPER_WAIT_TRIG_BIT:
+                if int(float(self._io.query(":AER?"))) == 1:
                     return True
             except (OSError, ValueError):
                 pass
