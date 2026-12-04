@@ -41,6 +41,7 @@ from __future__ import annotations
 
 import argparse
 import array
+import fcntl
 import math
 import os
 import sys
@@ -486,6 +487,12 @@ def save_osc_csv(
                 fh.write(f"{ti:.9f},{v1:.6f},{v2:.6f},{v3:.6f}\n")
 
 
+# Linux usbtmc ioctls (include/uapi/linux/usb/tmc.h): _IO('[', nr)
+USBTMC_IOCTL_CLEAR = 0x5B02
+USBTMC_IOCTL_ABORT_BULK_IN = 0x5B04
+USBTMC_IOCTL_CLEAR_IN_HALT = 0x5B07
+
+
 class UsbtmcTransport:
     """Minimal Linux /dev/usbtmc* SCPI transport (zero external dependencies)."""
 
@@ -507,6 +514,37 @@ class UsbtmcTransport:
         if self._fd is not None:
             os.close(self._fd)
             self._fd = None
+
+    def clear(self) -> None:
+        """USBTMC device clear: drop any half-sent reply left in the scope's output queue.
+
+        After a USB error (EPROTO) mid-transfer the scope keeps the rest of the old reply
+        queued and every new query times out (ETIMEDOUT) until the queue is cleared.
+        Instrument settings are kept.
+        """
+        if self._fd is None:
+            return
+        for req in (USBTMC_IOCTL_ABORT_BULK_IN, USBTMC_IOCTL_CLEAR_IN_HALT, USBTMC_IOCTL_CLEAR):
+            try:
+                fcntl.ioctl(self._fd, req)
+            except OSError:
+                pass
+
+    def recover(self) -> None:
+        """Device clear, then reopen the character device if the clear did not help."""
+        self.clear()
+        time.sleep(0.2)
+        try:
+            self.write("*CLS")
+            self.query("*OPC?")
+            return
+        except OSError:
+            pass
+        self.close()
+        time.sleep(1.0)
+        self.open()
+        self.clear()
+        time.sleep(0.2)
 
     def write(self, cmd: str) -> None:
         assert self._fd is not None, "USBTMC transport not open"
@@ -581,11 +619,25 @@ class KeysightInfiniiVision:
         self.idn: str = ""
         self.last_span_s: float = 0.0
 
-    def connect(self) -> str:
+    def connect(self, attempts: int = 3) -> str:
+        """Open the device, clear any stale USBTMC transfer from a previous run, query *IDN?."""
         self._io.open()
-        self._io.write("*CLS")
-        self.idn = self._io.query("*IDN?")
-        return self.idn
+        last_exc: OSError | None = None
+        for _ in range(attempts):
+            try:
+                self._io.clear()
+                self._io.write("*CLS")
+                self.idn = self._io.query("*IDN?")
+                return self.idn
+            except OSError as exc:
+                last_exc = exc
+                self._io.recover()
+        assert last_exc is not None
+        raise last_exc
+
+    def recover(self) -> None:
+        """Recover the USB link after a transfer error (keeps the acquired waveform)."""
+        self._io.recover()
 
     def close(self) -> None:
         """Return the scope to free-running AUTO so the screen keeps updating after the script."""
@@ -705,15 +757,32 @@ class KeysightInfiniiVision:
             time.sleep(0.02)
         return False
 
-    def read_channel(self, channel: int) -> tuple[list[float], list[float], WaveformPreamble, int]:
-        """Download full scaled (time_s, volts, preamble, clipped_samples) trace for CHANnel1/2."""
-        self._io.write(f":WAVeform:SOURce CHANnel{channel}")
-        self._io.write(f":WAVeform:POINts {self.points}")
-        pre = WaveformPreamble.parse(self._io.query(":WAVeform:PREamble?"))
-        payload = self._io.query_binary_block(":WAVeform:DATA?")
-        clipped = count_clipped_samples(payload, word_format=True)
-        t, v = scale_waveform(payload, pre, word_format=True)
-        return t, v, pre, clipped
+    def read_channel(
+        self, channel: int, attempts: int = 3
+    ) -> tuple[list[float], list[float], WaveformPreamble, int]:
+        """Download full scaled (time_s, volts, preamble, clipped_samples) trace for CHANnel1/2/3.
+
+        The scope is stopped after a single-shot capture, so the same record can be re-read
+        after a USB transfer error (EPROTO / timeout) once the link has been cleared.
+        """
+        last_exc: Exception | None = None
+        for attempt in range(1, attempts + 1):
+            try:
+                self._io.write(f":WAVeform:SOURce CHANnel{channel}")
+                self._io.write(f":WAVeform:POINts {self.points}")
+                pre = WaveformPreamble.parse(self._io.query(":WAVeform:PREamble?"))
+                payload = self._io.query_binary_block(":WAVeform:DATA?")
+                if len(payload) != 2 * pre.points:
+                    raise ValueError(f"CH{channel}: got {len(payload)} B, expected {2 * pre.points} B")
+                clipped = count_clipped_samples(payload, word_format=True)
+                t, v = scale_waveform(payload, pre, word_format=True)
+                return t, v, pre, clipped
+            except (OSError, ValueError) as exc:
+                last_exc = exc
+                print(f"[OSC] WARNING: CH{channel} read failed ({exc}); recovering, attempt {attempt}/{attempts}", file=sys.stderr)
+                self._io.recover()
+        assert last_exc is not None
+        raise last_exc
 
     def capture_baseline_idle(self, duration_s: float = 0.05) -> dict:
         """Capture a short untriggered baseline while the SUT is idle in uart_rx()."""

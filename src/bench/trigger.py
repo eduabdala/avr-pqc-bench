@@ -262,6 +262,7 @@ def main() -> int:
 
     results: list[dict] = []
     state: dict = {}
+    osc_failures = 0  # consecutive oscilloscope transfer failures
     sys_rng = random.SystemRandom()
     try:
         step_idx = 0
@@ -297,10 +298,19 @@ def main() -> int:
                     sz_tag = f" {len(step_msg)}B" if (c == "M" and args.msg_sizes) else ""
                     print(f"\n--- [{phase_tag} | Step {step_idx}/{total_steps}: {c} ({OP_NAMES[c]}{sz_tag})] ---")
 
+                armed = False
                 if scope is not None and c in ("K", "E", "D", "M"):
-                    scope.arm_single(
-                        expected_duration_ms(args.alg, c, args.opt, variant=args.variant, clock_mhz=args.clock_mhz)
-                    )
+                    try:
+                        scope.arm_single(
+                            expected_duration_ms(args.alg, c, args.opt, variant=args.variant, clock_mhz=args.clock_mhz)
+                        )
+                        armed = True
+                    except (OSError, ValueError) as exc:
+                        osc_failures += 1
+                        print(f"[OSC] WARNING: could not arm scope for {c} ({exc}); recovering", file=sys.stderr)
+                        if osc_failures >= 3:
+                            raise
+                        scope.recover()
 
                 res = run_single_cmd(fd, c, args.port, args.baud, args.timeout, state, step_msg, alg=args.alg)
                 if res is None:
@@ -309,42 +319,52 @@ def main() -> int:
                 if mcu_temp_c is not None:
                     res["mcu_temp_c"] = mcu_temp_c
 
-                if scope is not None and c in ("K", "E", "D", "M"):
-                    # The MCU has already replied, so the PA0 window is over: the capture only needs
-                    # the rest of its time span. Waiting the full serial timeout on a miss wastes ~15 s.
-                    if scope.wait_complete(timeout_s=scope.last_span_s + 2.0):
-                        op_tag = f"M_{len(step_msg)}B" if (c == "M" and args.msg_sizes) else c
-                        csv_path = os.path.join(args.osc_dir, f"{csv_prefix}_{op_tag}.csv") if args.osc_dir else None
-                        osc_metrics = scope.fetch_and_integrate(
-                            window_ms=res["t_exec_ms"] if args.osc_mode == "diff" else None,
-                            csv_out=csv_path,
-                            meta={
-                                "alg": args.alg,
-                                "variant": args.variant,
-                                "opt": args.opt,
-                                "op": OP_NAMES[c],
-                                "payload_bytes": len(step_msg) if c == "M" else res.get("payload_bytes", 0),
-                                "round": r_idx,
-                                "is_warmup": is_warmup,
-                            },
-                        )
-                        res.update(osc_metrics)
-                        if osc_metrics.get("osc_clipped_samples", 0) > 0:
-                            print(
-                                f"[OSC] WARNING: CH1/CH3 ADC clipping detected ({osc_metrics['osc_clipped_samples']} samples)! "
-                                "Increase v_scale_v in src/config.yaml.",
-                                file=sys.stderr,
+                if scope is not None and c in ("K", "E", "D", "M") and armed:
+                    try:
+                        # The MCU has already replied, so the PA0 window is over: the capture only needs
+                        # the rest of its time span. Waiting the full serial timeout on a miss wastes ~15 s.
+                        if scope.wait_complete(timeout_s=scope.last_span_s + 2.0):
+                            op_tag = f"M_{len(step_msg)}B" if (c == "M" and args.msg_sizes) else c
+                            csv_path = os.path.join(args.osc_dir, f"{csv_prefix}_{op_tag}.csv") if args.osc_dir else None
+                            osc_metrics = scope.fetch_and_integrate(
+                                window_ms=res["t_exec_ms"] if args.osc_mode == "diff" else None,
+                                csv_out=csv_path,
+                                meta={
+                                    "alg": args.alg,
+                                    "variant": args.variant,
+                                    "opt": args.opt,
+                                    "op": OP_NAMES[c],
+                                    "payload_bytes": len(step_msg) if c == "M" else res.get("payload_bytes", 0),
+                                    "round": r_idx,
+                                    "is_warmup": is_warmup,
+                                },
                             )
-                        print(
-                            f"[OSC] E_op={osc_metrics['energy_uj']} uJ | "
-                            f"I_mean={osc_metrics['current_ma_mean']} mA | "
-                            f"P_mean={osc_metrics['power_mw_mean']} mW"
-                            + (f" | t_osc={osc_metrics['t_osc_ms']} ms" if osc_metrics["t_osc_ms"] is not None else "")
-                            + (f" | id_ref={osc_metrics['id_ref_ms']} ms" if osc_metrics.get("id_ref_ms") is not None else "")
-                        )
-                    else:
-                        print(f"[OSC] WARNING: oscilloscope timed out waiting for trigger on {c}", file=sys.stderr)
-
+                            res.update(osc_metrics)
+                            if osc_metrics.get("osc_clipped_samples", 0) > 0:
+                                print(
+                                    f"[OSC] WARNING: CH1/CH3 ADC clipping detected ({osc_metrics['osc_clipped_samples']} samples)! "
+                                    "Increase v_scale_v in src/config.yaml.",
+                                    file=sys.stderr,
+                                )
+                            print(
+                                f"[OSC] E_op={osc_metrics['energy_uj']} uJ | "
+                                f"I_mean={osc_metrics['current_ma_mean']} mA | "
+                                f"P_mean={osc_metrics['power_mw_mean']} mW"
+                                + (f" | t_osc={osc_metrics['t_osc_ms']} ms" if osc_metrics["t_osc_ms"] is not None else "")
+                                + (f" | id_ref={osc_metrics['id_ref_ms']} ms" if osc_metrics.get("id_ref_ms") is not None else "")
+                            )
+                        else:
+                            print(f"[OSC] WARNING: oscilloscope timed out waiting for trigger on {c}", file=sys.stderr)
+                        osc_failures = 0
+                    except (OSError, ValueError) as exc:
+                        # One bad USB transfer must not abort the whole block: keep the UART/stack
+                        # data for this op, recover the link and continue. Give up (block retry)
+                        # only if the scope stays unreachable.
+                        osc_failures += 1
+                        print(f"[OSC] WARNING: capture lost on {c} ({exc}); continuing without energy for this op", file=sys.stderr)
+                        if osc_failures >= 3:
+                            raise
+                        scope.recover()
                 results.append(res)
                 if step_idx < total_steps and args.delay > 0:
                     time.sleep(args.delay)
