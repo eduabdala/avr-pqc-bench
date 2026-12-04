@@ -1,0 +1,6 @@
+commit: ebd58858ae2ecba622b7e9f8cbf52402fe610314
+branch: main
+dirty: True
+
+# git status --porcelain
+?? data/experiments/exp_20261204_122739_final_safe_msox3014t_20mhz_7994/

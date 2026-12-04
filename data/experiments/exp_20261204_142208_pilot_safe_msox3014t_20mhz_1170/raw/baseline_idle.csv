@@ -1,0 +1,2 @@
+instrument,mode,duration_s,n_samples,sample_rate_hz,v_ch1_idle_mean_v,v_ch1_idle_sd_v,v_sut_idle_v,current_ma_idle_mean,power_mw_idle_mean,osc_clipped_samples,v_ch3_idle_mean_v,v_supply_idle_v
+"KEYSIGHT TECHNOLOGIES,MSO-X 3014T,MY57250661,07.60.2023080430",three_channel,0.05,19530,390625.0,4.9032,0.00115,4.9032,36.464,178.793,0,5.26784,5.2678

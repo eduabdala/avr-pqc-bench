@@ -1,0 +1,3 @@
+
+--- STDERR ---
+[OSC] ERROR initializing /dev/usbtmc0: [Errno 110] Connection timed out

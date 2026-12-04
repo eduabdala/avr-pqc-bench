@@ -1,0 +1,90 @@
+# ============================================================
+# config.yaml — Experiment factor matrix and bench parameters.
+# Single source of truth consumed by src/bench/design.py and
+# src/bench/run_experiment.py.
+# ============================================================
+
+# Experimental factors (independent variables)
+algorithms:
+  - kyber512
+  - ctru-light
+  - ecdh          # classical baseline
+
+variants:         # implementation: reference C vs. AVR assembly
+  - ref
+  - asm
+
+clock_mhz:
+  - 20
+
+optimization:
+  - "-Os"
+  - "-O3"
+
+operations:
+  - keygen
+  - encaps
+  - decaps
+
+# Design of experiments (randomized complete block plan -> experiment.csv)
+design: full      # "full" (pyDOE3 fullfact) or "fracfact" (needs fraction_generator)
+# fraction_generator: "a b c abc"   # only for design: fracfact (2-level only)
+iterations: 30    # measured experimental repetitions per configuration (split across blocks)
+blocks: 5         # Flash blocks per configuration (shuffled across all configs)
+warmup: 3         # extra warm-up rounds per block (recorded with is_warmup=true, filtered in analysis)
+seed: null        # null = draw a fresh random seed on every run (logged in experiment.csv)
+
+# Bench serial transport
+serial_port: "/dev/ttyACM0"
+baud: 115200
+
+# Formal workload specification (Raj Jain, Ch. 4–5)
+workload:
+  type: "synthetic_protocol_benchmark"
+  sequence: "BM"                    # K -> E -> D -> M (ephemeral session with end-to-end validation)
+  msg_sizes: [16, 32, 64]           # balanced randomized payload levels per round (<= 64 B msg_buf SRAM limit)
+  msg_random_content: true          # fresh random printable ASCII content per M (verifies no stale buffer)
+  msg_payload: "Sensor Temp: 24.8C" # fallback fixed payload if msg_sizes is empty
+  inter_cmd_delay_s: 0.05           # fixed pause between consecutive commands (MCU idle in uart_rx)
+  entropy_source: "host_os_urandom_outside_window"
+
+# Experiment phase and provenance defaults ("pilot" for calibration, "final" for archival run)
+phase: "pilot"
+snapshot_code: true   # always freeze code/src_snapshot.tar.gz (~0.4 MB) for full rebuildability
+sut_power_boundary: "full_board_5v_battery_mt3608_shunt_usb_data_only"
+
+# Primary bench instrument: Keysight InfiniiVision MSOX3014T (USBTMC / SCPI)
+# Bench power path: Battery -> MT3608 step-up (S+) -> R_shunt -> Nano Every +5V pin (S-)
+# USB cable has +5V/VCC disconnected (D+, D-, GND only -> zero current leakage via USB).
+# Parallel capture (ALL probe GND clips connected ONLY to common GND):
+#   - mode: "three_channel" (default; needs a 3+ channel scope):
+#       CH1 -> Nano Every +5V pin (S-, post-shunt)
+#       CH2 -> PA0 / D2 trigger & timing window
+#       CH3 -> S+ (battery regulator / MT3608 output, before R_shunt)
+#       v_shunt(t) = V_CH3(t) - V_CH1(t); I(t) = v_shunt(t) / R_shunt
+#   - mode: "highside_vdrop" (2 channels, constant vdd_v as S+):
+#       CH1 -> Nano Every +5V pin (S-, post-shunt, referenced to common GND)
+#       CH2 -> PA0 / D2 trigger & timing window (replaces logic analyzer)
+#   - mode: "shunt_trigger" (if using a GND-referenced current-sense amp e.g. INA180/INA240):
+#       CH1 -> amplifier output (V_out = shunt_gain * I * R_shunt), CH2 -> PA0 / D2
+#   - mode: "diff" (CH1 = S+ MT3608 +5V, CH2 = S- Nano Every +5V, EXT = PA0 trigger)
+oscilloscope:
+  enabled: true
+  model: "Keysight InfiniiVision MSOX3014T"
+  device: "/dev/usbtmc0"
+  mode: "three_channel"  # "three_channel" | "highside_vdrop" | "shunt_trigger" | "diff"
+  shunt_ohm: 10.0         # measured shunt (10x 1 Ohm 1% metal film in series -> ~10.0 Ohm +/-0.32%)
+  shunt_gain: 1.0         # voltage gain (1.0 for direct shunt; e.g. 20.0/50.0 for INA180/INA240)
+  vdd_v: 5.30             # nominal S+ (centers CH1/CH3 in three_channel; constant supply in highside_vdrop/shunt_trigger)
+  probe_attenuation: 10.0 # probe switch setting (10.0 allows 5V offset at 0.10 V/div; if 1.0, use v_scale_v >= 0.20)
+  v_scale_v: 0.10         # CH1/CH3 vertical scale (V/div; 0.10 V/div w/ 10x probe gives 0.80 V HRES span)
+  trig_level_v: 2.5       # rising-edge trigger threshold on PA0 (V)
+  points: 20000           # waveform points per channel (16-bit WORD HRES)
+  shunt_offset_v: 0.0     # optional calibrated zero-current offset (V)
+  save_waveforms: true    # persist per-operation pure CSV raw/osc_*/osc_*.csv traces
+
+# Optional validation instrument: USB logic analyzer (sigrok-cli)
+logic_analyzer:
+  enabled: false
+  rate_hz: 1000000        # 1 MHz (1 us resolution) when enabled for cross-validation
+  driver: "fx2lafw"
