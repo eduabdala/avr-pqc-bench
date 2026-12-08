@@ -23,12 +23,13 @@ jobs:
             experimental-features = nix-command flakes
           github_access_token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Executar pipeline completo (firmwares, análise, slides e paper)
+      - name: Executar pipeline completo (firmwares, análise, slides e papers EN/PT)
         run: |
           nix develop ./src --command bash -euo pipefail -c '
             snakemake -j1
             snakemake -j1 slides
             snakemake -j1 paper
+            snakemake -j1 paper_pt
           '
 
       - name: Publicar relatório de análise (HTML)
@@ -47,11 +48,11 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
-      - name: Publicar paper (PDF)
+      - name: Publicar papers EN e PT (PDF)
         uses: actions/upload-artifact@v6
         with:
           name: paper-pdf
-          path: docs/build/paper/main.pdf
+          path: docs/build/paper/*.pdf
           if-no-files-found: error
           retention-days: 90
 

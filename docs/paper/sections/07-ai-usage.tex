@@ -1,31 +1,54 @@
 \section{Use of AI Tools}
 \label{sec:ia}
-This section addresses requirement 5.3 of the course specification.
+In accordance with Section~5.3 of the course specification, we transparently
+document all use of artificial intelligence tools in this project.
 
-\paragraph{Agents and usage conditions} Kiro (agentic IDE, Claude Opus model)
-and Antigravity (Google DeepMind), used in assisted pair-programming mode on
-the repository for author-directed tasks.
+\paragraph{1. Agents identified}
+Kiro (agentic IDE with Claude Opus) during early setup and Antigravity (Google
+DeepMind agentic assistant) during instrumentation, statistical auditing,
+debugging, and final reporting.
 
-\paragraph{Provided context} The full repository (firmware, scripts, and raw
-data under \texttt{data/experiments/}) and the course requirement document.
+\paragraph{2. Conditions of use}
+Interactive step-by-step pair-programming under explicit human direction and
+approval for every code edit, hardware command, and Git commit (no autonomous
+unsupervised execution on physical hardware or unattended submissions).
 
-\paragraph{Workflow} Author request $\rightarrow$ agent proposal and
-implementation $\rightarrow$ human review of changes and re-execution
-$\rightarrow$ repository integration.
+\paragraph{3. Context and data provided}
+The repository source code (C/AVR assembly firmware, Python bench scripts,
+Nix flake, Snakemake/Makefiles, Quarto/R analysis), raw bench CSV/JSON datasets
+under \texttt{data/experiments/}, bench console logs, multimeter readings, and
+the course specification/materials in \texttt{context/}.
 
-\paragraph{Human verification}
-Manual cross-checking of means and confidence intervals from the analysis
-notebook against raw JSON telemetry files in \texttt{data/experiments/}; visual
-inspection of every distribution and residual plot; verification of stack and
-Flash footprints against ELF memory maps; on-board bench validation of shared
-secret agreement in KEM runs; and critical review of all prose, equations, and
-technical interpretations in this report.
+\paragraph{4. Methodology and acceptance criteria}
+Iterative workflow: \emph{author specification/problem report $\rightarrow$
+agent diagnosis and proposed patch $\rightarrow$ human physical bench testing
+and critical review $\rightarrow$ acceptance, revision, or rejection $\rightarrow$
+versioned commit}. Proposals were accepted only when they passed syntax/unit
+tests, respected Raj Jain's experimental controls, matched datasheet electrical
+constraints, and produced physically consistent bench measurements; unsupported
+assumptions (such as initial misattribution of CTRU-Light bimodality before
+inspecting \texttt{randombytes.c}, or mistaking ECDH secp256r1 for X25519) were
+explicitly rejected and corrected.
 
-\paragraph{AI-assisted artifacts} Design review; separation of simulated and
-bench data in \texttt{run\_experiment.py}; debugging of test scripts
-(\texttt{trigger.py}) and resolving the reference C ECDH timeout; diagnosing
-the CTRU-Light Flash overflow; \texttt{catalog.py} and \texttt{prepare.py};
-the \texttt{analise.qmd} notebook (R code and draft interpretation); TikZ
-figure export for the ACM template; formatting this paper in the ACM template
-and drafting Sections~\ref{sec:intro} to~\ref{sec:concl}; and preparing the
-midterm and final slide decks.
+\paragraph{5. Human verification and validation}
+All hardware wiring (18650 cell, MT3608 boost rail, $10\times 1\,\Omega$ shunt,
+data-only USB, Keysight MSO-X~3014T three-channel probes) and all physical
+campaigns were executed directly by the author on real bench hardware. Every
+numerical claim, confidence interval, energy integral, and memory footprint was
+cross-checked against raw CSV files (\texttt{observations.csv},
+\texttt{baseline\_idle.csv}, \texttt{build\_sizes.csv}, \texttt{metadata.csv}),
+oscilloscope waveforms, ELF memory maps, and 100\% on-board shared-secret
+validation checks.
+
+\paragraph{6. Explicit attribution of AI-assisted artifacts}
+AI assistance was used for: refactoring \texttt{src/bench/} modules
+(\texttt{design.py}, \texttt{oscilloscope.py}, \texttt{trigger.py},
+\texttt{run\_experiment.py}, \texttt{provenance.py}); diagnosing and patching
+the \texttt{micro-ecc} AVR inline-assembly clobber bug, \texttt{rng\_glue.c}
+entropy routing, UART pacing, and ATmega4809 \texttt{ADC0} temperature
+sampling; structuring \texttt{Snakefile}, \texttt{src/Makefile}, and CI
+workflows; expanding the Quarto/R analysis notebook (\texttt{analise.qmd},
+4-plots, ANOVA, model selection, TikZ/LaTeX table export); drafting technical
+bench runbooks; and drafting/refining the LaTeX report sections
+(Sections~\ref{sec:intro}--\ref{sec:concl}) and Marp slide decks, all reviewed
+and edited by the author.

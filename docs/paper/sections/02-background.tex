@@ -1,22 +1,42 @@
 \section{Background}
 \label{sec:fund}
-% TODO(author): detail MLWE (Kyber) and small-modulus NTRU (CTRU-Light).
-A KEM consists of three operations: \textsf{KeyGen} produces a key pair;
-\textsf{Encaps} uses the public key to produce a ciphertext and a shared
-secret; \textsf{Decaps} recovers that secret from the ciphertext and the
-private key. In a typical sensor-node protocol, the MCU runs \textsf{KeyGen}
-and \textsf{Decaps} to receive a key (\emph{downlink}) and \textsf{Encaps} to
-establish one (\emph{uplink}).
+A Key Encapsulation Mechanism (KEM) establishes a shared symmetric key through
+three algorithms: \textsf{KeyGen} generates a key pair $(pk, sk)$;
+\textsf{Encaps} takes $pk$ and outputs a ciphertext $ct$ and shared secret
+$ss$; and \textsf{Decaps} takes $(sk, ct)$ to recover $ss$. In a sensor-node
+protocol, the MCU executes \textsf{KeyGen} and \textsf{Decaps} to receive an
+ephemeral session key and \textsf{Encaps} to initiate one, followed by
+symmetric payload encryption (\textsf{MsgCrypt}) under the derived secret.
 
-Kyber-512 is based on the \emph{Module Learning With Errors} problem and uses
-800-byte public keys and 768-byte ciphertexts. CTRU-Light is an NTRU-style
-lattice KEM with small moduli and low-degree polynomials tailored for 8-bit
-MCUs; its public key is 640~bytes and its ciphertext is 512~bytes. Both
-implementations used here come from the public artifact of \citet{ctruavr},
-which provides each algorithm in reference C and AVR-optimized assembly. The
-classical baseline is ECDH over secp256r1 using micro-ecc~\citep{microecc},
-also in pure C and with AVR assembly routines. To fit the same interface, ECDH
-is wrapped as a KEM: \textsf{KeyGen} generates the long-term key pair,
-\textsf{Encaps} generates an ephemeral pair and derives the secret (with the
-64-byte ephemeral public key acting as ciphertext), and \textsf{Decaps} derives
-the same secret on the receiver side.
+\paragraph{Kyber-512 (ML-KEM)}
+Standardized as ML-KEM-512 in NIST FIPS~203~\citep{fips203} at NIST security
+level~1 ($\approx 128$-bit classical security), Kyber-512 is based on the
+\emph{Module Learning With Errors} (MLWE) problem over the polynomial ring
+$\mathbb{Z}_{3329}[X]/(X^{256}+1)$ with module rank $k = 2$. Polynomial
+multiplication is accelerated via the Number Theoretic Transform (NTT), while
+matrix $\mathbf{A}$ is expanded from a seed $\rho$ using SHAKE-128 rejection
+sampling. Key sizes are 800~B ($pk$), 1,632~B ($sk$), 768~B ($ct$), and 32~B
+($ss$).
+
+\paragraph{CTRU-Light}
+Proposed specifically for 8-bit AVR sensor nodes~\citep{ctrulight2026},
+CTRU-Light is an NTRU-style lattice KEM using a smaller modulus ($q = 769$) and
+low-degree polynomials, paired with lightweight Ascon hashing instead of
+Keccak/SHAKE. This reduces communication sizes to 640~B ($pk$), 848~B ($sk$),
+512~B ($ct$), and 16~B ($ss$), trading NIST standardization and a shorter
+128-bit shared secret for lower computation and memory footprints. Both
+Kyber-512 and CTRU-Light implementations (reference C and AVR assembly) are
+taken from the public artifact of \citet{ctruavr}.
+
+\paragraph{ECDH (secp256r1) Baseline}
+To ground PQC costs against deployed classical cryptography, we evaluate
+Elliptic-Curve Diffie-Hellman over NIST P-256 (\texttt{secp256r1}, $\approx
+128$-bit classical security) using \texttt{micro-ecc}~\citep{microecc} in both
+pure C (\texttt{ref}) and AVR assembly (\texttt{asm}). For functional service
+equivalence~\citep{jain1991}, ECDH is wrapped as a KEM: \textsf{KeyGen}
+generates a static key pair (64~B uncompressed $pk$), \textsf{Encaps} generates
+an ephemeral pair and derives the 32~B shared secret (requiring two 256-bit
+scalar multiplications, with the 64~B ephemeral $pk$ serving as $ct$), and
+\textsf{Decaps} performs one scalar multiplication to recover the same 32~B
+secret. Note that although Curve25519/X25519 can be faster on AVR, P-256 is
+widely mandated in NIST/TLS IoT stacks and serves as a standard baseline.

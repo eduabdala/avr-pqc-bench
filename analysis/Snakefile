@@ -31,6 +31,7 @@ PREPARE_CSVS = [
 
 ANALYSIS_CSVS = [
     f"{RESULTS_DIR}/processed/summary_bench.csv",
+    f"{RESULTS_DIR}/processed/model_selection.csv",
     f"{RESULTS_DIR}/processed/anova_latency.csv",
     f"{RESULTS_DIR}/processed/emmeans_ref_vs_asm.csv",
     f"{RESULTS_DIR}/processed/cmp_ref_vs_asm.csv",
@@ -50,7 +51,11 @@ PROCESSED_CSVS = PREPARE_CSVS + ANALYSIS_CSVS
 
 LATEX_TABLES = [
     f"{RESULTS_DIR}/tables/results.tex",
+    f"{RESULTS_DIR}/tables/results_en.tex",
     f"{RESULTS_DIR}/tables/anova.tex",
+    f"{RESULTS_DIR}/tables/anova_en.tex",
+    f"{RESULTS_DIR}/tables/model_selection.tex",
+    f"{RESULTS_DIR}/tables/model_selection_en.tex",
 ]
 
 TIKZ_FIGURE_NAMES = [

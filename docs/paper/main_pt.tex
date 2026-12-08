@@ -1,0 +1,95 @@
+% ============================================================
+% CMP223 - Análise de Desempenho de Sistemas Computacionais
+% Relatório Final (Português) - INF/UFRGS
+% Template (requisito 5.1): ACM Primary Article Template - LaTeX 2.14.
+% Build:  make -C docs paper-pt [RESULTS_DIR=../data/results]
+% ============================================================
+\documentclass[acmsmall,nonacm]{acmart}
+
+\usepackage[brazil]{babel}
+\addto\captionsbrazil{%
+  \renewcommand\keywordsname{Palavras-chave}%
+  \renewcommand\acksname{Agradecimentos}%
+}
+\usepackage{booktabs}
+\usepackage{tikz}
+
+\AtBeginDocument{%
+  \providecommand\BibTeX{{%
+    Bib\TeX}}}
+
+\setcopyright{none}
+\copyrightyear{2026}
+\acmYear{2026}
+
+\graphicspath{{figures/}}
+
+\citestyle{acmauthoryear}
+
+\begin{document}
+
+\title{Avaliação de Desempenho e Consumo Energético de Criptografia
+       Pós-Quântica em Sistemas Embarcados Restritos}
+
+\author{Eduardo Silva Abdala}
+\email{esabdala@inf.ufrgs.br}
+\affiliation{%
+  \institution{Instituto de Informática, Universidade Federal do Rio Grande do Sul (UFRGS)}
+  \city{Porto Alegre}
+  \state{RS}
+  \country{Brasil}}
+
+\renewcommand{\shortauthors}{Abdala}
+
+\input{sections_pt/00-abstract}
+
+\begin{CCSXML}
+<ccs2012>
+ <concept>
+  <concept_id>10002978.10002979</concept_id>
+  <concept_desc>Security and privacy~Cryptography</concept_desc>
+  <concept_significance>500</concept_significance>
+ </concept>
+ <concept>
+  <concept_id>10010520.10010553</concept_id>
+  <concept_desc>Computer systems organization~Embedded and cyber-physical systems</concept_desc>
+  <concept_significance>500</concept_significance>
+ </concept>
+ <concept>
+  <concept_id>10002944.10011123.10011674</concept_id>
+  <concept_desc>General and reference~Performance</concept_desc>
+  <concept_significance>300</concept_significance>
+ </concept>
+</ccs2012>
+\end{CCSXML}
+
+\ccsdesc[500]{Security and privacy~Cryptography}
+\ccsdesc[500]{Computer systems organization~Embedded and cyber-physical systems}
+\ccsdesc[300]{General and reference~Performance}
+
+\keywords{criptografia pós-quântica, Kyber-512, ML-KEM, CTRU-Light, ECDH,
+ATmega4809, AVR, sistemas embarcados, consumo energético, análise de desempenho}
+
+\maketitle
+
+\input{sections_pt/01-introduction}
+\input{sections_pt/02-background}
+\input{sections_pt/03-methodology}
+\input{sections_pt/04-results}
+\input{sections_pt/05-discussion}
+\input{sections_pt/06-conclusion}
+\input{sections_pt/07-ai-usage}
+
+\begin{acks}
+Ao Prof.\ Lucas Mello Schnorr, pela disciplina CMP223 (Análise de Desempenho de
+Sistemas Computacionais) no INF/UFRGS, e ao laboratório de hardware do
+Instituto de Informática pelo acesso ao osciloscópio Keysight MSO-X~3014T.
+\end{acks}
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{references}
+
+\appendix
+\input{sections_pt/08-appendix}
+
+\end{document}

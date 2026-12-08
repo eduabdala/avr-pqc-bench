@@ -46,3 +46,4 @@ docs/paper/*.synctex.gz
 docs/paper/*.bbl
 docs/paper/*.blg
 docs/paper/*.cut
+context/

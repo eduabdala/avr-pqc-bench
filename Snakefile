@@ -263,11 +263,14 @@ rule slides:
         "docs/package.json",
         "docs/slides/01-proposal.md",
         "docs/slides/02-partial.md",
+        "docs/slides/03-final.md",
     output:
         "docs/build/slides/01-proposal.pdf",
         "docs/build/slides/02-partial.pdf",
+        "docs/build/slides/03-final.pdf",
         "docs/build/slides/01-proposal.html",
         "docs/build/slides/02-partial.html",
+        "docs/build/slides/03-final.html",
     shell:
         "make -C docs slides"
 
@@ -296,6 +299,44 @@ rule paper:
         "docs/build/paper/main.pdf",
     shell:
         "make -C docs paper RESULTS_DIR=../data/results"
+
+
+rule paper_pt:
+    input:
+        "analysis/analise.html",
+        "docs/Makefile",
+        tex="docs/paper/main_pt.tex",
+        sections=sorted(glob.glob("docs/paper/sections_pt/*.tex")),
+        bib="docs/paper/references.bib",
+    output:
+        "docs/build/paper/main_pt.pdf",
+    shell:
+        "make -C docs paper-pt RESULTS_DIR=../data/results"
+
+
+rule package:
+    input:
+        "analysis/analise.html",
+        "docs/build/paper/main.pdf",
+        "docs/build/paper/main_pt.pdf",
+        "docs/build/slides/01-proposal.pdf",
+        "docs/build/slides/02-partial.pdf",
+        "docs/build/slides/03-final.pdf",
+    output:
+        "avr-pqc-bench-entrega.tgz",
+    shell:
+        r"""
+        tar -czf {output} \
+            --exclude='./avr-pqc-bench-entrega.tgz' \
+            --exclude='./context' \
+            --exclude='./docs/node_modules' \
+            --exclude='./.snakemake' \
+            --exclude='./.quarto' \
+            --exclude='*/__pycache__' \
+            --exclude='./data/results/.cache' \
+            .
+        ls -lh {output}
+        """
 
 
 # ---- Clean all domains ----

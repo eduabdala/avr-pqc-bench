@@ -1,0 +1,29 @@
+\section{Conclusão}
+\label{sec:concl}
+O estabelecimento de chaves pós-quântico não apenas é viável no
+microcontrolador de 8~bits ATmega4809 (20~MHz, 6~KB de SRAM, 48~KB de Flash),
+como é drasticamente mais rápido e econômico em energia que o ECDH clássico
+(secp256r1). Em 1.980 operações medidas sobre bateria isolada com osciloscópio
+Keysight MSO-X~3014T, Kyber-512 e CTRU-Light reduzem latência e consumo
+energético em uma a duas ordens de grandeza (10{,}7--111{,}5$\times$). Como a
+potência ativa da placa é quase constante ($\approx 186{,}3$~mW), minimizar o
+tempo de execução equivale diretamente a minimizar a energia
+(\emph{race-to-sleep}).
+
+\paragraph{Recomendações Práticas de Engenharia}
+\begin{enumerate}
+  \item \textbf{Adotar sempre assembly AVR com \texttt{$-$Os}:} assembly corta
+        tempo e energia pela metade ($\approx 2\times$) enquanto \texttt{$-$Os}
+        economiza até 21{,}6~KB de Flash custando menos de 7\% em desempenho.
+  \item \textbf{Escolher CTRU-Light quando SRAM e bateria forem críticos:} com
+        44{,}65~mJ por handshake completo e 735--1.315~B de SRAM livre, sobra
+        margem para drivers de sensores e pilhas leves.
+  \item \textbf{Escolher Kyber-512 (ML-KEM) quando a conformidade NIST for
+        obrigatória:} com 157{,}86~mJ e 13{,}98~KB de Flash (\texttt{asm
+        $-$Os}), cabe com folga em ROM, mas sua ocupação total de 94--97\% da
+        SRAM exige reutilização cuidadosa de buffers estáticos na aplicação.
+\end{enumerate}
+Como trabalhos futuros, destacam-se a coleta energética a 10~MHz e 5~MHz (já
+suportada no prescaler do firmware e no \texttt{Snakefile}), o isolamento do
+trilho exclusivo do ATmega4809 sem a ponte SAMD11 e a comparação contra X25519
+e cifras AEAD como Ascon-AEAD.

@@ -37,25 +37,87 @@ razoes <- imap(comparacoes, \(a, nome) {
 razoes$ref_vs_asm |> mutate(across(where(is.double), \(x) signif(x, 4)))
 ```
 
-## 8. Modelo linear fatorial (ANOVA sobre $\log T$)
+Quando a campanha utiliza **blocos aleatorizados** (`blocks > 1`), também é possível
+realizar a **comparação blocada/pareada** por bloco (Aula 22 — *blocking*): para cada
+bloco $b$, calcula-se a diferença pareada $\Delta_b = \overline{\log T}_{B,b} - \overline{\log T}_{A,b}$
+(que na escala original corresponde à razão geométrica $B/A$ dentro do mesmo bloco),
+removendo qualquer deriva lenta entre blocos.
 
-Modelo fatorial completo
+```{r blocking-pareado}
+if ("block" %in% names(kem) && n_distinct(kem$block, na.rm = TRUE) > 1) {
+  pareado_bloco <- function(fator, base, alt) {
+    outros <- setdiff(CHAVES, fator)
+    kem |>
+      filter(.data[[fator]] %in% c(base, alt), !is.na(block)) |>
+      summarise(mlog = mean(logT), .by = all_of(c(outros, "block", fator))) |>
+      pivot_wider(names_from = all_of(fator), values_from = mlog) |>
+      filter(!is.na(.data[[base]]), !is.na(.data[[alt]])) |>
+      mutate(diff_log = .data[[alt]] - .data[[base]]) |>
+      nest(dados = -all_of(outros)) |>
+      filter(map_lgl(dados, \(d) nrow(d) >= 2)) |>
+      mutate(r = map(dados, \(d) {
+        tt <- tryCatch(broom::tidy(t.test(d$diff_log)), error = \(e) NULL)
+        if (is.null(tt)) {
+          tibble(n_blocos = nrow(d), razao_bloc = exp(mean(d$diff_log)),
+                 ic_lo = NA_real_, ic_hi = NA_real_, p_bloc = NA_real_)
+        } else {
+          tibble(n_blocos = nrow(d), razao_bloc = exp(tt$estimate),
+                 ic_lo = exp(tt$conf.low), ic_hi = exp(tt$conf.high), p_bloc = tt$p.value)
+        }
+      })) |>
+      select(-dados) |>
+      unnest(r)
+  }
+  bloc_ref_asm <- pareado_bloco("variant", "asm", "ref")
+  bloc_os_o3   <- pareado_bloco("optimization", "-O3", "-Os")
+  write_csv(bloc_ref_asm, file.path(DIRS$out, "cmp_blocked_ref_vs_asm.csv"))
+  write_csv(bloc_os_o3, file.path(DIRS$out, "cmp_blocked_Os_vs_O3.csv"))
+  bloc_os_o3 |> mutate(across(where(is.double), \(x) signif(x, 4)))
+}
+```
+
+## 8. Modelo linear fatorial, seleção por parcimônia e diagnóstico (Aulas 24–25)
+
+Antes de adotar o modelo fatorial saturado, comparamos três modelos aninhados sobre
+$\log T$ seguindo o princípio da **parcimônia** (Aula 25): (i) modelo puramente
+aditivo (`alg + var + opt + op`), (ii) modelo com interações de 2ª ordem
+(`(alg + var + opt + op)^2`) e (iii) modelo fatorial completo com todas as interações
+(`alg * var * opt * op`). Avaliamos $R^2$, $R^2_{\text{ajustado}}$, `AIC`, `BIC`,
+`RMSE` e o teste $F$ sequencial (`anova()`).
+
+```{r selecao-modelos}
+fit_adit <- lm(logT ~ algorithm + variant + optimization + operation, data = kem)
+fit_2way <- lm(logT ~ (algorithm + variant + optimization + operation)^2, data = kem)
+fit      <- lm(logT ~ algorithm * variant * optimization * operation, data = kem)
+
+mod_sel <- bind_rows(
+  broom::glance(fit_adit) |> mutate(modelo = "Aditivo (efeitos principais)", modelo_en = "Additive (main effects)"),
+  broom::glance(fit_2way) |> mutate(modelo = "Interações de 2ª ordem", modelo_en = "Two-way interactions"),
+  broom::glance(fit)      |> mutate(modelo = "Fatorial completo (4ª ordem)", modelo_en = "Full factorial (4-way)")
+) |>
+  transmute(modelo, modelo_en, params = df + 1L, df_res = df.residual,
+            r2 = r.squared, r2_adj = adj.r.squared, sigma = sigma,
+            aic = AIC, bic = BIC)
+write_csv(mod_sel, file.path(DIRS$out, "model_selection.csv"))
+print(mod_sel |> select(-modelo_en) |> mutate(across(c(r2, r2_adj, sigma), \(x) signif(x, 5)),
+                                              across(c(aic, bic), \(x) round(x, 1))))
+print(anova(fit_adit, fit_2way, fit))
+```
+
+A tabela ANOVA tipo II (`car::Anova`) sobre o modelo fatorial completo
 $\log T = \mu + \text{alg} \times \text{variante} \times \text{opt} \times \text{op} + \varepsilon$
-sobre as `r format(nrow(kem), big.mark = ".", decimal.mark = ",")` observações
-de KEM da campanha principal (`r LA_EXP`). A ANOVA usa somas de quadrados do
-tipo II (`car::Anova`), e $\eta^2$ é a fração da soma de quadrados total
-explicada por cada termo. A tabela abaixo quantifica o domínio do fator
-`algorithm` sobre a variância total, seguido pelo ganho de implementação
-(`variant`: `asm` vs. `ref`) e pela operação.
+(`r format(nrow(kem), big.mark = ".", decimal.mark = ",")` observações de KEM da
+campanha principal `r LA_EXP`) quantifica a alocação de variação ($\eta^2$) de cada
+fator e interação.
 
 ```{r anova}
-fit <- lm(logT ~ algorithm * variant * optimization * operation, data = kem)
 aov_tab <- broom::tidy(car::Anova(fit, type = 2)) |>
   transmute(term, sum_sq = sumsq, df, F = statistic, p = p.value,
             eta2 = sum_sq / sum(sum_sq)) |>
   arrange(desc(eta2))
 write_csv(aov_tab, file.path(DIRS$out, "anova_latency.csv"), na = "")
-cat(sprintf("R\u00b2 = %.5f   n = %d\n", broom::glance(fit)$r.squared, nobs(fit)))
+cat(sprintf("R\u00b2 = %.5f   R\u00b2_adj = %.5f   n = %d\n",
+            broom::glance(fit)$r.squared, broom::glance(fit)$adj.r.squared, nobs(fit)))
 aov_tab |> mutate(across(c(sum_sq, F, eta2), \(x) signif(x, 5)))
 ```
 
@@ -70,34 +132,102 @@ write_csv(razao_emm, file.path(DIRS$out, "emmeans_ref_vs_asm.csv"))
 razao_emm
 ```
 
-O diagnóstico de resíduos abaixo verifica a adequação do modelo fatorial em
-escala logarítmica. O painel esquerdo (resíduos $\times$ valores ajustados)
-inspeciona homocedasticidade entre os três algoritmos; o painel direito
-(*QQ-plot* normal dos resíduos) revela exatamente os desvios identificados na
-Seção 3: nas campanhas `#17`–`#19`, o desvio acentuado nas caudas decorre
-principalmente da **bimodalidade artificial do PRNG do CTRU-Light** (`+10 ms`,
-ou $\approx +0{,}15$ em $\log T$) e do *squeeze* extra do **Kyber-512**,
-enquanto a discretização próxima ao centro reflete a quantização de `10 µs`.
-Na próxima campanha (Fase 4 com DSOX1102G, `rng_glue.c` e blocos randomizados),
-espera-se redução drástica dos resíduos do CTRU-Light e eliminação dos degraus
-no centro do *QQ-plot*.
+O diagnóstico de resíduos abaixo verifica os pressupostos do modelo linear (Aula 24):
+(1) **homocedasticidade** (*Ajustado × Resíduo*), (2) **normalidade** (*Q-Q normal*)
+e (3) **independência temporal** (*Ordem de execução × Resíduo*, onde a ausência de
+tendência ou onda confirma a eficácia do bloqueio aleatorizado).
 
 ```{r residuos}
-diag_df <- broom::augment(fit, data = kem)
+diag_df <- broom::augment(fit, data = kem) |>
+  mutate(ordem_exec = if ("run_order" %in% names(kem)) run_order else row_number())
 fig_residuos <- function() {
   a <- ggplot(diag_df, aes(.fitted, .resid, colour = alg)) +
     geom_hline(yintercept = 0, linewidth = 0.3) +
     geom_point(size = 0.45, alpha = 0.45) +
     scale_colour_manual(values = PAL) +
-    labs(x = "Ajustado (log ms)", y = "Resíduo")
+    labs(title = "Homocedasticidade", x = "Ajustado (log ms)", y = "Resíduo")
   b <- ggplot(diag_df, aes(sample = .resid, colour = alg)) +
     geom_qq_line(linewidth = 0.3, colour = "grey40") +
     geom_qq(size = 0.45, alpha = 0.45) +
     scale_colour_manual(values = PAL, guide = "none") +
-    labs(x = "Quantil teórico (normal)", y = "Quantil amostral")
-  a + b + plot_layout(guides = "collect") & theme(legend.position = "top")
+    labs(title = "Normalidade (Q-Q)", x = "Quantil teórico", y = "Quantil amostral")
+  c <- ggplot(diag_df, aes(ordem_exec, .resid, colour = alg)) +
+    geom_hline(yintercept = 0, linewidth = 0.3) +
+    geom_point(size = 0.45, alpha = 0.45) +
+    scale_colour_manual(values = PAL, guide = "none") +
+    labs(title = "Independência", x = "Ordem de execução (run_order)", y = "Resíduo")
+  a + b + c + plot_layout(nrow = 1, guides = "collect") & theme(legend.position = "top")
 }
-mostrar(salvar(fig_residuos, "residuals", alt = 2.2, tikz = FALSE))
+mostrar(salvar(fig_residuos, "residuals", alt = 2.3, tikz = FALSE))
+```
+
+### 8.1 Análise e modelagem de consumo energético (Keysight DSOX1102G)
+
+Quando a campanha principal inclui medições de energia por operação (`energy_uj`,
+corrente média `current_ma_mean` e potência média `power_mw_mean` integradas a partir
+das formas de onda do osciloscópio Keysight DSOX1102G), ajustamos:
+1. O modelo fatorial $\log E = \mu + \text{alg} \times \text{variante} \times \text{opt} \times \text{op} + \varepsilon$ (alocação de variação $\eta^2$); e
+2. A regressão linear direta $E_{\text{mJ}} \sim T_{\text{ms}} \times \text{algoritmo}$ (Aulas 23 e 25), cuja inclinação estima a potência ativa efetiva ($\text{mW} = \text{mJ/s}$) de cada algoritmo na placa completa (`full_board_5v`).
+
+```{r energia-modelo}
+en_kem <- kem |> filter(!is.na(energy_uj), energy_uj > 0)
+if (nrow(en_kem) >= 12) {
+  en_kem <- en_kem |> mutate(logE = log(energy_uj), energy_mj = energy_uj / 1000)
+
+  # Em campanhas onde alguma célula (ex.: ecdh ref encaps >14 s) não foi capturada pelo
+  # osciloscópio, car::Anova(..., type = 2) no modelo saturado falha por aliasing; usa-se
+  # o modelo com interações estimáveis (fallback seguro para anova sequencial se necessário).
+  fit_en_full <- lm(logE ~ algorithm * variant * optimization * operation, data = en_kem)
+  aov_en <- tryCatch(
+    broom::tidy(car::Anova(fit_en_full, type = 2)),
+    error = \(e) {
+      fit_en_2w <- lm(logE ~ (algorithm + variant + optimization + operation)^2, data = en_kem)
+      tryCatch(
+        broom::tidy(car::Anova(fit_en_2w, type = 2)),
+        error = \(e2) broom::tidy(anova(fit_en_full))
+      )
+    }
+  ) |>
+    transmute(term, sum_sq = sumsq, df, F = statistic, p = p.value,
+              eta2 = sum_sq / sum(sum_sq)) |>
+    arrange(desc(eta2))
+  write_csv(aov_en, file.path(DIRS$out, "anova_energy.csv"), na = "")
+  cat(sprintf("Energia ANOVA: R\u00b2 = %.5f   n = %d\n", broom::glance(fit_en_full)$r.squared, nobs(fit_en_full)))
+  print(aov_en |> mutate(across(c(sum_sq, F, eta2), \(x) signif(x, 5))))
+
+  # Regressão E (mJ) ~ T (s) * algoritmo: inclinação = potência efetiva (mW)
+  fit_et <- lm(energy_mj ~ I(t_exec_ms / 1000) * algorithm, data = en_kem)
+  et_tab <- broom::tidy(fit_et, conf.int = TRUE)
+  write_csv(et_tab, file.path(DIRS$out, "model_energy_vs_time.csv"))
+  cat(sprintf("Energia ~ Tempo: R\u00b2 = %.6f\n", broom::glance(fit_et)$r.squared))
+  print(et_tab |> mutate(across(where(is.double), \(x) signif(x, 4))))
+
+  s_en <- summ |>
+    filter(operation != "msgcrypt", !is.na(energy_uj)) |>
+    mutate(alg = factor(LABEL[algorithm], levels = ALG_NIVEIS),
+           op = factor(OP_ROTULO[operation], levels = OP_ROTULO[1:3]),
+           painel = factor(paste0(if_else(variant == "asm", "Assembly", "Referência"),
+                                  " (", optimization, ")")),
+           energy_mj = energy_uj / 1000,
+           ci_mj = coalesce(energy_ci95_uj, 0) / 1000,
+           ymin = pmax(energy_mj - ci_mj, 0.1), ymax = energy_mj + ci_mj)
+
+  fig_energia <- function() {
+    esq <- position_dodge(width = 0.4)
+    ggplot(s_en, aes(op, energy_mj, colour = alg, shape = alg, group = alg)) +
+      geom_line(position = esq, linewidth = 0.35, linetype = "dashed") +
+      geom_errorbar(aes(ymin = ymin, ymax = ymax), position = esq, width = 0.25, linewidth = 0.35) +
+      geom_point(position = esq, size = 1.5) +
+      facet_wrap(~painel, nrow = 1) +
+      scale_y_log10(labels = \(x) paste0(br(x, if (max(x, na.rm = TRUE) < 10) 1 else 0), " mJ")) +
+      scale_colour_manual(values = PAL) +
+      labs(x = NULL, y = "Energia por operação (mJ, escala log)")
+  }
+  mostrar(salvar(fig_energia, "energy", alt = 2.3, slide = "slide_energy.png",
+                 slide_larg = 10, slide_alt = 5.2))
+} else {
+  cat("Campanha principal (", LA_EXP, ") não contém medições de energia (energy_uj); seção pronta para os dados do DSOX1102G.\n", sep = "")
+}
 ```
 
 ## 9. Trade-off SRAM × latência e tabelas LaTeX
@@ -132,62 +262,181 @@ mostrar(salvar(fig_tradeoff, "tradeoff", alt = 2.5,
 ```
 
 ```{r tabelas}
-tab_res <- summ |>
+en_num <- function(x, dec = 2) formatC(x, format = "f", digits = dec, big.mark = ",", decimal.mark = ".")
+
+tab_base <- summ |>
   filter(operation != "msgcrypt") |>
   mutate(
     alg = factor(LABEL[algorithm], levels = ALG_NIVEIS),
     var = factor(variant, levels = c("asm", "ref")),
     opt = factor(optimization, levels = c("-O3", "-Os")),
-    celula = str_glue("{br(mean_ms)} $\\pm$ {br(ci95_ms)}")
+    celula_pt = str_glue("{br(mean_ms)} $\\pm$ {br(ci95_ms)}"),
+    celula_en = str_glue("{en_num(mean_ms)} $\\pm$ {en_num(ci95_ms)}")
   ) |>
   mutate(stack_peak_b = max(stack_peak_b), n = min(n), .by = c(alg, var, opt)) |>
-  select(alg, var, opt, operation, celula, stack_peak_b, n) |>
-  pivot_wider(names_from = operation, values_from = celula) |>
   left_join(flash |> select(alg, var = var_f, opt = opt_f, flash_b),
-            by = c("alg", "var", "opt")) |>
-  arrange(alg, var, opt) |>
-  mutate(
-    alg_col = if_else(row_number() == 1, as.character(alg), ""),
-    sep_grupo = if_else(row_number() == 1 & as.integer(alg) > 1, "\\addlinespace\n", ""),
-    .by = alg
-  ) |>
-  mutate(
-    linha = str_glue(
-      "{sep_grupo}{alg_col} & {var} & $-${substring(opt, 2)} & ",
-      "{keygen} & {encaps} & {decaps} & {br(stack_peak_b, 0)} & {br(flash_b / 1024)} & {n} \\\\"
+            by = c("alg", "var", "opt"))
+
+escrever_tab_res <- function(col_cel, fmt_int, fmt_kb, cab_lat, cab_cols, arq) {
+  t <- tab_base |>
+    select(alg, var, opt, operation, cel = all_of(col_cel), stack_peak_b, flash_b, n) |>
+    pivot_wider(names_from = operation, values_from = cel) |>
+    arrange(alg, var, opt) |>
+    mutate(
+      alg_col = if_else(row_number() == 1, as.character(alg), ""),
+      sep_grupo = if_else(row_number() == 1 & as.integer(alg) > 1, "\\addlinespace\n", ""),
+      .by = alg
+    ) |>
+    mutate(
+      linha = str_glue(
+        "{sep_grupo}{alg_col} & {var} & $-${substring(opt, 2)} & ",
+        "{keygen} & {encaps} & {decaps} & {fmt_int(stack_peak_b)} & {fmt_kb(flash_b / 1024)} & {n} \\\\"
+      )
     )
+  linhas <- c(
+    "\\begin{tabular}{@{}lllrrrrrr@{}}", "\\toprule",
+    cab_lat, "\\cmidrule(lr){4-6}", cab_cols, "\\midrule",
+    t$linha, "\\bottomrule", "\\end{tabular}"
   )
+  writeLines(linhas, file.path(DIRS$tab, arq), useBytes = FALSE)
+  linhas
+}
 
-linhas <- c(
-  "\\begin{tabular}{@{}lllrrrrrr@{}}", "\\toprule",
+linhas_pt <- escrever_tab_res(
+  "celula_pt", \(x) br(x, 0), \(x) br(x, 2),
   " & & & \\multicolumn{3}{c}{Latência (ms), média $\\pm$ IC 95\\%} & & & \\\\",
-  "\\cmidrule(lr){4-6}",
   "Algoritmo & Var. & Otim. & KeyGen & Encaps & Decaps & Pilha (B) & Flash (KB) & $N$ \\\\",
-  "\\midrule",
-  tab_res$linha,
-  "\\bottomrule", "\\end{tabular}"
+  "results.tex"
 )
-writeLines(linhas, file.path(DIRS$tab, "results.tex"), useBytes = FALSE)
+invisible(escrever_tab_res(
+  "celula_en", \(x) en_num(x, 0), \(x) en_num(x, 2),
+  " & & & \\multicolumn{3}{c}{Latency (ms), mean $\\pm$ 95\\% CI} & & & \\\\",
+  "Algorithm & Var. & Opt. & KeyGen & Encaps & Decaps & Stack (B) & Flash (KB) & $N$ \\\\",
+  "results_en.tex"
+))
 
-NOMES_TERMO <- c(
+NOMES_TERMO_PT <- c(
   algorithm = "Algoritmo", variant = "Implementação", optimization = "Otimização",
   operation = "Operação",
   `algorithm:operation` = "Algoritmo $\\times$ Operação",
   `algorithm:variant` = "Algoritmo $\\times$ Implementação",
   `algorithm:variant:operation` = "Algoritmo $\\times$ Implementação $\\times$ Operação"
 )
-termos <- aov_tab |> filter(term != "Residuals", eta2 * 100 >= 0.02, term %in% names(NOMES_TERMO))
-res <- aov_tab |> filter(term == "Residuals")
-alinhas <- c(
-  "\\begin{tabular}{@{}lrrr@{}}", "\\toprule",
-  "Termo & GL & $F$ & $\\eta^2$ (\\%) \\\\", "\\midrule",
-  sprintf("%s & %d & %s & %s \\\\", NOMES_TERMO[termos$term], as.integer(termos$df),
-          br(round(termos$F), 0), br(termos$eta2 * 100, 2)),
-  "\\midrule",
-  sprintf("Resíduo & %d & -- & %s \\\\", as.integer(res$df), br(res$eta2 * 100, 2)),
-  "\\bottomrule", "\\end{tabular}"
+NOMES_TERMO_EN <- c(
+  algorithm = "Algorithm", variant = "Implementation", optimization = "Optimization",
+  operation = "Operation",
+  `algorithm:operation` = "Algorithm $\\times$ Operation",
+  `algorithm:variant` = "Algorithm $\\times$ Implementation",
+  `algorithm:variant:operation` = "Algorithm $\\times$ Implementation $\\times$ Operation"
 )
-writeLines(alinhas, file.path(DIRS$tab, "anova.tex"))
-cat(readLines(file.path(DIRS$tab, "results.tex")), sep = "\n")
-cat(readLines(file.path(DIRS$tab, "anova.tex")), sep = "\n")
+
+escrever_tab_anova <- function(atab, nomes, fmt_f, fmt_pct, cab, rot_res, arq) {
+  termos <- atab |> filter(term != "Residuals", eta2 * 100 >= 0.02, term %in% names(nomes))
+  res <- atab |> filter(term == "Residuals")
+  alinhas <- c(
+    "\\begin{tabular}{@{}lrrr@{}}", "\\toprule",
+    cab, "\\midrule",
+    sprintf("%s & %d & %s & %s \\\\", nomes[termos$term], as.integer(termos$df),
+            fmt_f(round(termos$F)), fmt_pct(termos$eta2 * 100)),
+    "\\midrule",
+    sprintf("%s & %d & -- & %s \\\\", rot_res, as.integer(res$df), fmt_pct(res$eta2 * 100)),
+    "\\bottomrule", "\\end{tabular}"
+  )
+  writeLines(alinhas, file.path(DIRS$tab, arq), useBytes = FALSE)
+  alinhas
+}
+
+alinhas_pt <- escrever_tab_anova(
+  aov_tab, NOMES_TERMO_PT, \(x) br(x, 0), \(x) br(x, 2),
+  "Termo & GL & $F$ & $\\eta^2$ (\\%) \\\\", "Resíduo", "anova.tex"
+)
+invisible(escrever_tab_anova(
+  aov_tab, NOMES_TERMO_EN, \(x) en_num(x, 0), \(x) en_num(x, 2),
+  "Term & df & $F$ & $\\eta^2$ (\\%) \\\\", "Residuals", "anova_en.tex"
+))
+
+# Tabelas de seleção por parcimônia (PT-BR e EN)
+writeLines(c(
+  "\\begin{tabular}{@{}lrrrrr@{}}", "\\toprule",
+  "Modelo & Parâm. & $R^2$ & $R^2_{\\text{adj}}$ & $\\hat{\\sigma}$ & AIC \\\\", "\\midrule",
+  sprintf("%s & %d & %s & %s & %s & %s \\\\",
+          mod_sel$modelo, mod_sel$params, br(mod_sel$r2, 4), br(mod_sel$r2_adj, 4),
+          br(mod_sel$sigma, 4), br(mod_sel$aic, 1)),
+  "\\bottomrule", "\\end{tabular}"
+), file.path(DIRS$tab, "model_selection.tex"), useBytes = FALSE)
+
+writeLines(c(
+  "\\begin{tabular}{@{}lrrrrr@{}}", "\\toprule",
+  "Model & Params & $R^2$ & $R^2_{\\text{adj}}$ & $\\hat{\\sigma}$ & AIC \\\\", "\\midrule",
+  sprintf("%s & %d & %s & %s & %s & %s \\\\",
+          mod_sel$modelo_en, mod_sel$params, en_num(mod_sel$r2, 4), en_num(mod_sel$r2_adj, 4),
+          en_num(mod_sel$sigma, 4), en_num(mod_sel$aic, 1)),
+  "\\bottomrule", "\\end{tabular}"
+), file.path(DIRS$tab, "model_selection_en.tex"), useBytes = FALSE)
+
+# Tabelas de energia (PT-BR e EN) quando houver dados do DSOX1102G
+if (any(!is.na(summ$energy_uj))) {
+  tab_en <- summ |>
+    filter(operation != "msgcrypt", !is.na(energy_uj)) |>
+    mutate(
+      alg = factor(LABEL[algorithm], levels = ALG_NIVEIS),
+      var = factor(variant, levels = c("asm", "ref")),
+      opt = factor(optimization, levels = c("-O3", "-Os")),
+      e_mj = energy_uj / 1000,
+      e_ci_mj = coalesce(energy_ci95_uj, 0) / 1000,
+      cel_pt = str_glue("{br(e_mj)} $\\pm$ {br(e_ci_mj)}"),
+      cel_en = str_glue("{en_num(e_mj)} $\\pm$ {en_num(e_ci_mj)}")
+    ) |>
+    mutate(power_mw = mean(power_mw, na.rm = TRUE), current_ma = mean(current_ma, na.rm = TRUE),
+           .by = c(alg, var, opt))
+
+  escrever_tab_en <- function(col_cel, fmt1, cab1, cab2, arq) {
+    t <- tab_en |>
+      select(alg, var, opt, operation, cel = all_of(col_cel), current_ma, power_mw) |>
+      pivot_wider(names_from = operation, values_from = cel, values_fill = "--") |>
+      arrange(alg, var, opt) |>
+      mutate(
+        alg_col = if_else(row_number() == 1, as.character(alg), ""),
+        sep_grupo = if_else(row_number() == 1 & as.integer(alg) > 1, "\\addlinespace\n", ""),
+        .by = alg
+      ) |>
+      mutate(
+        linha = str_glue(
+          "{sep_grupo}{alg_col} & {var} & $-${substring(opt, 2)} & ",
+          "{keygen} & {encaps} & {decaps} & {fmt1(current_ma)} & {fmt1(power_mw)} \\\\"
+        )
+      )
+    writeLines(c(
+      "\\begin{tabular}{@{}lllrrrrr@{}}", "\\toprule",
+      cab1, "\\cmidrule(lr){4-6}", cab2, "\\midrule",
+      t$linha, "\\bottomrule", "\\end{tabular}"
+    ), file.path(DIRS$tab, arq), useBytes = FALSE)
+  }
+
+  escrever_tab_en(
+    "cel_pt", \(x) br(x, 1),
+    " & & & \\multicolumn{3}{c}{Energia (mJ), média $\\pm$ IC 95\\%} & & \\\\",
+    "Algoritmo & Var. & Otim. & KeyGen & Encaps & Decaps & $I$ (mA) & $P$ (mW) \\\\",
+    "energy.tex"
+  )
+  escrever_tab_en(
+    "cel_en", \(x) en_num(x, 1),
+    " & & & \\multicolumn{3}{c}{Energy (mJ), mean $\\pm$ 95\\% CI} & & \\\\",
+    "Algorithm & Var. & Opt. & KeyGen & Encaps & Decaps & $I$ (mA) & $P$ (mW) \\\\",
+    "energy_en.tex"
+  )
+  if (exists("aov_en")) {
+    invisible(escrever_tab_anova(
+      aov_en, NOMES_TERMO_PT, \(x) br(x, 0), \(x) br(x, 2),
+      "Termo & GL & $F$ & $\\eta^2$ (\\%) \\\\", "Resíduo", "anova_energy.tex"
+    ))
+    invisible(escrever_tab_anova(
+      aov_en, NOMES_TERMO_EN, \(x) en_num(x, 0), \(x) en_num(x, 2),
+      "Term & df & $F$ & $\\eta^2$ (\\%) \\\\", "Residuals", "anova_energy_en.tex"
+    ))
+  }
+}
+
+cat(linhas_pt, sep = "\n")
+cat(alinhas_pt, sep = "\n")
 ```

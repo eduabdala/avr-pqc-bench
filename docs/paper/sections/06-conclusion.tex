@@ -1,11 +1,28 @@
 \section{Conclusion}
 \label{sec:concl}
-% TODO(author): revisit recommendations after energy and clock-scaling runs.
-On an 8-bit MCU with 6~KB of SRAM and 48~KB of Flash, both Kyber-512 and
-CTRU-Light are feasible: they run in hundreds of milliseconds per operation---an
-order of magnitude faster than classical ECDH---and leave sufficient memory
-headroom for application code when built with AVR assembly and $-$Os. The cost
-of transitioning to PQC in this setting is memory rather than time, and
-choosing between the two schemes trades execution time (CTRU-Light) against
-SRAM headroom (Kyber-512). Next steps are measuring energy per operation,
-collecting the 10 and 5~MHz clock levels, and balancing ECDH repetitions.
+Post-quantum key establishment is not only feasible on an 8-bit ATmega4809 MCU
+(20~MHz, 6~KB SRAM, 48~KB Flash), it is dramatically faster and more
+energy-efficient than classical ECDH (secp256r1). Across 1,980 measured
+operations on an isolated battery rail instrumented with a Keysight
+MSO-X~3014T oscilloscope, Kyber-512 and CTRU-Light reduce handshake latency and
+energy by one to two orders of magnitude (10.7--111.5$\times$). Because board
+active power is nearly constant ($\approx 186.3$~mW), energy optimization
+reduces directly to race-to-sleep.
+
+\paragraph{Actionable Engineering Recommendations}
+\begin{enumerate}
+  \item \textbf{Always deploy AVR assembly with \texttt{$-$Os}:} Assembly cuts
+        latency and energy by $\approx 2\times$ while \texttt{$-$Os} saves up
+        to 21.6~KB of Flash at $<7\%$ runtime/energy cost.
+  \item \textbf{Choose CTRU-Light when SRAM and battery dominate:} With
+        44.65~mJ per full handshake and 735--1,315~B of free SRAM, CTRU-Light
+        leaves room for sensor drivers and lightweight stacks.
+  \item \textbf{Choose Kyber-512 (ML-KEM) when NIST compliance is mandatory:}
+        At 157.86~mJ and 13.98~KB Flash (\texttt{asm $-$Os}), Kyber-512 fits
+        comfortably in ROM, but its 94--97\% total SRAM occupancy requires
+        careful static buffer reuse in application code.
+\end{enumerate}
+Future work includes physical energy collection at 10~MHz and 5~MHz (already
+wired into the firmware prescaler and Snakemake harness), MCU-only rail
+isolation without the SAMD11 bridge, and benchmarking X25519 alongside AEAD
+ciphers such as Ascon-AEAD.

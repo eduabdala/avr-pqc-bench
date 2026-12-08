@@ -1,0 +1,73 @@
+\section{Discussão}
+\label{sec:disc}
+\paragraph{Por que PQC Supera o ECDH em Tempo e Energia}
+O resultado empírico central é que migrar do ECDH clássico (secp256r1) para
+PQC baseada em reticulados no ATmega4809 produz um \emph{ganho de uma a duas
+ordens de grandeza} em latência e energia de bateria. Com um multiplicador em
+hardware de apenas 8$\times$8~bits, a aritmética modular de 256~bits em curvas
+elípticas exige centenas de multiplicações byte a byte por operação de corpo,
+enquanto a aritmética polinomial via NTT opera sobre coeficientes pequenos de
+12 a 16~bits. Como a potência ativa da placa permanece quase constante
+($\approx 186{,}3$~mW frente a $181{,}6$~mW em repouso), a energia escala
+linearmente com o tempo ($R^2 = 0{,}999993$). Um \emph{handshake} efêmero
+completo (\textsf{KeyGen} + \textsf{Encaps} + \textsf{Decaps}) em \texttt{asm
+$-$O3} consome apenas \textbf{44{,}65~mJ} no CTRU-Light e \textbf{157{,}86~mJ}
+no Kyber-512, contra \textbf{2.433{,}9~mJ} no ECDH---uma vantagem de
+15{,}4$\times$ a 54{,}5$\times$ em autonomia energética.
+
+\paragraph{O Gargalo Real: SRAM Total e Tamanho de Mensagens}
+O custo da transição para PQC transfere-se integralmente para memória e tamanho
+de pacotes. Auditar tanto a SRAM estática (\texttt{.bss}) quanto o pico de
+pilha inverte a impressão dada pela pilha isolada: o Kyber-512 mantém quase
+todos os vetores de chaves e buffers em SRAM estática ($4.931$~B), alcançando
+\textbf{97{,}1\%} dos 6~KB disponíveis (apenas 176~B livres), o que inviabiliza
+adicionar um RTOS ou pilha de rede sem refatorar buffers. O CTRU-Light exige
+mais pilha ($3{,}18$~KB), mas muito menos SRAM estática ($2{,}23$~KB), deixando
+735--1.315~B livres enquanto executa 2{,}4--5{,}7$\times$ mais rápido e com
+menos energia. Por outro lado, o Kyber-512 mantém três diferenciais:
+padronização NIST FIPS~203, segredo de 256~bits (32~B vs.\ 16~B) e menor Flash
+em \texttt{asm $-$Os} ($13{,}98$~KB vs.\ $19{,}20$~KB).
+
+\paragraph{Otimização, Assembly e Variabilidade Algorítmica}
+O uso de assembly AVR é a maior alavanca controlada pelo desenvolvedor,
+reduzindo latência e energia pela metade (1{,}82--2{,}66$\times$) e liberando
+até 21{,}6~KB de Flash. A flag $-$Os domina $-$O3 em dispositivos restritos:
+custa no máximo 6{,}8\% em latência e 6{,}5\% em energia enquanto recupera
+5{,}7--10{,}7~KB de Flash. Após isolar o PRNG externo via \texttt{rng\_glue.c},
+CTRU-Light e ECDH comportam-se como primitivas de tempo constante
+($\text{CV}_T \le 0{,}03\%$). No Kyber-512, a variabilidade residual
+($\text{CV}_T \approx 0{,}5$--$0{,}9\%$) decorre estritamente da amostragem
+por rejeição legítima do SHAKE-128 em \texttt{gen\_matrix()}: cerca de 5--7\%
+das sementes $\rho$ exigem uma permutação extra \texttt{KeccakF1600}
+($+6{,}9$~ms em \texttt{asm $-$O3}) simultaneamente em \textsf{KeyGen},
+\textsf{Encaps} e \textsf{Decaps} da mesma rodada.
+
+\subsection{Limitações e Ameaças à Validade}
+\begin{enumerate}
+  \item \emph{Conclusão parcial de blocos:} a campanha \texttt{8871} completou
+        33 de 36 blocos planejados ($N = 20$ em três configurações e $N = 30$
+        em nove), produzindo leve desbalanceamento tratado adequadamente pela
+        ANOVA tipo~II e pelos testes de Welch.
+  \item \emph{Janela do osciloscópio em \textsf{ECDH ref Encaps}:} com duração
+        de $\approx 14{,}0$--$14{,}3$~s, essa operação excedeu a janela
+        configurada no MSO-X~3014T; sua latência provém da UART (overhead
+        $<0{,}2\%$) e sua energia é omitida da integração direta (estimada em
+        $\approx 2{,}61$--$2{,}67$~J pelo modelo linear de potência).
+  \item \emph{Fronteira elétrica da placa completa:} medir o trilho de 5~V do
+        Arduino Nano Every inclui $\approx 181{,}6$~mW da base da placa (ponte
+        SAMD11 e reguladores), comprimindo variações relativas de potência
+        entre instruções; isolar apenas o pino \texttt{VDD} do ATmega4809
+        evidenciaria maior contraste dinâmico preservando o mesmo ranking
+        \emph{race-to-sleep}.
+  \item \emph{Sensibilidade à queda de tensão (verificação \texttt{1170}):} na
+        campanha secundária de 25 blocos (\texttt{1170}), $V_{S^+}$ caiu de
+        $5{,}267$~V para $5{,}212$~V, reduzindo a energia integrada em 1{,}3\%
+        a 2{,}0\% e reforçando a importância da medição simultânea em três
+        canais ($V_{S^+}$ e $V_{S^-}$).
+  \item \emph{Escopo do baseline e da cifra simétrica:} a linha de base usa
+        NIST P-256 (\texttt{micro-ecc}) em vez de X25519; \textsf{MsgCrypt} é
+        um verificador XOR leve em vez de uma cifra AEAD completa (como AES-GCM
+        ou Ascon-AEAD); e apenas 20~MHz foi coletado fisicamente (o suporte a
+        10~MHz e 5~MHz já está implementado no firmware e no Snakemake para
+        trabalhos futuros).
+\end{enumerate}

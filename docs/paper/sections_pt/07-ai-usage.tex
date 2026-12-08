@@ -1,0 +1,57 @@
+\section{Uso de Ferramentas de Inteligência Artificial}
+\label{sec:ia}
+Em atendimento à Seção~5.3 da especificação do trabalho, documenta-se de forma
+transparente o uso de ferramentas de IA no projeto.
+
+\paragraph{1. Identificação dos agentes}
+Kiro (IDE agêntica com modelo Claude Opus) na estruturação inicial e
+Antigravity (assistente agêntico do Google DeepMind) na instrumentação,
+auditoria estatística, depuração e redação final.
+
+\paragraph{2. Condições de uso}
+Modo interativo passo a passo (\emph{pair programming}), com direção explícita
+e aprovação humana para cada edição de código, comando de bancada e commit no
+repositório (sem execução autônoma não supervisionada no hardware nem
+submissões automáticas).
+
+\paragraph{3. Dados e contexto fornecidos}
+Todo o código-fonte do repositório (firmware C/assembly AVR, scripts Python de
+bancada, flake Nix, Snakemake/Makefiles, caderno Quarto/R), os conjuntos de
+dados brutos CSV/JSON em \texttt{data/experiments/}, logs de console da
+bancada, leituras de multímetro e o material/especificação da disciplina em
+\texttt{context/}.
+
+\paragraph{4. Metodologia de uso e critérios de aceite}
+Fluxo iterativo: \emph{demanda/relato do autor $\rightarrow$ diagnóstico e
+proposta do agente $\rightarrow$ teste físico em bancada e revisão crítica
+humana $\rightarrow$ aceite, edição ou rejeição $\rightarrow$ commit
+versionado}. As respostas só foram aceitas quando passaram em testes unitários
+e de compilação, respeitaram os controles experimentais de Raj Jain, atenderam
+aos limites elétricos do datasheet e produziram medições fisicamente
+consistentes; hipóteses sem suporte nos dados (como a atribuição inicial da
+bimodalidade do CTRU-Light antes da inspeção de \texttt{randombytes.c} ou a
+menção incorreta a X25519 em vez de secp256r1) foram explicitamente rejeitadas
+e corrigidas.
+
+\paragraph{5. Verificação e validação humana}
+Toda a montagem elétrica (bateria 18650, MT3608, shunt $10\times 1\,\Omega$,
+cabo USB só dados, sondas de três canais do Keysight MSO-X~3014T) e todas as
+campanhas físicas foram executadas pessoalmente pelo autor na bancada. Cada
+valor numérico, intervalo de confiança, integral de energia e mapa de memória
+foi conferido contra os CSVs brutos (\texttt{observations.csv},
+\texttt{baseline\_idle.csv}, \texttt{build\_sizes.csv}, \texttt{metadata.csv}),
+formas de onda do osciloscópio, mapas \texttt{.elf} e validação criptográfica
+100\% em hardware.
+
+\paragraph{6. Declaração explícita dos artefatos produzidos com auxílio de IA}
+O auxílio de IA abrangeu: modularização de \texttt{src/bench/}
+(\texttt{design.py}, \texttt{oscilloscope.py}, \texttt{trigger.py},
+\texttt{run\_experiment.py}, \texttt{provenance.py}); diagnóstico e correção do
+bug de \emph{clobbers} no assembly AVR da \texttt{micro-ecc}, roteamento de
+entropia em \texttt{rng\_glue.c}, espaçamento UART e amostragem do sensor de
+temperatura \texttt{ADC0}; organização do \texttt{Snakefile},
+\texttt{src/Makefile} e CI; ampliação do caderno Quarto/R
+(\texttt{analise.qmd}, 4-plots, ANOVA, seleção de modelos e exportação
+TikZ/LaTeX); elaboração dos roteiros de bancada; e apoio à redação e revisão
+das seções do relatório LaTeX (Seções~\ref{sec:intro}--\ref{sec:concl}) e dos
+slides Marp, integralmente revisados e validados pelo autor.

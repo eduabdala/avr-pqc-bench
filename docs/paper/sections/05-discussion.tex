@@ -1,52 +1,73 @@
 \section{Discussion}
 \label{sec:disc}
-The central finding is that, on this MCU, migrating to PQC does \emph{not}
-incur a runtime penalty: Kyber-512 and CTRU-Light are an order of magnitude
-faster than the classical ECDH they replace. A likely explanation, not yet
-verified via profiling, is arithmetic: with an 8$\times$8-bit hardware
-multiplier, each 256-bit modular multiplication in elliptic-curve arithmetic
-expands into hundreds of byte-level multiplications, whereas lattice schemes
-operate on polynomials with small coefficients. Consequently, the migration
-cost shifts to memory (stack and Flash) and message sizes (512 to 800~bytes for
-keys and ciphertexts vs.\ 64~bytes for ECDH), rather than latency.
+\paragraph{Why PQC Beats ECDH in Both Time and Energy}
+The central empirical finding is that migrating from classical ECDH (secp256r1)
+to lattice-based PQC on an 8-bit ATmega4809 yields an \emph{order-of-magnitude
+improvement} in both latency and battery energy. Because the AVRxt core only
+provides an 8$\times$8-bit multiplier, 256-bit prime-field arithmetic in
+elliptic-curve scalar multiplication requires hundreds of byte-level
+multiply-accumulate operations per field multiplication, whereas NTT-based
+polynomial arithmetic operates on small 12-to-16-bit coefficients. Because
+full-board active power stays nearly constant ($\approx 186.3$~mW vs.\
+$181.6$~mW idle), energy scales linearly with runtime ($R^2 = 0.999993$). A
+complete ephemeral handshake (\textsf{KeyGen} + \textsf{Encaps} +
+\textsf{Decaps}) in \texttt{asm $-$O3} costs only \textbf{44.65~mJ} for
+CTRU-Light and \textbf{157.86~mJ} for Kyber-512, versus \textbf{2,433.9~mJ}
+for ECDH---a 15.4$\times$ to 54.5$\times$ battery-life advantage for PQC.
 
-The single largest developer-controlled lever is AVR assembly. It cuts latency
-in half and, for Kyber-512 $-$O3, reclaims roughly 20~KB of Flash; without it,
-the reference variant leaves only 4\% of Flash for the application. Compiler
-flag $-$Os is the dominant choice on the ATmega4809: it costs at most 7\%
-latency while saving up to 28~KB on a Flash-constrained device.
+\paragraph{The True Bottleneck: Total SRAM and Communication Overhead}
+The migration cost to PQC shifts entirely to memory and packet size. Auditing
+both static \texttt{.bss} allocations and dynamic stack peak reverses the
+impression given by stack watermarking alone: Kyber-512 keeps most key and
+working arrays in static SRAM ($4,931$~B), reaching \textbf{97.1\%} of the
+ATmega4809's 6~KB RAM (only 176~B free), which precludes adding an RTOS or
+heavyweight networking stack without refactoring buffers. CTRU-Light uses
+more stack ($3.18$~KB peak) but far less static SRAM ($2.23$~KB), leaving
+735--1,315~B free while running 2.4--5.7$\times$ faster and cooler in energy.
+However, Kyber-512 retains three advantages: NIST FIPS~203 standardization, a
+256-bit shared secret (32~B vs.\ 16~B), and smaller Flash under \texttt{asm
+$-$Os} ($13.98$~KB vs.\ $19.20$~KB).
 
-Between the two PQC schemes there is a clear trade-off. CTRU-Light is faster
-but consumes roughly three times as much stack as Kyber-512, leaving half of
-SRAM free instead of 84\%. For a sensor node that must fit a networking stack
-or an RTOS, that RAM margin can outweigh the saved milliseconds.
+\paragraph{Compiler Flags, Assembly, and Algorithmic Variance}
+Hand-written AVR assembly is the largest developer-controlled lever, roughly
+halving both latency and energy (1.82--2.66$\times$) and cutting Flash by up to
+21.6~KB. Compiler flag $-$Os dominates $-$O3 for constrained deployment: it
+costs at most 6.8\% in time and 6.5\% in energy while reclaiming 5.7--10.7~KB
+of Flash. After isolating the external PRNG via \texttt{rng\_glue.c},
+CTRU-Light and ECDH behave as constant-time primitives ($\text{CV}_T \le
+0.03\%$). In Kyber-512, residual variability ($\text{CV}_T \approx
+0.5$--$0.9\%$) stems strictly from legitimate SHAKE-128 rejection sampling in
+\texttt{gen\_matrix()}: roughly 5--7\% of random seeds $\rho$ trigger one extra
+\texttt{KeccakF1600\_StatePermute} block ($+6.9$~ms in \texttt{asm $-$O3})
+simultaneously across \textsf{KeyGen}, \textsf{Encaps}, and \textsf{Decaps}
+within the same round.
 
-CTRU-Light \textsf{KeyGen} and \textsf{Encaps} exhibit a 3\% to 6\% coefficient
-of variation with median above mean, reflecting rejection sampling of ternary
-polynomials (\texttt{sample\_poly\_short}); iterations requiring extra
-rejection loops produce discrete latency steps. ECDH is the most stable (CV
-around 0.03\%) because it employs constant-time scalar multiplication ladders
-and serial overhead is negligible relative to its runtime. The companion
-message-encryption step (a simple XOR with the shared secret, identical across
-all firmwares and outside the KEM) takes 38.5 to 39.8~ms across all $-$O3
-configurations. Because it consists almost entirely of communication overhead,
-it serves as a cross-campaign stability control and provides an order-of-magnitude
-estimate of that overhead.
-
-\subsection{Limitations}
+\subsection{Limitations and Threats to Validity}
 \begin{enumerate}
-  \item Latency includes host serial overhead; ratios across configurations are
-        more reliable than absolute values. GPIO pulse timing via the logic
-        analyzer removes this bias.
-  \item Execution order was not randomized on the bench (each configuration ran
-        as a block with a fixed operation sequence). Time-dependent effects
-        within a campaign can therefore confound configuration effects.
-  \item Only the 20~MHz clock rate was evaluated, so frequency does not yet
-        enter the statistical model.
-  \item Energy has not yet been measured (shunt installation and battery supply
-        pending).
-  \item Cells are unbalanced ($N$ from 10 to 185); ECDH and CTRU-Light
-        \texttt{ref} have only one or two campaigns.
-  \item Model residuals are non-normal in bimodal cells; however, with large
-        $N$ and effects of this magnitude, the main conclusions remain robust.
+  \item \emph{Partial block completion:} Campaign \texttt{8871} completed 33 of
+        36 planned blocks ($N = 20$ on three configurations and $N = 30$ on
+        nine), introducing mild cell imbalance handled cleanly by Type-II ANOVA
+        and Welch tests.
+  \item \emph{\textsf{ECDH ref Encaps} scope window:} At $\approx 14.0$--$14.3$~s,
+        \textsf{ECDH ref Encaps} exceeded the MSO-X~3014T capture span; its
+        latency uses host UART timing ($<0.2\%$ overhead), and its energy is
+        omitted from direct integration (predicted at $\approx 2.61$--$2.67$~J
+        by our linear power model).
+  \item \emph{Full-board vs.\ MCU-only power boundary:} Measuring the complete
+        Arduino Nano Every rail includes $\approx 181.6$~mW of board baseline
+        (SAMD11 bridge and regulators), which compresses relative power
+        differences between instructions; isolating the ATmega4809 \texttt{VDD}
+        pin alone would reveal larger relative dynamic current swings while
+        preserving the same race-to-sleep ranking.
+  \item \emph{Supply sag sensitivity (reproducibility check \texttt{1170}):}
+        In the secondary 25-block pilot (\texttt{1170}), $V_{S^+}$ drifted from
+        $5.267$~V to $5.212$~V, shifting integrated energy by $-1.3\%$ to
+        $-2.0\%$ and underscoring the value of our three-channel
+        simultaneous $V_{S^+}/V_{S^-}$ sensing.
+  \item \emph{Scope of baseline and symmetric step:} Classical comparison uses
+        NIST P-256 (\texttt{micro-ecc}) rather than X25519; \textsf{MsgCrypt}
+        is a lightweight XOR session verifier rather than a full AEAD cipher
+        (e.g., AES-GCM or Ascon-AEAD); and only the 20~MHz clock level was
+        collected physically (10~MHz and 5~MHz support is implemented in the
+        harness for future work).
 \end{enumerate}

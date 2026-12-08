@@ -1,0 +1,41 @@
+\section{Fundamentação}
+\label{sec:fund}
+Um Mecanismo de Encapsulamento de Chaves (KEM) estabelece um segredo simétrico
+compartilhado por meio de três operações: \textsf{KeyGen} gera o par de chaves
+$(pk, sk)$; \textsf{Encaps} utiliza $pk$ para produzir um texto cifrado $ct$ e
+um segredo $ss$; e \textsf{Decaps} usa $(sk, ct)$ para recuperar $ss$. Em um
+protocolo de nó sensor, o MCU executa \textsf{KeyGen} e \textsf{Decaps} para
+receber uma chave efêmera de sessão e \textsf{Encaps} para iniciá-la, seguido
+da cifragem da carga útil (\textsf{MsgCrypt}) sob o segredo derivado.
+
+\paragraph{Kyber-512 (ML-KEM)}
+Padronizado como ML-KEM-512 no NIST FIPS~203~\citep{fips203} no Nível~1 de
+segurança ($\approx 128$~bits clássicos), o Kyber-512 fundamenta-se no problema
+\emph{Module Learning With Errors} (MLWE) sobre o anel polinomial
+$\mathbb{Z}_{3329}[X]/(X^{256}+1)$ com posto $k = 2$. A multiplicação
+polinomial utiliza a Transformada Numérica Teórica (NTT), enquanto a matriz
+pública $\mathbf{A}$ é expandida a partir de uma semente $\rho$ por amostragem
+por rejeição sobre SHAKE-128. Os tamanhos são 800~B ($pk$), 1.632~B ($sk$),
+768~B ($ct$) e 32~B ($ss$).
+
+\paragraph{CTRU-Light}
+Proposto especificamente para nós sensores AVR de 8~bits~\citep{ctrulight2026},
+o CTRU-Light é um KEM da família NTRU com módulo reduzido ($q = 769$) e
+polinômios de grau menor, combinado ao hash leve Ascon em vez de Keccak/SHAKE.
+Isso reduz as mensagens para 640~B ($pk$), 848~B ($sk$), 512~B ($ct$) e 16~B
+($ss$), trocando a padronização NIST e o segredo de 256~bits por menor custo
+computacional e de memória. Ambas as implementações PQC (C de referência e
+assembly AVR) provêm do artefato público de \citet{ctruavr}.
+
+\paragraph{Linha de Base Clássica: ECDH (secp256r1)}
+Como referência da criptografia clássica implantada, avaliamos o protocolo
+Elliptic-Curve Diffie-Hellman sobre a curva NIST P-256 (\texttt{secp256r1},
+$\approx 128$~bits clássicos) via \texttt{micro-ecc}~\citep{microecc}, em C
+puro (\texttt{ref}) e assembly AVR (\texttt{asm}). Para equivalência funcional
+de serviço~\citep{jain1991}, o ECDH é encapsulado na mesma interface KEM:
+\textsf{KeyGen} gera o par de chaves estático ($pk$ de 64~B), \textsf{Encaps}
+gera o par efêmero e deriva o segredo de 32~B (exigindo duas multiplicações
+escalares de 256~bits, com a chave pública efêmera de 64~B atuando como $ct$) e
+\textsf{Decaps} executa uma multiplicação escalar no receptor. Embora
+Curve25519/X25519 possa ser mais rápido em AVR, a curva P-256 é amplamente
+exigida em pilhas NIST/TLS de IoT e constitui uma linha de base padrão.

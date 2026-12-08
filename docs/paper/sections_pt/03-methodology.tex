@@ -1,0 +1,149 @@
+\section{Metodologia}
+\label{sec:met}
+
+\subsection{Sistema sob Teste e Fronteira de Alimentação}
+O Sistema sob Teste (SUT) é um Arduino Nano Every equipado com o
+microcontrolador Microchip ATmega4809 (núcleo AVRxt de 8~bits, 48~KB de Flash,
+6~KB de SRAM, multiplicador em hardware de 8$\times$8~bits, sem divisor nem
+FPU), executando firmware \emph{bare-metal} a 20~MHz via oscilador RC interno
+calibrado (\texttt{FUSE.OSCCFG = 0x02}).
+
+Para eliminar fuga de corrente pelo barramento USB do host e loops de terra, a
+placa é alimentada exclusivamente por uma bateria Li-Ion 18650 isolada
+(3{,}6~V, 2.600~mAh) conectada a um conversor boost MT3608 regulado em
+$S^+ \approx 5{,}29$~V, seguido de um resistor \emph{shunt} de precisão formado
+por dez resistores de filme metálico de $1\,\Omega$ 1\% 1/4~W em série
+($R_s = 10{,}0\,\Omega \pm 0{,}32\%$) ligado ao pino \texttt{+5V} do Nano Every
+($S^- \approx 4{,}90$~V sob carga). O fio vermelho (\texttt{+5V}) do cabo USB
+foi desconectado (mantendo apenas \texttt{D+}, \texttt{D-} e \texttt{GND}),
+garantindo que 100\% da corrente da placa atravesse $R_s$. A fronteira de
+energia declarada é \texttt{full\_board\_5v} (ATmega4809, ponte USB-UART SAMD11
+e reguladores/LED da placa), refletindo o consumo real do módulo completo.
+
+Cada operação criptográfica executa com interrupções globais desabilitadas
+(\texttt{cli}) e é delimitada por um \emph{toggle} de 1 ciclo de clock no pino
+\texttt{PA0} (\texttt{VPORTA.OUT}). Antes da janela de medição, o firmware
+emite $k \in \{1,2,3,4\}$ pulsos de identificação de ciclos fixos
+(\texttt{id\_pulses}) para \textsf{KeyGen}, \textsf{Encaps}, \textsf{Decaps} e
+\textsf{MsgCrypt}, viabilizando o monitoramento de deriva do clock
+(\texttt{id\_ref\_ms}) e o reconhecimento inequívoco da operação. Toda
+comunicação serial, injeção de entropia, leitura de temperatura do die e
+telemetria ocorre estritamente fora da janela \texttt{PA0}.
+
+\subsection{Instrumentação e Métricas}
+\label{sec:metricas}
+As medições principais foram coletadas com um osciloscópio digital de 4 canais
+\textbf{Keysight InfiniiVision MSO-X~3014T} controlado diretamente via USBTMC
+no Linux (\texttt{/dev/usbtmc0}) por comandos SCPI em modo \emph{High
+Resolution} de 16~bits (\texttt{HRESolution}, \texttt{WORD}, disparo único,
+20.000 pontos/canal). Implementamos o modo \texttt{three\_channel} totalmente
+referenciado ao \texttt{GND} comum (todas as garras das pontas $10\times$ no
+\texttt{GND}): \texttt{CH3} mede a tensão pré-\emph{shunt} $V_{S^+}(t)$,
+\texttt{CH1} mede a tensão pós-\emph{shunt} no SUT $V_{S^-}(t)$ e \texttt{CH2}
+registra o sinal \texttt{PA0}. O offset DC entre canais
+($\Delta V_{\text{off}} = \overline{V_{\text{CH3}} - V_{\text{CH1}}}$) é
+calibrado antes da coleta com ambas as pontas em $S^+$. Campanhas piloto
+anteriores empregaram um analisador lógico USB de 24~MHz (\texttt{sigrok-cli} a
+100~kHz e 1~MHz) para validar a temporização e depurar controles experimentais.
+
+\paragraph{Latência ($T$)}
+Extraída diretamente das bordas de subida e descida de \texttt{CH2}
+(\texttt{PA0}) com interpolação linear sub-amostra ($t_{\text{osc}} = t_1 - t_0$).
+Apenas para \textsf{ECDH ref Encaps} ($\approx 14{,}0$--$14{,}3$~s), cuja
+duração excedeu a janela configurada do osciloscópio, utiliza-se o tempo serial
+no host ($t_{\text{uart}}$, em que o overhead de $\approx 25$~ms é $< 0{,}2\%$).
+
+\paragraph{Corrente, Potência e Energia ($E_{\text{op}}$)}
+Integrando ponto a ponto em $[t_0, t_1]$ pela regra dos trapézios com correção
+sub-amostra nas fronteiras:
+\begin{equation}
+  I(t) = \frac{V_{\text{CH3}}(t) - V_{\text{CH1}}(t) - \Delta V_{\text{off}}}{R_s},
+  \quad
+  P(t) = V_{\text{CH1}}(t)\,I(t),
+  \quad
+  E_{\text{op}} = \int_{t_0}^{t_1} P(t)\,dt .
+  \label{eq:energy}
+\end{equation}
+Cada captura audita saturação do ADC (\texttt{osc\_clipped\_samples}), e uma
+captura sem disparo (\texttt{baseline\_idle.csv}) registra o consumo em repouso
+antes da bateria.
+
+\paragraph{Memória (SRAM Total e Flash)}
+O pico dinâmico de pilha $S_{\text{peak}}$ é medido por \emph{stack
+watermarking} (preenchimento da SRAM livre com \texttt{0xAA} antes de cada
+operação e varredura a partir de \texttt{\_\_heap\_start}):
+$S_{\text{peak}} = \texttt{RAMEND} - a_{\min}$. Somamos $S_{\text{peak}}$ à
+SRAM estática ($S_{\text{static}} = \texttt{.data} + \texttt{.bss}$, obtida via
+\texttt{avr-size} sobre cada \texttt{.elf}) para quantificar a ocupação real:
+\begin{equation}
+  S_{\text{total}} = S_{\text{static}} + S_{\text{peak}},
+  \qquad
+  \text{SRAM}_{\text{livre}} = \frac{6144 - S_{\text{total}}}{6144}.
+  \label{eq:stack}
+\end{equation}
+A ocupação de Flash ROM é obtida de \texttt{avr-size} e dos registros Intel
+\texttt{.hex} (\texttt{.text} + \texttt{.data}) frente ao teto de 48~KB
+(49.152~B).
+
+\subsection{Projeto Experimental, Carga de Trabalho e Controles}
+Seguindo a abordagem sistemática de Raj Jain~\citep{jain1991}, empregamos um
+projeto fatorial completo em blocos aleatorizados gerado por código via
+\texttt{pyDOE3}~\citep{pydoe3} (Tabela~\ref{tab:fatores}). Cada uma das 12
+configurações é dividida em $B = 3$ blocos de gravação em Flash (36 blocos no
+total, embaralhados com semente aleatória registrada em \texttt{experiment.csv}
+e \texttt{schedule.csv}). Cada bloco inicia com 2 rodadas de aquecimento
+(\texttt{is\_warmup=True}, preservadas nos dados brutos e excluídas da
+estatística) seguidas de 10 rodadas medidas (meta $N = 30$/config).
+
+\begin{table}[bp]
+  \caption{Fatores, níveis e especificação de carga de trabalho do experimento.}
+  \label{tab:fatores}
+  \small
+  \begin{tabular}{@{}ll@{}}
+    \toprule
+    Fator / Parâmetro & Níveis / Configuração \\
+    \midrule
+    Algoritmo          & Kyber-512, CTRU-Light, ECDH (linha de base secp256r1) \\
+    Implementação      & C de referência (\texttt{ref}), assembly AVR (\texttt{asm}) \\
+    Otimização         & $-$O3, $-$Os (mais campanha complementar $-$O0) \\
+    Operação KEM       & KeyGen, Encaps, Decaps \\
+    Carga MsgCrypt     & Balanceada e sorteada em $\{16, 32, 64\}$~B (ASCII aleatório) \\
+    Clock e Suprimento & 20~MHz (\texttt{OSC20M}), 18650 isolada + MT3608 ($5{,}29$~V), $R_s = 10{,}0\,\Omega$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Cada rodada executa a sequência sintética de protocolo
+\textsf{KeyGen}$\rightarrow$\textsf{Encaps}$\rightarrow$\textsf{Decaps}$\rightarrow$\textsf{MsgCrypt}$(16,32,64\text{~B})$
+em ordem sorteada de tamanho de mensagem, validando a igualdade dos segredos e
+das mensagens decifradas em todas as execuções. Auditorias iterativas nas
+campanhas piloto (\#17--\#20, registradas no caderno de análise) identificaram
+e corrigiram três defeitos críticos de controle antes da campanha final de
+04/12:
+\begin{enumerate}
+  \item \emph{Entropia externa unificada (\texttt{rng\_glue.c}):} o
+        \texttt{randombytes.c} original do CTRU-Light executava um PRNG
+        \texttt{surf()} de 64~B dentro da janela \texttt{PA0}, gerando
+        bimodalidade artificial de $+10$~ms ($\text{CV} = 3$--$6\%$).
+        Centralizar a entropia em um pool injetado pelo host fora da janela
+        eliminou o artefato ($\text{CV} \le 0{,}02\%$).
+  \item \emph{Corretude do assembly do ECDH:} o assembly inline AVR da
+        \texttt{micro-ecc} omitia \emph{clobbers} de memória e corrompia
+        \texttt{r1} em \texttt{uECC\_vli\_mult}, resultando em 0\% de validação
+        silenciosa em execuções iniciais; a correção em \texttt{asm\_avr.inc}
+        restaurou 100\% de validação P-256 confirmada no host.
+  \item \emph{Ritmo UART e auditoria de clock:} pausas de 1~ms a cada 64~B fora
+        do \texttt{PA0} eliminaram perdas seriais no SAMD11, enquanto o registro
+        de \texttt{id\_ref\_ms} comprovou deriva do \texttt{OSC20M} restrita a
+        $\pm 0{,}036\%$ ao longo de 37~min.
+\end{enumerate}
+
+\subsection{Reprodutibilidade}
+Seguindo o paradigma \emph{Experiments-as-Code}~\citep{expascode}, toda a
+cadeia de ferramentas (\texttt{avr-gcc}, \texttt{avrdude}, Python,
+R/\texttt{tidyverse}, Quarto, \TeX{} Live, Snakemake) é fixada em
+\texttt{src/flake.nix}. Cada campanha arquiva telemetria CSV pura, formas de
+onda de 20.000 pontos, binários \texttt{.hex}/\texttt{.elf}/\texttt{.map},
+\texttt{metadata.csv}, \texttt{code/src\_snapshot.tar.gz} e
+\texttt{SHA256SUMS}. O Apêndice~\ref{app:repro} lista os comandos exatos de
+reprodução.

@@ -1,0 +1,30 @@
+\begin{abstract}
+A criptografia pós-quântica (PQC) foi padronizada tendo plataformas com amplos
+recursos em mente, enquanto sistemas embarcados legados ainda dependem de
+microcontroladores de 8~bits. Avaliamos latência de execução, energia por
+operação, ocupação de SRAM (estática e dinâmica) e tamanho em Flash ROM de dois
+mecanismos de encapsulamento de chaves pós-quânticos---Kyber-512 (ML-KEM) e
+CTRU-Light---em comparação à linha de base clássica ECDH (secp256r1) em um
+ATmega4809 (48~KB de Flash, 6~KB de SRAM, 20~MHz). Seguindo a metodologia
+sistemática de Raj Jain, executamos um experimento fatorial completo em blocos
+aleatorizados sobre algoritmo, implementação (C de referência vs.\ assembly
+AVR), otimização de compilador ($-$O3 vs.\ $-$Os) e fase do protocolo,
+instrumentado com um osciloscópio Keysight MSO-X~3014T de três canais sobre um
+resistor \emph{shunt} de $10{,}0\,\Omega$ alimentado por bateria isolada
+(1.980 observações medidas, 1.930 integrais de energia, zero saturação de ADC e
+100\% de validação criptográfica). De forma contraintuitiva, ambos os esquemas
+PQC são uma ordem de grandeza \emph{mais rápidos} e \emph{mais eficientes em
+energia} que o ECDH clássico: o Kyber-512 (\texttt{asm $-$O3}) consome
+44{,}95--59{,}01~mJ (239{,}9--315{,}3~ms) e o CTRU-Light consome
+10{,}91--22{,}30~mJ (58{,}7--119{,}4~ms), contra 608{,}3--1.217{,}2~mJ
+(3{,}27--6{,}53~s) do ECDH---até 111$\times$ mais energia. Como a potência
+ativa da placa permanece quase invariante entre algoritmos (185{,}2--187{,}6~mW,
+$E_{\text{mJ}} = 0{,}23 + 186{,}26\,T_{\text{s}}$, $R^2 > 0{,}99999$), o
+princípio \emph{race-to-sleep} vale estritamente: assembly AVR reduz latência e
+energia em 1{,}82--2{,}66$\times$, e $-$Os custa no máximo 6{,}8\% em tempo e
+6{,}5\% em energia enquanto economiza até 21{,}6~KB de Flash. Contabilizar
+\emph{tanto} a SRAM estática (\texttt{.bss}) quanto o pico de pilha inverte o
+ranking ingênuo de memória: o Kyber-512 ocupa 94--97\% dos 6~KB de SRAM
+(deixando apenas 176--350~B livres), enquanto o CTRU-Light deixa 735--1.315~B
+livres (79--88\% ocupados) e o ECDH utiliza menos de 20\% da SRAM.
+\end{abstract}

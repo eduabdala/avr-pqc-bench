@@ -1,16 +1,27 @@
 \begin{abstract}
-Post-quantum cryptography (PQC) was standardized with resource-rich platforms
-in mind, while many legacy embedded systems rely on 8-bit microcontrollers.
-We measure latency, peak stack, and Flash usage of Kyber-512 (ML-KEM) and
-CTRU-Light, with classical ECDH as a baseline, on an ATmega4809 (48~KB Flash,
-6~KB SRAM, 20~MHz) in a factorial design over algorithm, implementation
-(reference C vs.\ AVR assembly), and compiler optimization ($-$Os vs.\ $-$O3).
-Across 2,160 bench observations, the algorithm explains 87\% of the variance in
-log-latency and the implementation explains 10\%. Counter-intuitively, both
-post-quantum KEMs are \emph{faster} than ECDH on this MCU: by 10--23$\times$
-(Kyber-512) and 21--102$\times$ (CTRU-Light). The cost of PQC lies in memory:
-CTRU-Light uses up to 3.2~KB of stack, compared to at most 0.9~KB for ECDH. AVR
-assembly reduces latency by 1.5--2.3$\times$, and $-$Os costs at most 7\% in
-latency while saving up to 28~KB of Flash. Energy measurement is pending
-installation of the shunt resistor.
+Post-quantum cryptography (PQC) was standardized primarily for resource-rich
+platforms, whereas legacy Internet-of-Things (IoT) deployments still rely on
+8-bit microcontrollers. We evaluate execution latency, energy per operation,
+static and dynamic SRAM footprints, and Flash ROM occupancy of two
+post-quantum key encapsulation mechanisms---Kyber-512 (ML-KEM) and
+CTRU-Light---against a classical ECDH (secp256r1) baseline on an ATmega4809
+(48~KB Flash, 6~KB SRAM, 20~MHz). Following Raj Jain's systematic methodology,
+we execute a randomized-block full factorial experiment over algorithm,
+implementation (reference C vs.\ AVR assembly), compiler optimization ($-$O3
+vs.\ $-$Os), and protocol phase, instrumented with a three-channel Keysight
+MSO-X~3014T oscilloscope over a battery-isolated $10\,\Omega$ high-side shunt
+(1,980 measured observations, 1,930 integrated energy traces, zero ADC
+clipping, and 100\% cryptographic validation). Counter-intuitively, both PQC
+schemes are an order of magnitude \emph{faster} and \emph{more energy-efficient} than classical ECDH: Kyber-512 (\texttt{asm $-$O3})
+consumes 44.95--59.01~mJ (239.9--315.3~ms) and CTRU-Light consumes 10.91--22.30~mJ (58.7--119.4~ms),
+versus 608.3--1,217.2~mJ (3.27--6.53~s) for ECDH---up to 111$\times$ more
+energy. Because full-board active power remains nearly invariant across
+algorithms (185.2--187.6~mW, $E_{\text{mJ}} = 0.23 + 186.26\,T_{\text{s}}$,
+$R^2 > 0.99999$), race-to-sleep holds strictly: AVR assembly cuts both latency
+and energy by 1.82--2.66$\times$, and $-$Os trades at most 6.8\% latency and
+6.5\% energy for up to 21.6~KB of Flash savings. Accounting for \emph{both}
+static \texttt{.bss} allocations and dynamic stack peak reverses naive memory
+rankings: Kyber-512 occupies 94--97\% of the 6~KB SRAM (leaving 176--350~B
+free), whereas CTRU-Light leaves 735--1,315~B free (79--88\% used) and ECDH
+uses under 20\% of SRAM.
 \end{abstract}
