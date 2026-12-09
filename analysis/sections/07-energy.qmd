@@ -297,8 +297,9 @@ if (TEM_ENERGIA && nrow(en_kem_all) > 0) {
       scale_y_continuous(labels = rotulo_lang(1, "", lang)) +
       scale_colour_manual(values = PAL, guide = "none") +
       labs(
-        title = if (is_en) "Mean active board power (95% CI)" else "Potência ativa na placa (IC 95%)",
-        x = if (is_en) "Variant & flag" else "Variante e flag",
+        title = if (is_en) tx("Active board power (95\\% CI)", "Active board power (95% CI)")
+                else tx("Potência ativa na placa (IC 95\\%)", "Potência ativa na placa (IC 95%)"),
+        x = if (is_en) tx("Variant \\& flag", "Variant & flag") else "Variante e flag",
         y = if (is_en) "Mean board power (mW)" else "Potência média (mW)"
       )
 
@@ -460,7 +461,7 @@ if (n_distinct(exps_dec4$camp_curta) == 2 && "v_supply_v_mean" %in% names(exps_d
     inner_join(lacunas_8871, by = c("algorithm", "variant", "optimization")) |>
     summarise(
       n = n(),
-      mean_ms = round(mean(t_exec_ms), 2),
+      mean_ms = round(mean(latency_ms), 2),
       mean_mj = round(mean(energy_mj), 2),
       .by = c(camp_curta, algorithm, variant, optimization, operation)
     ) |>
