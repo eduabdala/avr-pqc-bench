@@ -48,7 +48,7 @@ import sys
 import time
 from dataclasses import dataclass
 
-# Keysight InfiniiVision 1000 X-Series (DSOX1102G) SCPI constants
+# Keysight InfiniiVision (MSOX3014T / DSOX1102G) SCPI constants
 OPER_RUN_BIT = 1 << 3  # :OPERegister:CONDition? bit 3 (1 = running/armed, 0 = stopped)
 OPER_WAIT_TRIG_BIT = 1 << 5  # :OPERegister:CONDition? bit 5 (1 = armed, waiting for trigger)
 # Fraction of the screen left of the trigger with :TIMebase:REFerence LEFT and POSition 0
@@ -728,7 +728,8 @@ class KeysightInfiniiVision:
         io.query(":TER?")  # clear stale trigger event latch
         io.query(":AER?")  # clear stale arm event latch
         io.write(":SINGle")
-        if not self.wait_armed(timeout_s=arm_timeout_s):
+        eff_arm_timeout = max(arm_timeout_s, 0.35 * span_s + 3.0)
+        if not self.wait_armed(timeout_s=eff_arm_timeout):
             print("[OSC] WARNING: scope did not report armed before the command", file=sys.stderr)
         time.sleep(arm_margin_s)
 

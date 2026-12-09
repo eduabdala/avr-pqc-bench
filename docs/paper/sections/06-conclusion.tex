@@ -6,8 +6,10 @@ energy-efficient than classical ECDH (secp256r1). Across 1,980 measured
 operations on an isolated battery rail instrumented with a Keysight
 MSO-X~3014T oscilloscope, Kyber-512 and CTRU-Light reduce handshake latency and
 energy by one to two orders of magnitude (10.7--111.5$\times$). Because board
-active power is nearly constant ($\approx 186.3$~mW), energy optimization
-reduces directly to race-to-sleep.
+active power stays nearly invariant ($\approx 186.3$~mW vs.\ $181.6$~mW active
+UART polling), energy optimization reduces directly to race-to-sleep, with
+\texttt{4.80~M} (CTRU-Light) and \texttt{16.86~M} (Kyber-512) 20~MHz cycles
+outperforming even Curve25519 AVR assembly.
 
 \paragraph{Actionable Engineering Recommendations}
 \begin{enumerate}

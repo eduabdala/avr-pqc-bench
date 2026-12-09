@@ -59,10 +59,10 @@ ul li { margin-bottom: 5px; }
 <div>
 
 - **Alimentação isolada:** Bateria **18650 (3,6 V, 2.600 mAh)** $\rightarrow$ boost **MT3608** ($S^+ \approx 5{,}29\text{ V}$) $\rightarrow$ **shunt $10{,}0\,\Omega$** (`10× 1 Ω 1%` em série) $\rightarrow$ Nano Every `+5V` ($S^- \approx 4{,}90\text{ V}$).
-- **USB só dados:** fio `+5V` desconectado (zero fuga de corrente pelo host).
+- **USB só dados (`J2` $\mu$USB):** fio `+5V` desconectado (`D+/D−/GND` apenas); fronteira `full_board_5v` (ATmega4809 + SAMD11 + LED/regulador; linha de base `181,64 mW` = *polling* ativo `uart_rx()` a 20 MHz, sem *sleep*).
 - **Osciloscópio Keysight MSO-X 3014T (USBTMC/SCPI, 16-bit HRES, 20.000 pts/canal):**
   - **`CH3`:** tensão pré-shunt $V_{S^+}(t)$
-  - **`CH1`:** tensão pós-shunt $V_{S^-}(t)$
+  - **`CH1`:** tensão pós-shunt $V_{S^-}(t)$ (garras GND ligadas juntas ao GND comum)
   - **`CH2`:** janela física no pino `PA0` (`D2`, `cli`, *toggle* 1 ciclo) + pulsos de ID (`id_ref_ms`)
 - **Energia integrada ponto a ponto:**
   $$I(t) = \frac{V_{\text{CH3}} - V_{\text{CH1}} - \Delta V_{\text{off}}}{10{,}0\,\Omega}, \quad E = \int_{t_0}^{t_1} V_{\text{CH1}}(t)\,I(t)\,dt$$
@@ -96,8 +96,8 @@ Auditorias iterativas (4-plots e campanhas piloto `#17`–`#20`) corrigiram **3 
 | **Ordem fixa + perdas UART** | Blocos sem aleatorização e estouro no SAMD11 | Blocos sorteados (`pyDOE3` + `seed`), `warmup` salvo (`is_warmup=True`) e pausa UART 1 ms/64 B |
 
 - **Auditoria de campanhas de 04/12 (MSO-X 3014T):**
-  - **Principal (`8871`):** `33/36` blocos, `12/12` configs, **1.980 obs. medidas** (**1.930** com `energy_uj`), **`0` *clipping***, **`0` falhas criptográficas**, $V_{S^+} \in [5{,}273;\,5{,}292]\text{ V}$.
-  - **Reprodutibilidade (`1170`):** `25/36` blocos (`1.500` obs.) confirmando o ranking e evidenciando sensibilidade à queda de $V_{S^+}$.
+  - **Principal (`8871`):** `33/36` blocos, `12/12` configs, **1.980 obs. medidas** (**1.930** com `energy_uj`), **`0` *clipping***, **`0` falhas criptográficas**, $V_{S^+} \in [5{,}273;\,5{,}292]\text{ V}$ e clock `OSC20M` estável ($\text{CV}_{\text{id\_ref}} = 0{,}02\text{--}0{,}09\%$).
+  - **Suficiência (Jain, Cap. 13):** $n_{\text{req}} \le \mathbf{4{,}44}$ para $\pm 1\%$ (IC 95%) contra $N = 20\text{--}30$ coletados; efeito entre blocos = **`0,000008%`** da variância; `1170` (`25/36`) cobriu os 3 blocos finais faltantes e confirmou o ranking.
 
 ---
 
@@ -123,22 +123,22 @@ ul li { margin-bottom: 4px; }
 - **PQC é uma a duas ordens de grandeza mais rápido que ECDH:**
   - **Kyber-512:** **10,7× – 23,5×** mais rápido que ECDH.
   - **CTRU-Light:** **26,5× – 132,6×** mais rápido que ECDH (**2,4× – 5,7×** sobre Kyber-512).
-- **Efeito dos fatores (Welch em $\log T$ e pareado por bloco):** `asm` acelera **1,82× – 2,63×**; `-Os` custa apenas **+0,33% a +6,80%** frente a `-O3`.
+- **Efeito dos fatores (Welch em $\log T$ e pareado por bloco):** `asm` acelera **1,82× – 2,63×** *(no CTRU-Light, `ref` usa C+SHA-3 e `asm` combina AVR+K-RED+Ascon-Hash)*; `-Os` custa apenas **+0,33% a +6,80%** frente a `-O3`.
 
 ---
 
 <style scoped>
 h2 { margin-bottom: 6px; }
-ul { font-size: 0.74em; }
-ul li { margin-bottom: 4px; }
+ul { font-size: 0.72em; }
+ul li { margin-bottom: 3px; }
 </style>
 
-## 5. Resultados — Consumo Energético e *Race-to-Sleep*
+## 5. Consumo Energético, Formas de Onda e *Race-to-Sleep*
 
-<div style="display:grid;grid-template-columns:1.25fr 1fr;gap:16px;align-items:center">
+<div style="display:grid;grid-template-columns:1.25fr 1fr;gap:14px;align-items:center">
 <div>
 
-![w:540](../../data/results/figures/slides/slide_energy.png)
+![w:540](../../data/results/figures/slides/slide_energy_waveforms.png)
 
 </div>
 <div>
@@ -147,12 +147,10 @@ ul li { margin-bottom: 4px; }
   - **CTRU-Light:** **44,65 mJ** (`11,44 + 10,91 + 22,30`)
   - **Kyber-512:** **157,86 mJ** (`44,95 + 59,01 + 53,90`)
   - **ECDH P-256:** **2.433,9 mJ** (**54,5×** CTRU-Light!)
-- **Potência ativa quase invariante (`full_board_5v`):**
-  - *Idle* (`baseline_idle.csv`): **181,64 mW** (`36,92 mA`)
-  - Ativo: **186,3 – 187,2 mW** (`38,0 – 38,2 mA`)
-- **Regressão linear ($n = 940$):**
-  $$E_{\text{mJ}} = 0{,}23 + 186{,}26\,\text{mW}\cdot T_{\text{s}}, \quad R^2 = 0{,}999993$$
-- **Consequência prática:** reduzir tempo (`asm` + `-O3` + PQC) reduz energia na mesma proporção (**1,83× – 2,66×** com `asm`; **≤6,5%** de custo no `-Os`).
+  - *(ECDH `ref`: `~5,20 J` via bound $E \sim T$; `Encaps` excedeu timeout de captura)*
+- **Potência (`full_board_5v`):** *polling* ativo `uart_rx()` = **181,64 mW** (`36,92 mA`) vs. cripto **185,2–187,6 mW** ($\Delta P = +3{,}6\text{ a }+6{,}0\text{ mW}$; **+65%** no Kyber `ref -Os` vs. CTRU `asm`).
+- **Achado nos traces brutos:** UART TX pós-`PA0` atinge **~38,9 mA**, acima da própria criptografia em `PA0`.
+- **Regressão ($n = 940$):** $E_{\text{mJ}} = 0{,}23 + 186{,}26\,T_{\text{s}}$ ($R^2 = 0{,}999993$).
 
 </div>
 </div>
@@ -245,18 +243,21 @@ ul li { margin-bottom: 5px; }
 ---
 
 <style scoped>
-h2 { margin-bottom: 10px; }
-ul { font-size: 0.78em; }
-ul li { margin-bottom: 7px; }
+h2 { margin-bottom: 8px; }
+ul { font-size: 0.73em; }
+ul li { margin-bottom: 5px; }
 </style>
 
-## 9. Discussão Crítica e Limitações do Estudo
+## 9. Posicionamento na Literatura e Limitações Críticas
 
-1. **Interrupção antes dos 3 blocos finais (`33/36` no `8871`):** três células ficaram com $N = 20$ e nove com $N = 30$; o leve desbalanceamento é tratado sem viés pela ANOVA tipo II e testes de Welch.
-2. **`ECDH ref Encaps` fora da janela do osciloscópio (`~14,0–14,3 s`):** latência medida via UART (overhead $<0{,}2\%$); energia omitida da integral direta (estimada em `~2,61–2,67 J` pelo modelo $E \sim T$).
-3. **Fronteira `full_board_5v` vs. MCU isolado:** inclui `~181,6 mW` da ponte SAMD11 e reguladores; comprime a variação relativa de potência entre instruções, mas preserva o ranking *race-to-sleep*.
-4. **Sensibilidade à tensão de alimentação (`1170`):** queda de $V_{S^+}$ de `5,267 V` para `5,212 V` deslocou a energia em `-1,3%` a `-2%` — validando a necessidade da medição simultânea em 3 canais (`CH3` e `CH1`).
-5. **Escopo do baseline e frequência:** ECDH usa P-256 (não X25519); `MsgCrypt` é XOR de validação (não AEAD); coleta física feita a 20 MHz (10 e 5 MHz já prontos no firmware/`Snakefile` para trabalhos futuros).
+- **Contribuição frente ao estado da arte (Dong et al. TCHES 2026; Kim & Seo ASIA CCS 2025; `pqm4`):**
+  - Trabalhos prévios em AVR reportaram apenas **ciclos e pilha**; aqui provamos **energia real em placa (mJ)**, **SRAM total (`.bss + stack`)**, **pico UART TX** e controle estatístico fatorial.
+  - **Mesmo contra o recorde clássico de Curve25519/X25519 em AVR** (Düll et al., ~`13,90M` ciclos/op $\implies \approx 55{,}6\text{M}$ ciclos K+E+D), nosso **CTRU-Light (`4,80M` ciclos) é 11,6× mais rápido** e **Kyber-512 (`16,86M` ciclos) é 3,3× mais rápido** a 20 MHz.
+- **Limitações transparentes e ameaças à validade:**
+  1. **Blocos `33/36` no `8871`:** bloqueado no #34 por *timeout* USBTMC; compensado por $n_{\text{req}} \le 4{,}44$ e confirmação na `1170`.
+  2. **`ECDH ref Encaps` (`14,0–14,3 s`):** `span_s = 20,57 s` excedeu os *timeouts* fixos (`3 s` arm / `20–22,6 s` captura) em `oscilloscope.py` (corrigido no driver para coletas futuras); energia estimada no bound linear (`~5,20 J` K+E+D).
+  3. **Fator confundido no CTRU-Light (`ref` vs. `asm`):** compara `C+SHA-3` contra `AVR ASM+K-RED+Ascon-Hash`.
+  4. **Fronteira `full_board_5v` e escopo:** inclui `~181,6 mW` de *polling* ativo + SAMD11; `MsgCrypt` é XOR sintético e apenas `20 MHz` foi medido fisicamente (`10/5 MHz` prontos no firmware/`Snakefile` para extensão futura).
 
 ---
 
@@ -305,6 +306,6 @@ ul li { margin-bottom: 5px; }
 `github.com/eduabdala/avr-pqc-bench`
 
 **Referências principais:**  
-Jain (1991) • NIST FIPS 203 (2024) • Dong et al. (CTRU-Light AVR, 2026) • MacKay (`micro-ecc`, 2014) • Aguilar et al. (Experiments as Code, 2022)
+Jain (1991) • NIST FIPS 203 (2024) • Dong et al. (TCHES 2026) • Kim & Seo (ASIA CCS 2025) • Düll et al. (Curve25519 AVR, 2015) • Kannwischer et al. (`pqm4`, 2019) • Millani & Schnorr (2017) • MacKay (`micro-ecc`, 2014) • Aguilar et al. (2022)
 
 ![logo](assets/logo_inf.png)

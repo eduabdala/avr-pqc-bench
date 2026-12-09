@@ -11,7 +11,7 @@
 | Método científico | Hipotético-dedutivo | Parte de hipóteses (por exemplo, "o algoritmo domina a latência" ou "o assembly reduz o tempo") e as testa com Welch e ANOVA. |
 | Desenho | Fatorial completo 3 × 2 × 2 × 3 com repetições (Jain) | Combina todos os níveis de todos os fatores. |
 | Ambiente | Bancada, hardware real | É medição, não simulação nem modelagem analítica. |
-| Coleta | Instrumentação | Janela de execução no pino `PA0` e consumo energético em paralelo no osciloscópio Keysight InfiniiVision DSOX1102G (`CH1` = shunt/energia, `CH2` = `PA0` com interpolação sub-amostra; analisador lógico USB mantido como validação histórica/opcional); pilha por marcação (`0xAA`); Flash pelos `.hex`. |
+| Coleta | Instrumentação | Janela de execução no pino `PA0` e consumo energético em paralelo no osciloscópio Keysight InfiniiVision MSO-X 3014T em modo `three_channel` (`CH3` = $V_{S^+}$, `CH1` = $V_{S^-}$, `CH2` = `PA0` com interpolação sub-amostra; analisador lógico USB usado nas fases de validação); pilha por marcação (`0xAA`); Flash pelos `.hex`. |
 | Análise | Estatística descritiva e inferencial | Verificação de pressupostos (*4-plots*, QQ-plots e testes de controle), média, IC 95%, mediana/IQR, Welch sobre $\log T$, ANOVA tipo II e `emmeans`. |
 | Recorte temporal | Sequencial em múltiplas sessões | Caderno em programação literária organizado em ordem cronológica por data de coleta, documentando a evolução da bancada, os diagnósticos de controle experimental e as correções aplicadas entre baterias. |
 
@@ -31,11 +31,11 @@ A metodologia segue a abordagem sistemática de avaliação de desempenho de Raj
 | 6. Técnica de avaliação | Medição em hardware real. |
 | 7. Carga de trabalho | Rodadas K → E → D → M com semente aleatória injetada pelo host fora da janela, acrescidas de rodadas separadas de aquecimento (`warmup`, gravadas com `is_warmup = true` nos dados brutos e descartadas apenas no tratamento). |
 | 8. Planejamento | Fatorial completo em blocos randomizados (`experiment.csv` gerado por `src/bench/design.py`), com regravação de firmware a cada bloco (`--blocks 5`) e semente de sorteio nova a cada campanha. |
-| 9. Coleta | O firmware abre a janela em `PA0` com interrupções desabilitadas (`cli()`); o Keysight DSOX1102G captura em paralelo energia (`CH1`) e tempo (`CH2`), enquanto o host grava telemetria, validação e temperatura fora da janela. Tudo fica versionado em `data/experiments/`. |
-| 10. Análise e interpretação | Auditoria cronológica de controle experimental (*4-plots*, QQ-plots globais e do modo principal, validação, ordem e clock), descrição (média, IC 95%, mediana, IQR, CV), comparação (Welch sobre $\log T$), modelo fatorial (ANOVA tipo II sobre $\log T$ com $\eta^2$) e médias marginais (`emmeans`). |
-| 11. Apresentação | Figuras, tabelas LaTeX e artigo gerados pelo caderno Quarto, com fluxo centralizado no `Snakefile` e ambiente reprodutível (`src/flake.nix`). |
+| 9. Coleta | O firmware abre a janela em `PA0` com interrupções desabilitadas (`cli()`); o Keysight MSO-X 3014T (3 canais) captura em paralelo tensão pré-shunt (`CH3`), pós-shunt (`CH1`) e janela temporal (`CH2`), enquanto o host grava telemetria, validação e temperatura fora da janela. Tudo fica versionado em `data/experiments/`. |
+| 10. Análise e interpretação | Auditoria cronológica de controle experimental (*4-plots*, QQ-plots globais e do modo principal, validação, ordem e clock), descrição (média, IC 95%, mediana, IQR, CV), comparação (Welch sobre $\log T$ e $\log E$), modelo fatorial (ANOVA tipo II com $\eta^2$) e médias marginais (`emmeans`). |
+| 11. Apresentação | Figuras bilíngues (PT-BR/EN), tabelas LaTeX e artigo gerados pelo caderno Quarto, com fluxo centralizado no `Snakefile` e ambiente reprodutível (`src/flake.nix`). |
 
-O método de Jain é explicitamente cíclico: os gráficos diagnósticos de cada bateria revisam o controle experimental da bateria seguinte. Neste caderno, as campanhas são apresentadas em **ordem cronológica por data**, de modo que cada decisão de bancada (da UART inicial ao analisador lógico, e deste para o osciloscópio DSOX1102G com blocos randomizados e correções de firmware) decorre diretamente das evidências observadas nos gráficos da bateria anterior.
+O método de Jain é explicitamente cíclico: os gráficos diagnósticos de cada bateria revisam o controle experimental da bateria seguinte. Neste caderno, as campanhas são apresentadas em **ordem cronológica por data**, de modo que cada decisão de bancada (da UART inicial ao analisador lógico, e deste para o osciloscópio MSO-X 3014T de três canais com blocos randomizados e correções de firmware) decorre diretamente das evidências observadas nos gráficos da bateria anterior.
 
 ### Seleção e caracterização do *workload* (Jain, Cap. 4–5)
 

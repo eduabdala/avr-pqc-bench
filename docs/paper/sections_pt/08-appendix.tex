@@ -13,7 +13,8 @@ snakemake -j1              # Firmwares + DoE + catálogo + prepare + analise.htm
 snakemake -j1 paper        # Relatório ACM em inglês    (docs/build/paper/main.pdf)
 snakemake -j1 paper_pt     # Relatório ACM em português (docs/build/paper/main_pt.pdf)
 snakemake -j1 slides       # Apresentações Marp         (docs/build/slides/*.pdf)
-snakemake -j1 package      # Pacote de entrega Moodle   (avr-pqc-bench-entrega.tgz)
+snakemake -j1 package      # Pacote arquival completo   (avr-pqc-bench-entrega.tgz)
+snakemake -j1 package_moodle # Pacote compacto Moodle   (avr-pqc-bench-moodle.tgz)
 \end{verbatim}
 Cada campanha final inclui \texttt{SHA256SUMS} e
 \texttt{code/src\_snapshot.tar.gz} para verificação offline de integridade via

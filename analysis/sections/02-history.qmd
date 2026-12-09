@@ -24,12 +24,14 @@ experimental motivaram a bateria seguinte. Até o momento foram registradas
   (execução não randomizada, falha de validação no `ecdh asm`, truncamentos de
   UART, bimodalidade artificial do PRNG do CTRU-Light, quantização de 100 kHz e
   deriva do oscilador RC interno), detalhadas na Seção 3.
-- **Fase 4 (próxima campanha — Keysight InfiniiVision DSOX1102G):** transição
-  para o osciloscópio de 2 canais em paralelo (`CH1` = energia no shunt, `CH2`
-  = janela `PA0` com interpolação sub-amostra), blocos randomizados com
+- **Fase 4 (04/12, campanhas `#21`–`#24` — Keysight InfiniiVision MSO-X 3014T):** coleta
+  física em bateria 18650 isolada com shunt $10{,}0\,\Omega$ e osciloscópio de
+  **3 canais referenciados ao GND** (`CH3` = $V_{S^+}$, `CH1` = $V_{S^-}$,
+  `CH2` = janela `PA0` com interpolação sub-amostra), blocos randomizados com
   *warm-up* salvo (`is_warmup = true`), RNG unificado fora da janela, correção
   do `ecdh asm`, controle de fluxo UART no SAMD11 e registro de temperatura do
-  MCU (`mcu_temp_c`).
+  MCU (`mcu_temp_c`). Destacam-se a campanha arquival **`8871`** (`33/36` blocos,
+  1.980 obs. medidas) e a campanha **`1170`** (`25/36` blocos, reprodutibilidade).
 
 ```{r tabela-campanhas}
 camp |>
@@ -51,13 +53,13 @@ camp_plot <- camp |>
          dia = str_sub(data_hora, 1, 5),
          hora = str_sub(data_hora, 7, 11),
          instr = case_when(
-           str_detect(instrumentacao, "DSOX1102G") ~ "Osciloscópio DSOX1102G (CH1+CH2)",
+           str_detect(instrumentacao, "MSO-X|DSOX|Oscilosc") ~ "Osciloscópio MSO-X 3014T (3 canais)",
            str_detect(instrumentacao, "PA0") ~ "Analisador lógico no pino PA0",
            str_detect(instrumentacao, "CSV") ~ "Analisador lógico parcial + serial",
            TRUE ~ "Serial no host"
          ) |> factor(levels = c("Serial no host", "Analisador lógico parcial + serial",
                                 "Analisador lógico no pino PA0",
-                                "Osciloscópio DSOX1102G (CH1+CH2)")))
+                                "Osciloscópio MSO-X 3014T (3 canais)")))
 
 encaps_camp <- df_hist |>
   filter(variant == "asm", optimization == "-O3", operation == "encaps") |>
@@ -80,7 +82,7 @@ fig_historico <- function() {
       "Serial no host" = "#56B4E9",
       "Analisador lógico parcial + serial" = "#E69F00",
       "Analisador lógico no pino PA0" = "#0072B2",
-      "Osciloscópio DSOX1102G (CH1+CH2)" = "#009E73"
+      "Osciloscópio MSO-X 3014T (3 canais)" = "#009E73"
     ), drop = TRUE) +
     labs(x = NULL, y = "Ensaios coletados")
   base <- ggplot(encaps_camp, aes(campaign_idx, media, colour = alg, shape = alg)) +
@@ -104,7 +106,7 @@ mostrar(salvar(fig_historico, "historico_todos_experimentos", alt = 3.8,
 A partir da Fase 2 (`#17` em diante), cada execução passou a registrar tanto o
 tempo observado no host pela serial (`t_exec_ms`) quanto a largura do pulso de
 hardware no pino `PA0` (`t_la_ms` no analisador lógico ou `t_osc_ms` no
-osciloscópio DSOX1102G). A diferença entre os dois corresponde ao custo fixo de
+osciloscópio MSO-X 3014T). A diferença entre os dois corresponde ao custo fixo de
 transporte UART (ponte USB-serial SAMD11 a 115.200 bps) e de serialização de
 chaves/cifras, confirmando que a medição por hardware no pino `PA0` é
 indispensável — sobretudo em operações curtas como `MsgCrypt` e no CTRU-Light.
@@ -122,7 +124,7 @@ pulsos curtos de identificação (`1` pulso para `KeyGen`, `2` para `Encaps`, `3
 para `Decaps`), seguido de um intervalo em nível baixo e da janela principal em
 nível alto (`5 V`) com interrupções desabilitadas (`cli()`). Essa mesma
 sinalização no pino `PA0` é a que dispara o `CH2` do osciloscópio Keysight
-DSOX1102G na Fase 4 para sincronizar latência e integração de energia.
+MSO-X 3014T na Fase 4 para sincronizar latência e integração de energia.
 
 ```{r oscilograma}
 # Em campanhas com blocos (--blocks > 1) há um CSV por bloco (_b01, _b02, ...);

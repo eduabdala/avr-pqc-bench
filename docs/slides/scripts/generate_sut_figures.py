@@ -318,7 +318,7 @@ def schematic():
     GND(186, 110)
     T(189, 120, "C3", 5.8, w="bold")
     T(189, 116.6, "22 µF", 5.2)
-    T(108.5, 80, "V_OUT = 0.6 V · (1 + RV1/R2)  →  RV1 tuned to 5.00 V", 5.6, MUTED)
+    T(108.5, 80, "V_OUT = 0.6 V · (1 + RV1/R2)  →  RV1 tuned to 5.30 V", 5.6, MUTED)
 
     # ---- +5V_REG rail, C1, shunt
     W([(202, R), (226, R)], PWR, lw=1.8)
@@ -329,16 +329,16 @@ def schematic():
     GND(212, 110)
     T(215, 120, "C1", 5.8, w="bold")
     T(215, 116.6, "10–100 µF", 5.2)
-    T(215.5, 130.2, "+5V_REG", 5.4, PWR, ha="center", w="bold")
+    T(215.5, 130.2, "+5V_REG (S+)", 5.4, PWR, ha="center", w="bold")
     J(224, R, SENSE)
-    TP(224, R, "TP2", "S+", SENSE)
+    TP(224, R, "TP2", "S+ / CH3", SENSE)
     RES_H(224, 244, R, body=10, lead_c=PWR)
     T(234, 123.6, "R_shunt", 6.2, w="bold", ha="center")
-    T(234, 120.2, "1–10 Ω · 0.1%", 5.2, ha="center")
+    T(234, 120.2, "10×1 Ω · 1% (10.0 Ω)", 5.0, ha="center")
     J(244, R, SENSE)
-    TP(244, R, "TP3", "S−", SENSE)
+    TP(244, R, "TP3", "S− / CH1", SENSE)
     W([(244, R), (260, R)], PWR, lw=1.8)
-    T(250.5, 130.2, "+5V_SUT", 5.4, PWR, ha="center", w="bold")
+    T(250.5, 130.2, "+5V_SUT (S−)", 5.4, PWR, ha="center", w="bold")
 
     # ---- U3 Arduino Nano Every
     BOX(256, 34, 57, 116, fc=FILL_MOD, ec=MUTED, lw=0.9, ls=(0, (4, 2)))
@@ -411,24 +411,24 @@ def schematic():
         T(x, 59.7, name, 4.6, ha="center")
     BOX(266, 41, 22, 8, fc="#e2e8f0", lw=1.2)
     T(277, 45, "J2  µUSB", 5.6, w="bold", ha="center")
-    T(277, 37.6, "→ host: UPDI flashing only", 4.8, MUTED, ha="center")
+    T(277, 37.6, "→ host: data-only (D+/D−/GND; +5V cut)", 4.6, MUTED, ha="center")
 
     # ---- external instrumentation
     BOX(10, 34, 240, 38, fc="white", ec=SENSE, lw=0.9, ls=(0, (4, 2)))
-    T(13, 68, "EXTERNAL INSTRUMENTATION (probes attached to test points)", 6.8, SENSE, w="bold")
+    T(13, 68, "EXTERNAL INSTRUMENTATION (all probe GND clips tied strictly to common GND)", 6.8, SENSE, w="bold")
     cols = [
-        (13, "OSC1  oscilloscope (2 ch + EXT TRIG)", SENSE,
-         ["CH1 → TP2 (S+)        CH2 → TP3 (S−)",
-          "MATH = CH1 − CH2 = v_shunt",
-          "EXT TRIG → TP4 (D2/PA0)   ·   ground → GND"]),
-        (95, "LA1  logic analyzer (24 MHz)", TRIG,
+        (13, "OSC1  MSO-X 3014T (3 ch, 16-bit HRES)", SENSE,
+         ["CH3 → TP2 (S+)   ·   CH1 → TP3 (S−)",
+          "I = (CH3 − CH1 − ΔV_off) / 10.0 Ω",
+          "CH2 → TP4 (D2/PA0)  ·  ground → GND"]),
+        (95, "LA1  logic analyzer (optional val.)", TRIG,
          ["CH0 → TP4 (D2/PA0)   ·   GND → GND",
           "T_exec = t1 − t0 (D2 edges)",
-          "resolution ≈ 42 ns"]),
+          "100 kHz – 1 MHz (pilot phases)"]),
         (177, "DMM1  multimeter", ORANGE,
          ["V+ → TP1 (+5V_REG)  ·  COM → GND",
-          "tune RV1 to 5.00 V",
-          "before connecting the SUT"]),
+          "tune RV1 to 5.30 V",
+          "S− ≈ 4.90 V under load"]),
     ]
     for x, title, c, lines in cols:
         BOX(x, 37, 70 if x == 177 else 78, 26, fc=FILL_MOD, ec=c, lw=1.0, r=1.2)
@@ -441,9 +441,9 @@ def schematic():
     T(13, 27.6, "NOTES", 6.2, w="bold")
     notes = [
         "1. All GND symbols share a common net; system reference is OUT− of U1.",
-        "2. High-side sensing: v_shunt = V(TP2) − V(TP3);  I_SUT(t) = v_shunt(t) / R_shunt.",
-        "3. P_SUT(t) = V(TP3) · I_SUT(t);  E_op = ∫ P_SUT dt over the D2/PA0 window.",
-        "4. J1 and J2 disconnected during capture; host connects only via J3 (TXD, RXD, GND; VCC n.c.).",
+        "2. High-side 3-ch sensing: v_shunt = V(CH3) − V(CH1) − ΔV_off;  I_SUT(t) = v_shunt(t) / R_shunt.",
+        "3. P_SUT(t) = V(CH1) · I_SUT(t);  E_op = ∫ P_SUT dt over the D2/PA0 hardware window.",
+        "4. J1 disconnected; Dec 4 runs communicate via J2 µUSB data-only (+5V wire cut, full_board_5v).",
     ]
     for k, s in enumerate(notes):
         T(13, 23.4 - k * 4.1, s, 5.5)
@@ -465,14 +465,14 @@ BLOCKS = {
     #        x    y    w   h   title                      lines                                          color
     "B1":  (8, 112, 50, 24, "18650 Battery", ["BT1 Li-ion 3.7 V (4.2 V)", "TP4056 + BMS (DW01A)"], ORANGE),
     "SW":  (66, 114, 20, 20, "SW1", [], ORANGE),
-    "U2":  (94, 112, 46, 24, "MT3608 step-up", ["3.7 V → 5.00 V", "trimpot RV1"], ORANGE),
-    "SH":  (158, 114, 30, 20, "R_shunt", ["1–10 Ω · 0.1%"], PWR),
-    "SUT": (198, 108, 52, 32, "Arduino Nano Every", ["ATmega4809 @ 20 MHz", "D0/D1: UART (TTL)", "D2 (PA0): trigger"], SENSE),
-    "OSC": (262, 104, 50, 42, "Oscilloscope", ["CH1 S+ · CH2 S− · EXT D2"], SENSE),
-    "LA":  (262, 56, 50, 40, "Logic analyzer", ["CH0 = D2 · 24 MHz"], TRIG),
+    "U2":  (94, 112, 46, 24, "MT3608 step-up", ["3.7 V → 5.30 V", "trimpot RV1"], ORANGE),
+    "SH":  (158, 114, 30, 20, "R_shunt", ["10×1 Ω (10.0 Ω)"], PWR),
+    "SUT": (198, 108, 52, 32, "Arduino Nano Every", ["ATmega4809 @ 20 MHz", "S− ≈ 4.90 V under load", "D2 (PA0): trigger"], SENSE),
+    "OSC": (262, 104, 50, 42, "MSO-X 3014T", ["CH3 S+ · CH1 S− · CH2 D2"], SENSE),
+    "LA":  (262, 56, 50, 40, "Logic analyzer", ["CH0 = D2 · 100k–1M Hz"], TRIG),
     "DMM": (91, 60, 40, 30, "Multimeter (DMM1)", [], ORANGE),
-    "HOST": (206, 48, 44, 22, "Host (PC)", ["TTL: commands/results", "µUSB: UPDI flashing"], "#334155"),
-    "TTL": (206, 80, 24, 14, "USB-TTL", [], SERIAL),
+    "HOST": (206, 48, 44, 22, "Host (PC)", ["µUSB data-only (+5V cut)", "UART 115.2k + UPDI"], "#334155"),
+    "TTL": (206, 80, 24, 14, "USB (no +5V)", [], SERIAL),
 }
 
 PATHS = {
@@ -495,7 +495,7 @@ CLS_COLOR = {"pwr": PWR, "sense": SENSE, "trig": TRIG, "temp": MUTED, "serial": 
 PHASES = [
     dict(title="Phase 1/4 — Power rail calibration",
          desc="SW1 closed: battery feeds MT3608 and DMM1 reads the output while trimpot RV1 "
-              "is tuned to 5.00 V, with the SUT still disconnected.",
+              "is tuned to 5.30 V, with the SUT still disconnected.",
          color=ORANGE, blocks={"B1", "SW", "U2", "DMM"}, paths={"pw1", "pw2", "dmm"}, sw=True),
     dict(title="Phase 2/4 — Firmware flashing (UPDI)",
          desc="SW1 open: host powers the SUT via µUSB only to flash the firmware over UPDI; "
@@ -569,7 +569,7 @@ def osc_screen(active, prog, show_all):
     A.plot(xs[:n], ys[:n], color="#38bdf8", lw=1.2, zorder=4)
     if show_all or prog > 0.85:
         T(x0 + 2, y1 - 2.8, "E_op = ∫ V_SUT · I_SUT dt", 7, "#7dd3fc", w="bold")
-    T(x0 + 2, y0 + 1.8, "CH1 − CH2", 6, "#94a3b8")
+    T(x0 + 2, y0 + 1.8, "CH3 − CH1", 6, "#94a3b8")
 
 
 def la_screen(active, prog, show_all):
@@ -637,8 +637,8 @@ def bench(phase=None, t=1.0):
     # header
     if static:
         T(10, 170, "SUT measurement testbed — physical wiring", 15, w="bold")
-        T(10, 163.5, "USB-isolated battery → 5.00 V step-up → precision shunt → Arduino Nano Every; "
-                     "oscilloscope and logic analyzer synchronized by D2/PA0", 9.5, MUTED)
+        T(10, 163.5, "USB-isolated battery → 5.30 V step-up → 10.0 Ω shunt → Arduino Nano Every; "
+                     "3-ch MSO-X 3014T synchronized by D2/PA0", 9.5, MUTED)
     else:
         BOX(8, 156, 304, 20, fc="white", ec=accent, lw=2.0, r=2.0)
         T(12, 170.2, ph["title"], 14, accent, w="bold")
@@ -671,7 +671,7 @@ def bench(phase=None, t=1.0):
     J(149, 124, PWR if c1_on else FAINT)
     T(152.5, 103, "C1", 8.2, INK if c1_on else FAINT, w="bold")
     T(152.5, 99.0, "10–100 µF", 7.5, INK if c1_on else FAINT)
-    T(149, 127.3, "+5.00 V", 7.5, PWR if c1_on else FAINT, ha="center", w="bold")
+    T(149, 127.3, "+5.30 V", 7.5, PWR if c1_on else FAINT, ha="center", w="bold")
 
     # connections
     for key, (pts, cls) in PATHS.items():
@@ -721,9 +721,9 @@ def bench(phase=None, t=1.0):
     osc_screen(static or (phase == 3), t, static)
     la_screen(static or (phase == 3), t, static)
     if static:
-        dmm_display(True, "5.00 V")
+        dmm_display(True, "5.30 V")
     elif phase == 0:
-        v = 3.70 + 1.30 * min(1.0, t / 0.75)
+        v = 3.70 + 1.60 * min(1.0, t / 0.75)
         dmm_display(True, f"{v:.2f} V")
     else:
         dmm_display(False, "")

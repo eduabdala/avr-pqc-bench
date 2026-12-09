@@ -100,12 +100,24 @@ esc <- function(x) {
   gsub("([%#&_$])", "\\\\\\1", x)
 }
 
-# Número no padrão brasileiro (1.234,5).
+# Número no padrão brasileiro (1.234,5) e internacional (1,234.5).
 br <- function(x, nd = 1) {
   formatC(x, format = "f", digits = nd, big.mark = ".", decimal.mark = ",")
 }
 rotulo_br <- function(nd = 0, sufixo = "") {
   function(x) ifelse(is.na(x), NA, paste0(br(x, nd), sufixo))
+}
+en <- function(x, nd = 1) {
+  formatC(x, format = "f", digits = nd, big.mark = ",", decimal.mark = ".")
+}
+rotulo_en <- function(nd = 0, sufixo = "") {
+  function(x) ifelse(is.na(x), NA, paste0(en(x, nd), sufixo))
+}
+fmt_num <- function(x, nd = 1, lang = "pt") {
+  if (identical(lang, "en")) en(x, nd) else br(x, nd)
+}
+rotulo_lang <- function(nd = 0, sufixo = "", lang = "pt") {
+  if (identical(lang, "en")) rotulo_en(nd, sufixo) else rotulo_br(nd, sufixo)
 }
 
 # ---- Tema ----------------------------------------------------------------------

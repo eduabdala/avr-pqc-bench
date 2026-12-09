@@ -136,10 +136,21 @@ def load_history(exp_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
 
         m_dt = re.match(r"exp_(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})\d{2}_(.+)_\d{4}", e)
         dt_str = f"{m_dt.group(3)}/{m_dt.group(2)} {m_dt.group(4)}:{m_dt.group(5)}" if m_dt else e
+        meta_path = exp_dir / e / "metadata.csv"
+        osc_label = "Osciloscópio"
+        if meta_path.is_file():
+            meta_df = pd.read_csv(meta_path)
+            meta_map = dict(zip(meta_df["key"], meta_df["value"].astype(str)))
+            osc_idn = meta_map.get("osc_idn", "")
+            osc_mode = meta_map.get("oscilloscope.mode", "")
+            if "MSO-X 3014T" in osc_idn or "MSOX3014T" in osc_idn:
+                osc_label = "MSO-X 3014T (3ch)" if osc_mode == "three_channel" else "MSO-X 3014T"
+            elif "DSOX1102G" in osc_idn:
+                osc_label = "DSOX1102G"
         if has_osc and has_t_la:
-            metodo = "DSOX1102G + LA + UART"
+            metodo = f"{osc_label} + LA + UART"
         elif has_osc:
-            metodo = "DSOX1102G + UART"
+            metodo = f"{osc_label} + UART"
         elif has_t_la:
             # O analisador suporta 24 MHz, mas as campanhas foram amostradas a
             # --la-rate (padrão 100 kHz); a taxa real vem do cabeçalho do CSV.
@@ -356,7 +367,7 @@ def load_flash(exp_dir: Path) -> pd.DataFrame:
 
 
 def select_main_experiment(hist: pd.DataFrame, requested: str | None = None, exp_dir: Path | None = None) -> str:
-    """Seleciona a campanha principal: fixada > última 'final' completa > última DSOX1102G completa > última LA."""
+    """Seleciona a campanha principal: fixada > última 'final' completa > última com osciloscópio > última LA."""
     if requested:
         if requested not in set(hist["experiment"].unique()):
             raise SystemExit(f"[prepare] erro: experimento '{requested}' não encontrado em data/experiments/")
@@ -424,7 +435,7 @@ def main() -> None:
     campaigns.to_csv(out / "campaigns_history.csv", index=False)
 
     # Campanha principal: fixada via --experiment/MAIN_EXPERIMENT ou a mais recente completa de hardware
-    # (prioriza osciloscópio DSOX1102G, fallback LA; sem -O0). A campanha -O0 vai para bench_O0_tidy.csv.
+    # (prioriza osciloscópio, fallback LA; sem -O0). A campanha -O0 vai para bench_O0_tidy.csv.
     hw = hist[hist.t_osc_ms.notna() | hist.t_la_ms.notna()]
     perfil = hw.groupby("experiment").agg(
         n_alg=("algorithm", "nunique"), opts=("optimization", lambda s: set(s)))

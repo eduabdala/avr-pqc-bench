@@ -13,7 +13,8 @@ snakemake -j1              # Firmwares + DoE + catalog + prepare + analise.html
 snakemake -j1 paper        # English ACM paper  (docs/build/paper/main.pdf)
 snakemake -j1 paper_pt     # Portuguese paper   (docs/build/paper/main_pt.pdf)
 snakemake -j1 slides       # Marp slide decks   (docs/build/slides/*.pdf)
-snakemake -j1 package      # Moodle submission  (avr-pqc-bench-entrega.tgz)
+snakemake -j1 package      # Full archival tar  (avr-pqc-bench-entrega.tgz)
+snakemake -j1 package_moodle # Compact Moodle tar (avr-pqc-bench-moodle.tgz)
 \end{verbatim}
 Every final bench bundle includes \texttt{SHA256SUMS} and
 \texttt{code/src\_snapshot.tar.gz} for offline integrity verification via

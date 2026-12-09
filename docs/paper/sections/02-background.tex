@@ -21,12 +21,15 @@ sampling. Key sizes are 800~B ($pk$), 1,632~B ($sk$), 768~B ($ct$), and 32~B
 \paragraph{CTRU-Light}
 Proposed specifically for 8-bit AVR sensor nodes~\citep{ctrulight2026},
 CTRU-Light is an NTRU-style lattice KEM using a smaller modulus ($q = 769$) and
-low-degree polynomials, paired with lightweight Ascon hashing instead of
-Keccak/SHAKE. This reduces communication sizes to 640~B ($pk$), 848~B ($sk$),
-512~B ($ct$), and 16~B ($ss$), trading NIST standardization and a shorter
-128-bit shared secret for lower computation and memory footprints. Both
-Kyber-512 and CTRU-Light implementations (reference C and AVR assembly) are
-taken from the public artifact of \citet{ctruavr}.
+low-degree polynomials, reducing communication sizes to 640~B ($pk$), 848~B
+($sk$), 512~B ($ct$), and 16~B ($ss$)---trading NIST standardization and a
+128-bit shared secret for lower computation and memory footprints. Crucially,
+while both Kyber-512 builds share Keccak/SHAKE-128, the public artifact of
+\citet{ctruavr} implements \texttt{ctru-light/ref} using C with FIPS-202 SHA-3,
+whereas \texttt{ctru-light/asm} combines AVR assembly and K-RED modular
+reduction with lightweight Ascon-Hash; hence the \texttt{ref}$\rightarrow$\texttt{asm}
+contrast in CTRU-Light captures both instruction-level and hash-primitive
+optimizations.
 
 \paragraph{ECDH (secp256r1) Baseline}
 To ground PQC costs against deployed classical cryptography, we evaluate
@@ -38,5 +41,26 @@ generates a static key pair (64~B uncompressed $pk$), \textsf{Encaps} generates
 an ephemeral pair and derives the 32~B shared secret (requiring two 256-bit
 scalar multiplications, with the 64~B ephemeral $pk$ serving as $ct$), and
 \textsf{Decaps} performs one scalar multiplication to recover the same 32~B
-secret. Note that although Curve25519/X25519 can be faster on AVR, P-256 is
-widely mandated in NIST/TLS IoT stacks and serves as a standard baseline.
+secret.
+
+\subsection{Related Work and State-of-the-Art Positioning}
+Embedded PQC benchmarking has been anchored on 32-bit ARM Cortex-M4 targets via
+the \texttt{pqm4} framework~\citep{kannwischer2019}. On 8-bit AVR platforms,
+\citet{hutter2013} ($\mu$NaCl) and \citet{duell2015} pushed constant-time
+Curve25519 (X25519) down to 13.90~M cycles per scalar multiplication---establishing
+the fastest classical 128-bit baseline on AVR. More recently,
+\citet{kim2025mqtt} adapted Kyber-512 to 8-bit AVR sensor nodes using signed
+look-up-table modular reduction, and \citet{ctrulight2026} introduced CTRU-Light
+and Hybrid KEM-MQTT on AVR microcontrollers.
+
+However, those prior AVR studies evaluate cycle counts and isolated stack usage
+primarily on simulators or timer counters, omitting physical rail energy
+measurements, static \texttt{.bss} plus dynamic stack SRAM collisions on 6~KB
+parts, and factorial DoE diagnostics~\citep{jain1991,millani2017}. Our study
+fills this empirical gap via three-channel oscilloscope energy integration,
+full SRAM/Flash auditing, hardware bug discovery (\texttt{micro-ecc} clobbers
+and \texttt{surf()} PRNG artifacts), and direct comparison showing that
+CTRU-Light (4.80~M cycles for \textsf{K+E+D} at 20~MHz) and Kyber-512
+(16.86~M cycles) remain 11.6$\times$ and 3.3$\times$ faster than even
+state-of-the-art AVR X25519 ($\approx 55.6$~M cycles for four scalar
+multiplications).

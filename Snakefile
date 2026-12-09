@@ -328,6 +328,7 @@ rule package:
         r"""
         tar -czf {output} \
             --exclude='./avr-pqc-bench-entrega.tgz' \
+            --exclude='./avr-pqc-bench-moodle.tgz' \
             --exclude='./context' \
             --exclude='./docs/node_modules' \
             --exclude='./.snakemake' \
@@ -335,6 +336,43 @@ rule package:
             --exclude='*/__pycache__' \
             --exclude='./data/results/.cache' \
             .
+        ls -lh {output}
+        """
+
+
+rule package_moodle:
+    input:
+        "analysis/analise.html",
+        "docs/build/paper/main.pdf",
+        "docs/build/paper/main_pt.pdf",
+        "docs/build/slides/01-proposal.pdf",
+        "docs/build/slides/02-partial.pdf",
+        "docs/build/slides/03-final.pdf",
+    output:
+        "avr-pqc-bench-moodle.tgz",
+    shell:
+        r"""
+        tar -cf avr-pqc-bench-moodle.tar \
+            --exclude='./avr-pqc-bench-entrega.tgz' \
+            --exclude='./avr-pqc-bench-moodle.tgz' \
+            --exclude='./avr-pqc-bench-moodle.tar' \
+            --exclude='./context' \
+            --exclude='./.git' \
+            --exclude='./docs/node_modules' \
+            --exclude='./.snakemake' \
+            --exclude='./.quarto' \
+            --exclude='*/__pycache__' \
+            --exclude='./data/results/.cache' \
+            --exclude='./data/experiments/*/raw/osc_*' \
+            --exclude='./data/experiments/*/raw/la_*.csv' \
+            .
+        for wf in ./data/experiments/exp_20261204_085810_final_safe_msox3014t_20mhz_8871/raw/osc_*_asm_O3_20MHz_b0*/osc_r001_K.csv; do
+            if [ -f "$wf" ]; then
+                tar -rf avr-pqc-bench-moodle.tar "$wf"
+            fi
+        done
+        gzip -f -c avr-pqc-bench-moodle.tar > {output}
+        rm -f avr-pqc-bench-moodle.tar
         ls -lh {output}
         """
 

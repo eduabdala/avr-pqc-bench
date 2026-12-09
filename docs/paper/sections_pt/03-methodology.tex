@@ -49,9 +49,10 @@ anteriores empregaram um analisador lógico USB de 24~MHz (\texttt{sigrok-cli} a
 \paragraph{Latência ($T$)}
 Extraída diretamente das bordas de subida e descida de \texttt{CH2}
 (\texttt{PA0}) com interpolação linear sub-amostra ($t_{\text{osc}} = t_1 - t_0$).
-Apenas para \textsf{ECDH ref Encaps} ($\approx 14{,}0$--$14{,}3$~s), cuja
-duração excedeu a janela configurada do osciloscópio, utiliza-se o tempo serial
-no host ($t_{\text{uart}}$, em que o overhead de $\approx 25$~ms é $< 0{,}2\%$).
+Apenas para \textsf{ECDH ref Encaps} ($\approx 14{,}0$--$14{,}3$~s), em que a
+janela de $20{,}57$~s configurada em \texttt{oscilloscope.py} excedeu os
+\emph{timeouts} fixos de disparo/espera no host ($3$~s arm / $20$--$22{,}6$~s
+captura), utiliza-se o tempo serial ($t_{\text{uart}}$, overhead $< 0{,}2\%$).
 
 \paragraph{Corrente, Potência e Energia ($E_{\text{op}}$)}
 Integrando ponto a ponto em $[t_0, t_1]$ pela regra dos trapézios com correção
@@ -65,8 +66,11 @@ sub-amostra nas fronteiras:
   \label{eq:energy}
 \end{equation}
 Cada captura audita saturação do ADC (\texttt{osc\_clipped\_samples}), e uma
-captura sem disparo (\texttt{baseline\_idle.csv}) registra o consumo em repouso
-antes da bateria.
+captura sem disparo (\texttt{baseline\_idle.csv}) registra o consumo de
+referência enquanto o ATmega4809 executa \emph{polling} ativo a 20~MHz em
+\texttt{uart\_rx()} (sem instrução de \emph{sleep}, somado à ponte SAMD11 e LED
+da placa), definindo o pedestal sobre o qual se mede o diferencial incremental
+$\Delta P = P_{\text{op}} - P_{\text{poll}}$.
 
 \paragraph{Memória (SRAM Total e Flash)}
 O pico dinâmico de pilha $S_{\text{peak}}$ é medido por \emph{stack
@@ -86,8 +90,9 @@ A ocupação de Flash ROM é obtida de \texttt{avr-size} e dos registros Intel
 (49.152~B).
 
 \subsection{Projeto Experimental, Carga de Trabalho e Controles}
-Seguindo a abordagem sistemática de Raj Jain~\citep{jain1991}, empregamos um
-projeto fatorial completo em blocos aleatorizados gerado por código via
+Seguindo a abordagem sistemática de Raj Jain~\citep{jain1991} e princípios de
+DoE parcimonioso em tempo e energia~\citep{millani2017}, empregamos um projeto
+fatorial completo em blocos aleatorizados gerado por código via
 \texttt{pyDOE3}~\citep{pydoe3} (Tabela~\ref{tab:fatores}). Cada uma das 12
 configurações é dividida em $B = 3$ blocos de gravação em Flash (36 blocos no
 total, embaralhados com semente aleatória registrada em \texttt{experiment.csv}

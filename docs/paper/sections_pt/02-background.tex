@@ -21,11 +21,14 @@ por rejeição sobre SHAKE-128. Os tamanhos são 800~B ($pk$), 1.632~B ($sk$),
 \paragraph{CTRU-Light}
 Proposto especificamente para nós sensores AVR de 8~bits~\citep{ctrulight2026},
 o CTRU-Light é um KEM da família NTRU com módulo reduzido ($q = 769$) e
-polinômios de grau menor, combinado ao hash leve Ascon em vez de Keccak/SHAKE.
-Isso reduz as mensagens para 640~B ($pk$), 848~B ($sk$), 512~B ($ct$) e 16~B
-($ss$), trocando a padronização NIST e o segredo de 256~bits por menor custo
-computacional e de memória. Ambas as implementações PQC (C de referência e
-assembly AVR) provêm do artefato público de \citet{ctruavr}.
+polinômios de grau menor, reduzindo as mensagens para 640~B ($pk$), 848~B ($sk$),
+512~B ($ct$) e 16~B ($ss$)---trocando a padronização NIST e o segredo de
+256~bits por menor custo computacional e de memória. Crucialmente, enquanto ambas
+as versões do Kyber-512 usam Keccak/SHAKE-128, o artefato de \citet{ctruavr}
+implementa \texttt{ctru-light/ref} em C com FIPS-202 SHA-3 e
+\texttt{ctru-light/asm} com assembly AVR, redução K-RED e Ascon-Hash; logo, o
+contraste \texttt{ref}$\rightarrow$\texttt{asm} no CTRU-Light captura
+simultaneamente otimizações de instruções e da primitiva de hash.
 
 \paragraph{Linha de Base Clássica: ECDH (secp256r1)}
 Como referência da criptografia clássica implantada, avaliamos o protocolo
@@ -36,6 +39,26 @@ de serviço~\citep{jain1991}, o ECDH é encapsulado na mesma interface KEM:
 \textsf{KeyGen} gera o par de chaves estático ($pk$ de 64~B), \textsf{Encaps}
 gera o par efêmero e deriva o segredo de 32~B (exigindo duas multiplicações
 escalares de 256~bits, com a chave pública efêmera de 64~B atuando como $ct$) e
-\textsf{Decaps} executa uma multiplicação escalar no receptor. Embora
-Curve25519/X25519 possa ser mais rápido em AVR, a curva P-256 é amplamente
-exigida em pilhas NIST/TLS de IoT e constitui uma linha de base padrão.
+\textsf{Decaps} executa uma multiplicação escalar no receptor.
+
+\subsection{Trabalhos Relacionados e Posicionamento}
+A avaliação de desempenho PQC em embarcados concentrou-se na arquitetura ARM
+Cortex-M4 de 32~bits via arcabouço \texttt{pqm4}~\citep{kannwischer2019}. Em
+microcontroladores AVR de 8~bits, \citet{hutter2013} ($\mu$NaCl) e
+\citet{duell2015} estabeleceram o recorde clássico para Curve25519 (X25519) em
+13{,}90~M de ciclos por multiplicação escalar em tempo constante. Mais
+recentemente, \citet{kim2025mqtt} adaptaram o Kyber-512 para nós AVR com redução
+modular via tabelas com sinal e \citet{ctrulight2026} propuseram o CTRU-Light e
+o protocolo híbrido KEM-MQTT.
+
+Contudo, esses estudos em AVR mediram apenas contagens de ciclos e uso isolado
+de pilha em simuladores ou temporizadores, sem integração física de energia na
+alimentação, sem auditoria conjunta de SRAM estática (\texttt{.bss}) + pilha em
+chips de 6~KB e sem controle fatorial completo~\citep{jain1991,millani2017}.
+Este trabalho preenche essa lacuna com medição elétrica de 3 canais, auditoria
+completa de memória, correção de defeitos de software (\emph{clobbers} em
+\texttt{micro-ecc} e PRNG \texttt{surf()}) e prova quantitativa de que
+CTRU-Light (4{,}80~M ciclos para \textsf{K+E+D} a 20~MHz) e Kyber-512
+(16{,}86~M ciclos) superam em 11{,}6$\times$ e 3{,}3$\times$ até mesmo o
+recorde clássico de X25519 em AVR ($\approx 55{,}6$~M ciclos em quatro
+multiplicações escalares).

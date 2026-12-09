@@ -323,7 +323,7 @@ def main() -> int:
                     try:
                         # The MCU has already replied, so the PA0 window is over: the capture only needs
                         # the rest of its time span. Waiting the full serial timeout on a miss wastes ~15 s.
-                        if scope.wait_complete(timeout_s=scope.last_span_s + 2.0):
+                        if scope.wait_complete(timeout_s=max(20.0, scope.last_span_s * 1.45 + 5.0)):
                             op_tag = f"M_{len(step_msg)}B" if (c == "M" and args.msg_sizes) else c
                             csv_path = os.path.join(args.osc_dir, f"{csv_prefix}_{op_tag}.csv") if args.osc_dir else None
                             osc_metrics = scope.fetch_and_integrate(

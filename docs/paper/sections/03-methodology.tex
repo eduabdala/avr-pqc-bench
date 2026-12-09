@@ -48,9 +48,10 @@ validate timing and debug experimental controls.
 \paragraph{Latency ($T$)}
 Extracted directly from \texttt{CH2} (\texttt{PA0}) rising and falling edges
 with sub-sample linear interpolation ($t_{\text{osc}} = t_1 - t_0$). Only for
-\textsf{ECDH ref Encaps} ($\approx 14.0$--$14.3$~s), whose duration exceeded
-the configured scope capture span, latency falls back to host UART timing
-($t_{\text{uart}}$, where the $\approx 25$~ms serial overhead is $< 0.2\%$).
+\textsf{ECDH ref Encaps} ($\approx 14.0$--$14.3$~s), where the configured
+$20.57$~s window in \texttt{oscilloscope.py} exceeded the host's fixed
+arming/completion timeout ($3$~s arm / $20$--$22.6$~s wait), latency falls back
+to host UART timing ($t_{\text{uart}}$, serial overhead $< 0.2\%$).
 
 \paragraph{Current, Power, and Energy ($E_{\text{op}}$)}
 Integrating point-by-point over $[t_0, t_1]$ using the trapezoidal rule with
@@ -64,8 +65,11 @@ sub-sample boundary slivers:
   \label{eq:energy}
 \end{equation}
 Every capture checks for ADC rail saturation (\texttt{osc\_clipped\_samples}),
-and an untriggered idle capture (\texttt{baseline\_idle.csv}) records static
-board draw before the run.
+and an untriggered baseline capture (\texttt{baseline\_idle.csv}) records
+board draw while the ATmega4809 executes active 20~MHz busy-wait polling in
+\texttt{uart\_rx()} (no CPU sleep instruction, plus SAMD11 bridge and board LED),
+establishing the polling pedestal above which incremental switching power
+$\Delta P = P_{\text{op}} - P_{\text{poll}}$ is measured.
 
 \paragraph{Memory Footprint (SRAM and Flash)}
 Dynamic peak stack $S_{\text{peak}}$ is measured via \emph{stack watermarking}
@@ -85,7 +89,8 @@ data records (\texttt{.text} + \texttt{.data}) against the 48~KB (49,152~B)
 limit.
 
 \subsection{Experimental Design, Workload, and Control Fixes}
-Following Raj Jain's systematic approach~\citep{jain1991}, we use a
+Following Raj Jain's systematic approach~\citep{jain1991} and parsimonious
+time-energy DoE practices~\citep{millani2017}, we use a
 randomized-block full factorial design generated programmatically via
 \texttt{pyDOE3}~\citep{pydoe3} (Table~\ref{tab:fatores}). Each of the 12
 configurations is split across $B = 3$ randomized Flash blocks (36 blocks

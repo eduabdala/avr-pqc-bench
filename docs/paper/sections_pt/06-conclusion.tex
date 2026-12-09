@@ -6,9 +6,11 @@ como é drasticamente mais rápido e econômico em energia que o ECDH clássico
 (secp256r1). Em 1.980 operações medidas sobre bateria isolada com osciloscópio
 Keysight MSO-X~3014T, Kyber-512 e CTRU-Light reduzem latência e consumo
 energético em uma a duas ordens de grandeza (10{,}7--111{,}5$\times$). Como a
-potência ativa da placa é quase constante ($\approx 186{,}3$~mW), minimizar o
-tempo de execução equivale diretamente a minimizar a energia
-(\emph{race-to-sleep}).
+potência ativa da placa permanece quase constante ($\approx 186{,}3$~mW frente
+a $181{,}6$~mW em espera ativa UART), minimizar o tempo de execução equivale
+diretamente a minimizar a energia (\emph{race-to-sleep}), com os ciclos a
+20~MHz do CTRU-Light (\texttt{4{,}80~M}) e do Kyber-512 (\texttt{16{,}86~M})
+superando até o recorde clássico de Curve25519 em assembly AVR.
 
 \paragraph{Recomendações Práticas de Engenharia}
 \begin{enumerate}

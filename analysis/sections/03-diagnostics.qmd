@@ -124,7 +124,7 @@ if (!"is_warmup" %in% names(hist_diag)) hist_diag$is_warmup <- FALSE
 
 # Ordem real de execução: timestamp dentro da bateria. Cada trecho contíguo da
 # mesma configuração (firmware gravado uma vez) é um bloco.
-# Usa t_osc_ms (DSOX1102G) quando presente, ou t_la_ms (LA) nas baterias #17-#19.
+# Usa t_osc_ms (MSO-X 3014T) quando presente, ou t_la_ms (LA) nas baterias #17-#19.
 # Quando uma campanha varia o tamanho de MsgCrypt (ex.: 16, 32, 64 B), cada nível
 # de payload_bytes forma sua própria célula homogênea (`op_celula`) para os 4-plots.
 bat <- hist_diag |>
@@ -697,13 +697,94 @@ mostrar(salvar_diag(fig_clock(), file.path(DIAG_DIR, "clock_vs_latencia.png"),
                     larg = 11, alt = 5, legenda = "top"))
 ```
 
-**Resumo dos problemas de controle experimental encontrados nas baterias `#17` a `#19` e correções aplicadas para a Fase 4 (Keysight DSOX1102G):**
+**Resumo dos problemas de controle experimental encontrados nas baterias `#17` a `#19` e correções verificadas na Fase 4 (Keysight MSO-X 3014T):**
 
-| Problema observado nos gráficos da última bateria (`#19`) | Causa raiz comprovada nos dados / código-fonte | Ação corretiva aplicada para a próxima bateria |
+| Problema observado nos gráficos da última bateria (`#19`) | Causa raiz comprovada nos dados / código-fonte | Ação corretiva aplicada e verificada em 04/12 |
 | :--- | :--- | :--- |
-| **Ordem fixa e blocos contíguos** (`segue_plano = FALSE`) | O runner anterior executou as configurações em ordem fixa com 1 bloco contíguo, confundindo posição temporal com efeito de fator. | `src/bench/design.py` gera `experiment.csv` em blocos randomizados (`--blocks 5`, semente nova por campanha) e `run_experiment.py` regrava o Flash na ordem sorteada (`block_order`), precedendo cada bloco por `warmup = 3` rodadas **salvas com `is_warmup = true`** (descartadas apenas em `analysis/prepare.py`). |
-| **Falha total de validação no ECDH `asm`** (`0/150` em `-O3` e `-Os`) | Dois bugs em `src/firmware/pqc/ecdh/asm/asm_avr.inc` sob `avr-gcc` moderno: ausência de clobber `"memory"` em todas as rotinas inline-asm e uso de `r1` (`ld r1, -y` + `mul`) corrompendo `[zero]` em `uECC_vli_mult` (além da restrição `"=&r"` em `ldi`). | `asm_avr.inc` corrigido (`"memory"` em todas as rotinas, `eor %[zero], %[zero]` com `"=&r"` e `"=&d"` para `ldi`); validação independente em Python (`ecdh_host_check`) ativa em toda execução. |
-| **Rodadas sem validação (`kem_validated = NA`) em Kyber-512 e CTRU-Light** | Rajadas contínuas de 528–800 B pela UART causavam perda esporádica de bytes no buffer USB-CDC (64 B) da ponte SAMD11, truncando o payload de `Encaps` enquanto `status` ainda registrava `"OK"`. | `uart_tx_buf()` (`main.c`, **fora** da janela `PA0`) faz pausa de 1 ms a cada 64 B; `serial_io.py` valida tamanho exato do payload, trailer `DONE`, `kem_rc`, `kem_validated` e `ecdh_host_check`, marcando `TRUNCATED` ou `CRYPTO_FAIL` sem falso `"OK"`. |
-| **Bimodalidade de +10 ms no CTRU-Light** (exatamente `76/150` em `KeyGen` e `37/150` em `Encaps` em todas as 4 configs) | **Não era *rejection sampling*:** era o PRNG `surf()` do vendor (`randombytes.c`, buffer de 64 B) rodando **dentro da janela `PA0`**. Como cada rodada K+E consome `32 + 16 = 48 B`, `randombytes_regen()` (+10 ms) disparava em ciclo fixo de 4 rodadas (50% no `KeyGen`, 25% no `Encaps`), além de usar semente fixa (pseudorreplicação). | `src/firmware/common/rng_glue.c` exclui o `randombytes.c` do vendor e lê de um `rng_pool` preenchido pelo host (`'S'`) **fora da janela `PA0`**. A bimodalidade artificial de +10 ms do CTRU-Light **desaparece** na próxima coleta (permanecendo apenas eventual rejeição real no `KeyGen`). |
-| **Bimodalidade no Kyber-512** (`+6,7 ms` em `asm` / `+11,5 ms` em `ref` nas 3 operações juntas) | **Intrínseca ao algoritmo:** *rejection sampling* do XOF `SHAKE-128` em `matacc.c` (`while (ctr < KYBER_N)`) exige uma permutação extra de `KeccakP_1600` quando muitos coeficientes $\ge 3329$ são descartados na expansão da matriz $A$. | Não deve ser removida do firmware (faz parte do ML-KEM/Kyber-512). É tratada estatisticamente reportando mediana/IQR, fração empírica de *squeeze* extra e diagnóstico separado do modo principal (`shapiro_p_modo_princ`). |
-| **Problemas no *QQ-plot* (degraus/"escadinha", patamares duplos e caudas)** | Três fatores somados: (1) quantização de `10 µs` do LA a `100 kHz` (apenas 6–7 valores distintos no modo principal do CTRU-Light); (2) mistura bimodal no mesmo *QQ-plot*; (3) deriva térmica do oscilador RC interno de 20 MHz do ATmega4809. | (1) Transição para o **Keysight DSOX1102G** (`CH2` = `PA0`) com **interpolação linear sub-amostra** nas bordas de subida/descida (`src/bench/oscilloscope.py`); (2) separação explícita do modo principal no diagnóstico; (3) blocagem randomizada + *warm-up* salvo/filtrado + leitura da temperatura interna calibrada do MCU (`mcu_temp_c`, comando `'T'` fora da janela). |
+| **Ordem fixa e blocos contíguos** (`segue_plano = FALSE`) | O runner anterior executou as configurações em ordem fixa com 1 bloco contíguo, confundindo posição temporal com efeito de fator. | `src/bench/design.py` gera `experiment.csv` em blocos randomizados (semente nova por campanha) e `run_experiment.py` regrava o Flash na ordem sorteada (`block_order`), precedendo cada bloco por rodadas de *warm-up* **salvas com `is_warmup = true`** (descartadas apenas em `analysis/prepare.py`). |
+| **Falha total de validação no ECDH `asm`** (`0/150` em `-O3` e `-Os`) | Dois bugs em `src/firmware/pqc/ecdh/asm/asm_avr.inc` sob `avr-gcc` moderno: ausência de clobber `"memory"` em todas as rotinas inline-asm e uso de `r1` (`ld r1, -y` + `mul`) corrompendo `[zero]` em `uECC_vli_mult` (além da restrição `"=&r"` em `ldi`). | `asm_avr.inc` corrigido (`"memory"` em todas as rotinas, `eor %[zero], %[zero]` com `"=&r"` e `"=&d"` para `ldi`); validação independente em Python (`ecdh_host_check`) **100% aprovada** na `8871`. |
+| **Rodadas sem validação (`kem_validated = NA`) em Kyber-512 e CTRU-Light** | Rajadas contínuas de 528–800 B pela UART causavam perda esporádica de bytes no buffer USB-CDC (64 B) da ponte SAMD11, truncando o payload de `Encaps` enquanto `status` ainda registrava `"OK"`. | `uart_tx_buf()` (`main.c`, **fora** da janela `PA0`) faz pausa de 1 ms a cada 64 B; `serial_io.py` valida tamanho exato do payload, trailer `DONE`, `kem_rc`, `kem_validated` e `ecdh_host_check`, atingindo **0 falhas criptográficas** (`errors_crypto_fail = 0`). |
+| **Bimodalidade de +10 ms no CTRU-Light** (exatamente `76/150` em `KeyGen` e `37/150` em `Encaps` em todas as 4 configs) | **Não era *rejection sampling*:** era o PRNG `surf()` do vendor (`randombytes.c`, buffer de 64 B) rodando **dentro da janela `PA0`**. Como cada rodada K+E consome `32 + 16 = 48 B`, `randombytes_regen()` (+10 ms) disparava em ciclo fixo de 4 rodadas (50% no `KeyGen`, 25% no `Encaps`), além de usar semente fixa (pseudorreplicação). | `src/firmware/common/rng_glue.c` exclui o `randombytes.c` do vendor e lê de um `rng_pool` preenchido pelo host (`'S'`) **fora da janela `PA0`**. A bimodalidade artificial de +10 ms do CTRU-Light **desapareceu integralmente** na `8871` ($\text{CV}_T \le 0{,}025\%$). |
+| **Bimodalidade no Kyber-512** (`+6,7 ms` em `asm` / `+11,5 ms` em `ref` nas 3 operações juntas) | **Intrínseca ao algoritmo:** *rejection sampling* do XOF `SHAKE-128` em `matacc.c` (`while (ctr < KYBER_N)`) exige uma permutação extra de `KeccakP_1600` quando muitos coeficientes $\ge 3329$ são descartados na expansão da matriz $A$. | Mantida intacta no firmware (faz parte do ML-KEM/Kyber-512). Quantificada via mediana/IQR, fração empírica de *squeeze* extra (`11/230 = 4,78%` em 04/12) e diagnóstico separado do modo principal. |
+| **Problemas no *QQ-plot* (degraus/"escadinha", patamares duplos e caudas)** | Três fatores somados: (1) quantização de `10 µs` do LA a `100 kHz` (apenas 6–7 valores distintos no modo principal do CTRU-Light); (2) mistura bimodal no mesmo *QQ-plot*; (3) deriva térmica do oscilador RC interno de 20 MHz do ATmega4809. | (1) Transição para o **Keysight MSO-X 3014T** (`CH3` = $S^+$, `CH1` = $S^-$, `CH2` = `PA0`) com **interpolação linear sub-amostra** (`src/bench/oscilloscope.py`); (2) separação explícita do modo principal no diagnóstico; (3) blocagem randomizada + *warm-up* salvo/filtrado + registro de `mcu_temp_c` e `id_ref_ms`. |
+
+### 3.4 Auditoria da campanha principal (`8871`): covariáveis elétricas, clock interno e suficiência amostral
+
+Na campanha principal de osciloscópio (`r LA_EXP`), auditamos três propriedades fundamentais que sustentam a validade interna apesar da interrupção antes dos últimos 3 blocos (`33/36`):
+
+1. **Estabilidade elétrica e térmica:** o trilho pré-shunt `v_supply_v_mean`, a tensão pós-shunt `v_sut_v_mean` e a temperatura interna do silício `mcu_temp_c` mantiveram-se dentro de faixa estreita ao longo das 2 h 51 min de bateria.
+2. **Estabilidade do oscilador interno (`OSC20M` via `id_ref_ms`):** como `delay_ms_approx()` compila com contagem de ciclos distinta em `-O3` e `-Os`, agrupando `id_ref_ms` por `(optimization, operation)` verifica-se que o clock interno variou no máximo **CV < 0,10%** durante toda a campanha.
+3. **Suficiência amostral (Jain, Cap. 13):** mesmo nas células com `N = 20` ou nas células ruidosas do Kyber-512, o tamanho amostral necessário para precisão de $\pm 1\%$ com 95% de confiança ($n_{\text{req}} = (100\cdot 1{,}96\cdot s / \bar{x})^2$) é $\le 4{,}5$ execuções — garantindo margem superior a $4\times$ na coleta realizada.
+
+```{r auditoria-msox}
+cov_vars <- intersect(c("v_supply_v_mean", "v_sut_v_mean", "mcu_temp_c"), names(df))
+if (length(cov_vars) > 0) {
+  cov_tab <- tibble(
+    variavel = cov_vars,
+    n = map_int(cov_vars, \(v) sum(!is.na(df[[v]]))),
+    minimo = map_dbl(cov_vars, \(v) min(df[[v]], na.rm = TRUE)),
+    mediana = map_dbl(cov_vars, \(v) median(df[[v]], na.rm = TRUE)),
+    maximo = map_dbl(cov_vars, \(v) max(df[[v]], na.rm = TRUE)),
+    dp = map_dbl(cov_vars, \(v) sd(df[[v]], na.rm = TRUE))
+  ) |> mutate(across(where(is.double), \(x) round(x, 4)))
+  write_csv(cov_tab, file.path(DIRS$out, "covariates_audit.csv"))
+  print(cov_tab)
+}
+
+if ("id_ref_ms" %in% names(df) && any(!is.na(df$id_ref_ms))) {
+  id_clk <- df |>
+    filter(!is.na(id_ref_ms), id_ref_ms > 0) |>
+    summarise(
+      n = n(),
+      media_ms = mean(id_ref_ms),
+      dp_ms = sd(id_ref_ms),
+      cv_pct = 100 * sd(id_ref_ms) / mean(id_ref_ms),
+      .by = c(optimization, operation)
+    ) |>
+    arrange(optimization, operation)
+  write_csv(id_clk, file.path(DIRS$out, "id_ref_clock_audit.csv"))
+  print(id_clk |> mutate(across(where(is.double), \(x) round(x, 4))))
+}
+
+jain_n <- df |>
+  filter(operation != "msgcrypt") |>
+  summarise(
+    n_obs = n(),
+    n_req_lat_1pct = (100 * 1.96 * sd(t_exec_ms) / (1.0 * mean(t_exec_ms)))^2,
+    n_req_en_1pct = if (sum(!is.na(energy_uj)) > 1) {
+      e_v <- energy_uj[!is.na(energy_uj)]
+      (100 * 1.96 * sd(e_v) / (1.0 * mean(e_v)))^2
+    } else NA_real_,
+    .by = c(algorithm, variant, optimization, operation)
+  )
+write_csv(jain_n, file.path(DIRS$out, "jain_sample_size.csv"), na = "")
+cat(sprintf(
+  "Jain (Cap. 13, ±1%% IC 95%%): pior n_req latência = %.2f (%s); pior n_req energia = %.2f (%s) [coletado N = %d..%d]\n",
+  max(jain_n$n_req_lat_1pct, na.rm = TRUE),
+  paste(as.character(unlist(jain_n[which.max(jain_n$n_req_lat_1pct), 1:4])), collapse = " "),
+  max(jain_n$n_req_en_1pct, na.rm = TRUE),
+  paste(as.character(unlist(jain_n[which.max(jain_n$n_req_en_1pct), 1:4])), collapse = " "),
+  min(jain_n$n_obs), max(jain_n$n_obs)
+))
+
+kyb_dec4 <- df_hist |>
+  filter(
+    grepl("^exp_20261204_", experiment),
+    !coalesce(as.logical(is_warmup), FALSE),
+    algorithm == "kyber512", operation == "keygen",
+    !is.na(latency_ms)
+  ) |>
+  mutate(extra_squeeze = latency_ms > (median(latency_ms) + 3.0),
+         .by = c(variant, optimization))
+if (nrow(kyb_dec4) > 0) {
+  cat(sprintf(
+    "Kyber-512 KeyGen em todas as campanhas de 04/12: %d/%d (%.2f%%) rodadas com squeeze extra no SHAKE-128\n",
+    sum(kyb_dec4$extra_squeeze), nrow(kyb_dec4), 100 * mean(kyb_dec4$extra_squeeze)
+  ))
+  print(kyb_dec4 |>
+          summarise(n = n(), extra = sum(extra_squeeze),
+                    pct = round(100 * mean(extra_squeeze), 2),
+                    .by = c(experiment, variant, optimization)) |>
+          arrange(variant, optimization, experiment))
+}
+```

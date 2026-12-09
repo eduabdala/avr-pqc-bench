@@ -31,9 +31,9 @@ O repositório é organizado em domínios independentes com um **`Snakefile`** f
 | Método científico | Hipotético-dedutivo | Parte de hipóteses (por exemplo, "o algoritmo domina a latência" ou "o assembly reduz o tempo") e as testa com Welch e ANOVA. |
 | Desenho | Fatorial completo $3 \times 2 \times 2 \times 3$ com repetições (Jain) | Combina todos os níveis de todos os fatores. |
 | Ambiente | Bancada, hardware real | É medição, não simulação nem modelagem analítica. |
-| Coleta | Instrumentação | Latência por analisador lógico no pino `PA0`; pilha por marcação da memória (`0xAA`); Flash pelos `.hex`. |
-| Análise | Estatística descritiva e inferencial | Média, IC 95%, Welch sobre $\log T$, ANOVA tipo II e `emmeans`. |
-| Recorte temporal | Transversal, com várias sessões | 19 campanhas entre 04/11 e 13/11, sem acompanhamento longitudinal como objetivo. |
+| Coleta | Instrumentação | Janela de execução no pino `PA0` e energia em 3 canais no osciloscópio Keysight MSO-X 3014T (mais analisador lógico 24 MHz nas fases piloto); pilha por marcação (`0xAA`); Flash pelos `.hex`. |
+| Análise | Estatística descritiva e inferencial | Verificação das hipóteses (4-plots, QQ-plots, covariáveis elétricas, `n_req` de Jain), média, IC 95%, Welch sobre $\log T$ e $\log E$, ANOVA tipo II e `emmeans`. |
+| Recorte temporal | Sequencial em múltiplas fases | Campanhas evolutivas de bancada até a coleta final em 04/12 com bateria isolada e osciloscópio. |
 
 Em resumo: é uma pesquisa aplicada, quantitativa e explicativa, de caráter experimental. Segue o método hipotético-dedutivo e um projeto fatorial completo, com medições em bancada num ATmega4809 e análise estatística inferencial.
 
@@ -45,13 +45,13 @@ A metodologia segue a abordagem sistemática de avaliação de desempenho de Raj
 | :--- | :--- |
 | 1. Objetivo e sistema | Avaliar se o Kyber-512 e o CTRU-Light são viáveis num MCU de 8 bits, comparando com o ECDH. O sistema medido é o ATmega4809 (Arduino Nano Every). |
 | 2. Serviços e resultados | KeyGen, Encaps, Decaps e MsgCrypt, cada um com resultado válido ou inválido. |
-| 3. Métricas | Latência, pico de pilha e Flash ocupada. |
-| 4. Parâmetros | Tudo o que afeta o desempenho: algoritmo, implementação, otimização, clock, tensão, temperatura, entrada. |
-| 5. Fatores e níveis | Algoritmo (3), implementação `ref`/`asm` (2), otimização `-O3`/`-Os` (2), operação (3). Os demais parâmetros ficam fixos (20 MHz, 5 V). |
-| 6. Técnica de avaliação | Medição em hardware real. |
-| 7. Carga de trabalho | Rodadas K → E → D → M com intervalo fixo, repetidas *n* vezes por configuração. |
-| 8. Planejamento | Fatorial completo com repetições (30, depois 150), ordem sorteada (`schedule.json`) e blocos por gravação de firmware (`--blocks`). |
-| 9. Coleta | O firmware abre uma janela no `PA0`, o analisador lógico mede a largura do pulso, e a telemetria segue pela UART com a validação do KEM. Os dados brutos ficam versionados em `data/experiments/`. |
+| 3. Métricas | Latência (`t_osc_ms`/`t_la_ms`), energia (`energy_uj`), potência, pico de pilha (e SRAM estática) e Flash ocupada. |
+| 4. Parâmetros | Tudo o que afeta o desempenho: algoritmo, implementação, otimização, clock (`id_ref_ms`), tensão (`S+`/`S-`), temperatura (`mcu_temp_c`), entrada (`rng_seed`). |
+| 5. Fatores e níveis | Algoritmo (3), implementação `ref`/`asm` (2), otimização `-O3`/`-Os` (2), operação (3). Demais parâmetros fixos (20 MHz, 5,29 V) ou registrados como covariáveis. |
+| 6. Técnica de avaliação | Medição direta em hardware real. |
+| 7. Carga de trabalho | Rodadas K → E → D → M (`{16, 32, 64}` B em ordem sorteada) com entropia externa e warm-up salvo (`is_warmup=true`). |
+| 8. Planejamento | Fatorial completo em blocos randomizados (`experiment.csv` via `pyDOE3`) e blocos de gravação de firmware (`--blocks`). |
+| 9. Coleta | O firmware abre a janela em `PA0` com `cli()`; o osciloscópio MSO-X 3014T (3 canais) captura tensão/corrente/tempo e o host registra telemetria e validação fora da janela. Dados brutos em `data/experiments/`. |
 | 10. Análise e interpretação | Verificação das hipóteses (4-plots e testes de independência, estacionariedade e normalidade), descrição (média, IC 95%, mediana, CV), comparação (Welch sobre $\log T$), modelo fatorial (ANOVA tipo II sobre $\log T$ com $\eta^2$) e médias marginais (`emmeans`). |
 | 11. Apresentação | Figuras, tabelas LaTeX, slides e artigo gerados a partir do caderno Quarto, com fluxo reprodutível (Nix + Snakemake). |
 
@@ -168,14 +168,14 @@ O **roteiro experimental completo em português** (com checklist físico da 1865
 | `analysis/prepare.py` | Ingestão dos dados brutos de `data/experiments/` para bases *tidy* em `data/results/processed/` (aceita `--experiment` / `MAIN_EXPERIMENT`) |
 | `analysis/analise.qmd` | Caderno Quarto em R (orquestra as seções modulares em `analysis/sections/`): diagnósticos, estatística descritiva, IC 95%, Welch, ANOVA tipo II, `emmeans`, tabelas LaTeX e figuras |
 | `analysis/R/` | Utilitários R: `helpers.R` (carregamento *tidy* e diretórios) e `tema.R` (tema `ggplot2` + exportação TikZ/PDF/PNG/slides) |
-| `data/` | Camada de dados centralizada ([`data/README.md`](data/README.md)): campanhas brutas em `data/experiments/` (19 campanhas + `catalog.csv`) e saídas geradas em `data/results/` (`processed/`, `figures/`, `tables/`) |
-| `docs/` | Documentação independente em inglês (`Makefile`, `README.md`, `marp.config.mjs`, `package.json`, `notes/`, `slides/`, `paper/`) |
+| `data/` | Camada de dados centralizada ([`data/README.md`](data/README.md)): campanhas brutas em `data/experiments/` (24 campanhas até 04/12 + `catalog.csv`) e saídas geradas em `data/results/` (`processed/`, `figures/`, `tables/`) |
+| `docs/` | Documentação independente (`Makefile`, `README.md`, `marp.config.mjs`, `package.json`, `notes/`, `slides/`, relatórios ACM EN/PT em `paper/`) |
 
 ---
 
 ## Notas técnicas e Uso de Ferramentas de IA (Req. 5.3)
 
-- **Isolamento da janela física (`PA0`):** o analisador lógico de 24 MHz (amostrado via `sigrok-cli`) mede a largura exata do pulso no pino `PA0` (`D2`) com interrupções mascaradas (`cli()`/`sei()`), eliminando os 22 a 31 ms de atraso da serialização UART.
+- **Isolamento da janela física (`PA0`):** o analisador lógico de 24 MHz (fases piloto) e o osciloscópio Keysight MSO-X 3014T (campanhas finais em 3 canais) medem a largura exata do pulso no pino `PA0` (`D2`) com interrupções mascaradas (`cli()`/`sei()`), eliminando os 16 a 32 ms de atraso da serialização UART e pulsos de ID.
 - **Adequação aos 48 KB de Flash e assistência de IA:** a implementação original em C de referência do Kyber-512 ocupava ~79 KB de Flash e o CTRU-Light `ref -O3` excedia os 48 KB por 148 bytes no `avr-gcc 13.2.0`. Ferramentas de IA foram utilizadas como assistência de *pair programming* para migrar tabelas constantes para `PROGMEM`, unificar buffers intermediários, ajustar flags de *linker relaxation* (`-mrelax -mcall-prologues`) e automatizar a decodificação dos pulsos do `sigrok-cli`. Toda a montagem física da bancada, execução nas placas e análise estatística foram conduzidas e conferidas pelo autor.
 
 ## Fontes de terceiros

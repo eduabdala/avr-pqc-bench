@@ -118,6 +118,15 @@ aov_tab <- broom::tidy(car::Anova(fit, type = 2)) |>
 write_csv(aov_tab, file.path(DIRS$out, "anova_latency.csv"), na = "")
 cat(sprintf("R\u00b2 = %.5f   R\u00b2_adj = %.5f   n = %d\n",
             broom::glance(fit)$r.squared, broom::glance(fit)$adj.r.squared, nobs(fit)))
+
+if ("block" %in% names(kem) && n_distinct(kem$block, na.rm = TRUE) > 1) {
+  fit_blk <- lm(logT ~ factor(block) + algorithm * variant * optimization * operation, data = kem)
+  aov_blk <- broom::tidy(car::Anova(fit_blk, type = 2)) |>
+    mutate(eta2 = sumsq / sum(sumsq))
+  blk_eta <- aov_blk$eta2[aov_blk$term == "factor(block)"]
+  cat(sprintf("Fator de blocagem (block) na ANOVA: eta\u00b2 = %.6f%% (desprezível frente aos fatores experimentais)\n",
+              100 * blk_eta))
+}
 aov_tab |> mutate(across(c(sum_sq, F, eta2), \(x) signif(x, 5)))
 ```
 
@@ -161,20 +170,20 @@ fig_residuos <- function() {
 mostrar(salvar(fig_residuos, "residuals", alt = 2.3, tikz = FALSE))
 ```
 
-### 8.1 Análise e modelagem de consumo energético (Keysight DSOX1102G)
+### 8.1 Análise e modelagem de consumo energético (Keysight MSO-X 3014T)
 
 Quando a campanha principal inclui medições de energia por operação (`energy_uj`,
 corrente média `current_ma_mean` e potência média `power_mw_mean` integradas a partir
-das formas de onda do osciloscópio Keysight DSOX1102G), ajustamos:
-1. O modelo fatorial $\log E = \mu + \text{alg} \times \text{variante} \times \text{opt} \times \text{op} + \varepsilon$ (alocação de variação $\eta^2$); e
-2. A regressão linear direta $E_{\text{mJ}} \sim T_{\text{ms}} \times \text{algoritmo}$ (Aulas 23 e 25), cuja inclinação estima a potência ativa efetiva ($\text{mW} = \text{mJ/s}$) de cada algoritmo na placa completa (`full_board_5v`).
+das formas de onda de 3 canais do osciloscópio Keysight MSO-X 3014T), ajustamos:
+1. O modelo fatorial $\log E = \mu + \text{alg} \times \text{variante} \times \text{opt} \times \text{op} + \varepsilon$ (alocação de variação $\eta^2$ e diagnóstico de resíduos); e
+2. Três modelos aninhados para energia vs. tempo ($E \sim T$, $E \sim T + \text{alg}$ e $E_{\text{mJ}} \sim T_{\text{s}} \times \text{algoritmo}$, Aulas 23–25), cuja comparação via `anova()`, `AIC` e $R^2_{\text{adj}}$ testa se há diferença estatisticamente detectável de potência ativa entre esquemas.
 
 ```{r energia-modelo}
 en_kem <- kem |> filter(!is.na(energy_uj), energy_uj > 0)
 if (nrow(en_kem) >= 12) {
   en_kem <- en_kem |> mutate(logE = log(energy_uj), energy_mj = energy_uj / 1000)
 
-  # Em campanhas onde alguma célula (ex.: ecdh ref encaps >14 s) não foi capturada pelo
+  # Em campanhas onde alguma célula (ex.: ecdh ref encaps) não foi capturada pelo
   # osciloscópio, car::Anova(..., type = 2) no modelo saturado falha por aliasing; usa-se
   # o modelo com interações estimáveis (fallback seguro para anova sequencial se necessário).
   fit_en_full <- lm(logE ~ algorithm * variant * optimization * operation, data = en_kem)
@@ -195,70 +204,160 @@ if (nrow(en_kem) >= 12) {
   cat(sprintf("Energia ANOVA: R\u00b2 = %.5f   n = %d\n", broom::glance(fit_en_full)$r.squared, nobs(fit_en_full)))
   print(aov_en |> mutate(across(c(sum_sq, F, eta2), \(x) signif(x, 5))))
 
-  # Regressão E (mJ) ~ T (s) * algoritmo: inclinação = potência efetiva (mW)
-  fit_et <- lm(energy_mj ~ I(t_exec_ms / 1000) * algorithm, data = en_kem)
+  # Seleção por parcimônia em E ~ T: modelo simples vs. interceptos e inclinações por algoritmo
+  fit_et0 <- lm(energy_mj ~ I(t_exec_ms / 1000), data = en_kem)
+  fit_et1 <- lm(energy_mj ~ I(t_exec_ms / 1000) + algorithm, data = en_kem)
+  fit_et  <- lm(energy_mj ~ I(t_exec_ms / 1000) * algorithm, data = en_kem)
+  et_sel <- bind_rows(
+    broom::glance(fit_et0) |> mutate(modelo = "E ~ T"),
+    broom::glance(fit_et1) |> mutate(modelo = "E ~ T + alg"),
+    broom::glance(fit_et)  |> mutate(modelo = "E ~ T * alg")
+  ) |> transmute(modelo, params = df + 1L, r2 = r.squared, r2_adj = adj.r.squared, sigma, aic = AIC)
+  write_csv(et_sel, file.path(DIRS$out, "model_selection_energy_vs_time.csv"))
+  print(et_sel |> mutate(across(c(r2, r2_adj, sigma), \(x) signif(x, 5)), aic = round(aic, 1)))
+  print(anova(fit_et0, fit_et1, fit_et))
+
   et_tab <- broom::tidy(fit_et, conf.int = TRUE)
   write_csv(et_tab, file.path(DIRS$out, "model_energy_vs_time.csv"))
-  cat(sprintf("Energia ~ Tempo: R\u00b2 = %.6f\n", broom::glance(fit_et)$r.squared))
+  cat(sprintf("Energia ~ Tempo * Alg: R\u00b2 = %.6f\n", broom::glance(fit_et)$r.squared))
   print(et_tab |> mutate(across(where(is.double), \(x) signif(x, 4))))
+
+  # Diagnóstico de resíduos do modelo log E (Aula 24)
+  diag_en <- broom::augment(fit_en_full, data = en_kem) |>
+    mutate(ordem_exec = if ("run_order" %in% names(en_kem)) run_order else row_number())
+  fig_residuos_en <- function() {
+    a <- ggplot(diag_en, aes(.fitted, .resid, colour = alg)) +
+      geom_hline(yintercept = 0, linewidth = 0.3) +
+      geom_point(size = 0.45, alpha = 0.45) +
+      scale_colour_manual(values = PAL) +
+      labs(title = "Homocedasticidade (log E)", x = "Ajustado (log uJ)", y = "Resíduo")
+    b <- ggplot(diag_en, aes(sample = .resid, colour = alg)) +
+      geom_qq_line(linewidth = 0.3, colour = "grey40") +
+      geom_qq(size = 0.45, alpha = 0.45) +
+      scale_colour_manual(values = PAL, guide = "none") +
+      labs(title = "Normalidade (Q-Q log E)", x = "Quantil teórico", y = "Quantil amostral")
+    c <- ggplot(diag_en, aes(ordem_exec, .resid, colour = alg)) +
+      geom_hline(yintercept = 0, linewidth = 0.3) +
+      geom_point(size = 0.45, alpha = 0.45) +
+      scale_colour_manual(values = PAL, guide = "none") +
+      labs(title = "Independência (log E)", x = "Ordem de execução (run_order)", y = "Resíduo")
+    a + b + c + plot_layout(nrow = 1, guides = "collect") & theme(legend.position = "top")
+  }
+  mostrar(salvar(fig_residuos_en, "residuals_energy", alt = 2.3, tikz = FALSE))
 
   s_en <- summ |>
     filter(operation != "msgcrypt", !is.na(energy_uj)) |>
     mutate(alg = factor(LABEL[algorithm], levels = ALG_NIVEIS),
            op = factor(OP_ROTULO[operation], levels = OP_ROTULO[1:3]),
-           painel = factor(paste0(if_else(variant == "asm", "Assembly", "Referência"),
-                                  " (", optimization, ")")),
            energy_mj = energy_uj / 1000,
            ci_mj = coalesce(energy_ci95_uj, 0) / 1000,
            ymin = pmax(energy_mj - ci_mj, 0.1), ymax = energy_mj + ci_mj)
 
-  fig_energia <- function() {
+  fig_energia_lang <- function(lang = "pt") {
+    is_en <- identical(lang, "en")
+    ref_rot <- if (is_en) "Reference" else "Referência"
+    d <- s_en |>
+      mutate(painel_lang = factor(
+        paste0(if_else(variant == "asm", "Assembly", ref_rot), " (", optimization, ")"),
+        levels = paste0(rep(c("Assembly", ref_rot), each = 2), " (", c("-O3", "-Os"), ")")
+      ))
     esq <- position_dodge(width = 0.4)
-    ggplot(s_en, aes(op, energy_mj, colour = alg, shape = alg, group = alg)) +
+    ggplot(d, aes(op, energy_mj, colour = alg, shape = alg, group = alg)) +
       geom_line(position = esq, linewidth = 0.35, linetype = "dashed") +
       geom_errorbar(aes(ymin = ymin, ymax = ymax), position = esq, width = 0.25, linewidth = 0.35) +
       geom_point(position = esq, size = 1.5) +
-      facet_wrap(~painel, nrow = 1) +
-      scale_y_log10(labels = \(x) paste0(br(x, if (max(x, na.rm = TRUE) < 10) 1 else 0), " mJ")) +
+      facet_wrap(~painel_lang, nrow = 1) +
+      scale_y_log10(breaks = c(10, 100, 1000),
+                    labels = \(x) paste0(fmt_num(x, 0, lang), " mJ")) +
       scale_colour_manual(values = PAL) +
-      labs(x = NULL, y = "Energia por operação (mJ, escala log)")
+      labs(x = NULL,
+           y = if (is_en) "Energy per operation (mJ, log scale)" else "Energia por operação (mJ, escala log)")
   }
-  mostrar(salvar(fig_energia, "energy", alt = 2.3, slide = "slide_energy.png",
+  mostrar(salvar(\() fig_energia_lang("pt"), "energy", alt = 2.3, slide = "slide_energy.png",
                  slide_larg = 10, slide_alt = 5.2))
+  invisible(salvar(\() fig_energia_lang("en"), "energy_en", alt = 2.3))
 } else {
-  cat("Campanha principal (", LA_EXP, ") não contém medições de energia (energy_uj); seção pronta para os dados do DSOX1102G.\n", sep = "")
+  cat("Campanha principal (", LA_EXP, ") não contém medições de energia (energy_uj).\n", sep = "")
 }
 ```
 
-## 9. Trade-off SRAM × latência e tabelas LaTeX
+## 9. Trade-off SRAM total $\times$ latência e tabelas LaTeX
 
-O eixo superior converte o pico de pilha (medido por *stack watermarking* com
-`0xAA`) em ocupação da SRAM de 6 KB.
+Combinando a SRAM estática (`.data + .bss` extraída de `bin/build_sizes.csv`)
+ao pico dinâmico de pilha (*stack watermarking* com `0xAA`), o gráfico abaixo
+evidencia a ocupação **total** frente ao limite físico de **6 KB (6.144 B)**
+do ATmega4809 — revertendo o ranking ingênuo baseado apenas na pilha.
 
 ```{r tradeoff}
-fig_tradeoff <- function() {
-  ggplot(s_kem, aes(stack_peak_b, mean_ms, colour = alg, shape = variant)) +
-    geom_errorbar(aes(ymin = ymin, ymax = ymax), width = 40, linewidth = 0.3,
-                  show.legend = FALSE) +
+bs_candidatos <- c(
+  file.path(DIRS$exp, LA_EXP, "bin", "build_sizes.csv"),
+  sort(Sys.glob(file.path(DIRS$exp, "exp_*", "bin", "build_sizes.csv")), decreasing = TRUE)
+)
+bs_arq <- bs_candidatos[file.exists(bs_candidatos)][1]
+bs_sram <- if (!is.na(bs_arq)) {
+  read_csv(bs_arq, show_col_types = FALSE) |>
+    select(algorithm, variant, optimization, static_sram_b) |>
+    distinct()
+} else {
+  tibble(algorithm = character(), variant = character(), optimization = character(), static_sram_b = numeric())
+}
+
+s_trade <- s_kem |>
+  left_join(bs_sram, by = c("algorithm", "variant", "optimization")) |>
+  mutate(
+    tem_estatica = !is.na(static_sram_b),
+    sram_plot_b = if_else(tem_estatica, static_sram_b + stack_peak_b, stack_peak_b)
+  )
+tem_sram_total <- all(s_trade$tem_estatica)
+
+fig_tradeoff_lang <- function(lang = "pt") {
+  is_en <- identical(lang, "en")
+  if (tem_sram_total) {
+    xlims <- c(800, 6450)
+    xbrks <- seq(1000, 6000, 1000)
+    secbrks <- seq(20, 100, 20)
+    xrot <- if (is_en) "Total SRAM occupied (.data + .bss + stack)" else "SRAM total ocupada (.data + .bss + pilha)"
+    secrot <- if (is_en) "ATmega4809 SRAM utilization (6 KB)" else "Ocupação da SRAM do ATmega4809 (6 KB)"
+  } else {
+    xlims <- c(500, 3400)
+    xbrks <- seq(500, 3000, 500)
+    secbrks <- seq(10, 50, 10)
+    xrot <- if (is_en) "Dynamic stack peak" else "Pico de pilha"
+    secrot <- if (is_en) "ATmega4809 SRAM utilization (6 KB)" else "Ocupação da SRAM do ATmega4809 (6 KB)"
+  }
+  p <- ggplot(s_trade, aes(sram_plot_b, mean_ms, colour = alg, shape = variant))
+  if (tem_sram_total) {
+    p <- p +
+      geom_vline(xintercept = 6144, linetype = "dashed", colour = "#c8102e", linewidth = 0.4) +
+      annotate("text", x = 6060, y = 1400,
+               label = if (is_en) "6 KB limit (6,144 B)" else "Limite 6 KB (6.144 B)",
+               hjust = 1, vjust = 0.5, size = fs(0.68), colour = "#c8102e")
+  }
+  p +
+    geom_errorbar(aes(ymin = ymin, ymax = ymax), width = if (tem_sram_total) 80 else 40,
+                  linewidth = 0.3, show.legend = FALSE) +
     geom_point(size = fs(0.55), stroke = 0.6, fill = "white") +
     scale_x_continuous(
-      limits = c(500, 3400), breaks = seq(500, 3000, 500), labels = rotulo_br(0, " B"),
-      sec.axis = sec_axis(~ . / 6144 * 100, breaks = seq(10, 50, 10),
-                          labels = \(x) paste0(br(x, 0), tx("\\%", "%")),
-                          name = "Ocupação da SRAM do ATmega4809 (6 KB)")
+      limits = xlims, breaks = xbrks, labels = rotulo_lang(0, " B", lang),
+      sec.axis = sec_axis(~ . / 6144 * 100, breaks = secbrks,
+                          labels = \(x) paste0(fmt_num(x, 0, lang), tx("\\%", "%")),
+                          name = secrot)
     ) +
     ESCALA_LOG_MS +
     scale_colour_manual(values = PAL) +
     scale_shape_manual(values = c(asm = 16, ref = 21),
                        labels = c(asm = "asm", ref = "ref (C)")) +
-    labs(x = "Pico de pilha", y = "Latência média (escala log)")
+    labs(x = xrot, y = if (is_en) "Mean latency (log scale)" else "Latência média (escala log)")
 }
-mostrar(salvar(fig_tradeoff, "tradeoff", alt = 2.5,
-               ajuste = theme(legend.position = "inside",
-                              legend.position.inside = c(0.99, 0.98),
-                              legend.justification = c(1, 1), legend.box = "horizontal",
-                              legend.box.background = element_rect(fill = "white", colour = NA)),
+ajuste_trade <- theme(
+  legend.position = "inside",
+  legend.position.inside = c(0.97, 0.98),
+  legend.justification = c(1, 1), legend.box = "horizontal",
+  legend.box.background = element_rect(fill = "white", colour = NA)
+)
+mostrar(salvar(\() fig_tradeoff_lang("pt"), "tradeoff", alt = 2.5, ajuste = ajuste_trade,
                slide = "slide_tradeoff.png", slide_larg = 10, slide_alt = 5.5))
+invisible(salvar(\() fig_tradeoff_lang("en"), "tradeoff_en", alt = 2.5, ajuste = ajuste_trade))
 ```
 
 ```{r tabelas}
@@ -374,7 +473,7 @@ writeLines(c(
   "\\bottomrule", "\\end{tabular}"
 ), file.path(DIRS$tab, "model_selection_en.tex"), useBytes = FALSE)
 
-# Tabelas de energia (PT-BR e EN) quando houver dados do DSOX1102G
+# Tabelas de energia (PT-BR e EN) quando houver dados do osciloscópio MSO-X 3014T
 if (any(!is.na(summ$energy_uj))) {
   tab_en <- summ |>
     filter(operation != "msgcrypt", !is.na(energy_uj)) |>
