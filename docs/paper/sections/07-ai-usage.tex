@@ -1,54 +1,17 @@
 \section{Use of AI Tools}
 \label{sec:ia}
-In accordance with Section~5.3 of the course specification, we transparently
-document all use of artificial intelligence tools in this project.
-
-\paragraph{1. Agents identified}
-Kiro (agentic IDE with Claude Opus) during early setup and Antigravity (Google
-DeepMind agentic assistant) during instrumentation, statistical auditing,
-debugging, and final reporting.
-
-\paragraph{2. Conditions of use}
-Interactive step-by-step pair-programming under explicit human direction and
-approval for every code edit, hardware command, and Git commit (no autonomous
-unsupervised execution on physical hardware or unattended submissions).
-
-\paragraph{3. Context and data provided}
-The repository source code (C/AVR assembly firmware, Python bench scripts,
-Nix flake, Snakemake/Makefiles, Quarto/R analysis), raw bench CSV/JSON datasets
-under \texttt{data/experiments/}, bench console logs, multimeter readings, and
-the course specification/materials in \texttt{context/}.
-
-\paragraph{4. Methodology and acceptance criteria}
-Iterative workflow: \emph{author specification/problem report $\rightarrow$
-agent diagnosis and proposed patch $\rightarrow$ human physical bench testing
-and critical review $\rightarrow$ acceptance, revision, or rejection $\rightarrow$
-versioned commit}. Proposals were accepted only when they passed syntax/unit
-tests, respected Raj Jain's experimental controls, matched datasheet electrical
-constraints, and produced physically consistent bench measurements; unsupported
-assumptions (such as initial misattribution of CTRU-Light bimodality before
-inspecting \texttt{randombytes.c}, or mistaking ECDH secp256r1 for X25519) were
-explicitly rejected and corrected.
-
-\paragraph{5. Human verification and validation}
-All hardware wiring (18650 cell, MT3608 boost rail, $10\times 1\,\Omega$ shunt,
-data-only USB, Keysight MSO-X~3014T three-channel probes) and all physical
-campaigns were executed directly by the author on real bench hardware. Every
-numerical claim, confidence interval, energy integral, and memory footprint was
-cross-checked against raw CSV files (\texttt{observations.csv},
-\texttt{baseline\_idle.csv}, \texttt{build\_sizes.csv}, \texttt{metadata.csv}),
-oscilloscope waveforms, ELF memory maps, and 100\% on-board shared-secret
-validation checks.
-
-\paragraph{6. Explicit attribution of AI-assisted artifacts}
-AI assistance was used for: refactoring \texttt{src/bench/} modules
-(\texttt{design.py}, \texttt{oscilloscope.py}, \texttt{trigger.py},
-\texttt{run\_experiment.py}, \texttt{provenance.py}); diagnosing and patching
-the \texttt{micro-ecc} AVR inline-assembly clobber bug, \texttt{rng\_glue.c}
-entropy routing, UART pacing, and ATmega4809 \texttt{ADC0} temperature
-sampling; structuring \texttt{Snakefile}, \texttt{src/Makefile}, and CI
-workflows; expanding the Quarto/R analysis notebook (\texttt{analise.qmd},
-4-plots, ANOVA, model selection, TikZ/LaTeX table export); drafting technical
-bench runbooks; and drafting/refining the LaTeX report sections
-(Sections~\ref{sec:intro}--\ref{sec:concl}) and Marp slide decks, all reviewed
-and edited by the author.
+Per course transparency rules (Section~5.3): \textbf{(1)~Agents:} Kiro (Claude
+Opus) during initial setup and Antigravity (Google DeepMind) during
+instrumentation, statistical diagnostics, and editing. \textbf{(2)~Conditions:}
+interactive pair programming where the author reviewed and approved every
+code edit, bench run, and Git commit. \textbf{(3)~Inputs:} C/AVR firmware,
+Python harness, Nix/Snakemake files, Quarto/R scripts, raw CSV/waveform data,
+and course specs. \textbf{(4)~Workflow:} iterative issue $\rightarrow$ patch
+$\rightarrow$ physical bench test $\rightarrow$ audit, explicitly rejecting
+unsupported hypotheses (such as misattributing CTRU-Light's \texttt{surf()}
+PRNG spike before reading \texttt{randombytes.c}, or conflating P-256 with
+X25519). \textbf{(5)~Validation:} the author wired all hardware, ran every
+campaign, and checked all CIs, integrals, waveforms, and ELF sizes against raw
+CSVs. \textbf{(6)~Scope:} AI assisted in refactoring \texttt{src/bench/},
+fixing \texttt{micro-ecc} clobbers and \texttt{rng\_glue.c}, structuring
+Snakemake/Quarto diagnostics, and condensing the LaTeX report and slides.

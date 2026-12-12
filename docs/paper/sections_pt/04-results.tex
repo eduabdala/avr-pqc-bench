@@ -1,234 +1,170 @@
 \section{Resultados}
 \label{sec:res}
-Em 04/12/2026, executamos quatro campanhas em bateria com o osciloscópio
-MSO-X~3014T a 20~MHz. A campanha arquival principal
-(\texttt{exp\_20261204\_085810\_final\_safe\_msox3014t\_20mhz\_8871},
-2~h~51~min) completou 33 de 36 blocos aleatorizados cobrindo todas as 12
-configurações (2.376 observações totais: 396 de aquecimento e 1.980 medidas,
-das quais 1.930 com integração completa de energia). Em todas as observações, a
-saturação de ADC foi nula (\texttt{osc\_clipped\_samples = 0}), a validação
-criptográfica atingiu 100\% (\texttt{errors\_crypto\_fail = 0}), a deriva do
-oscilador interno \texttt{OSC20M} manteve-se restrita a
-$\text{CV}_{\text{id\_ref}} = 0{,}02$--$0{,}09\%$ e a tensão de suprimento
-manteve-se estável ($V_{S^+} \in [5{,}273;\,5{,}292]$~V). Nove configurações
-alcançaram $N = 30$ repetições KEM (90 \texttt{MsgCrypt}), enquanto três
-(\texttt{kyber512 asm $-$O3}, \texttt{ecdh asm $-$Os}, \texttt{ecdh ref $-$Os})
-alcançaram $N = 20$ devido a um \emph{timeout} USBTMC antes do bloco~34. Pelo
-critério amostral de Jain ($\pm 1\%$ de precisão com IC~95\%), todas as células
-exigem no máximo $n_{\text{req}} = 3{,}03$ repetições em latência e $4{,}44$ em
-energia (margem $>4\times$), e a variância entre blocos representa apenas
-$0{,}000008\%$ da soma dos quadrados total de $\log T$. Uma segunda campanha de
-25 blocos (\texttt{1170}, 1.500 observações medidas) cobriu exatamente os três
-blocos faltantes e confirmou a reprodutibilidade. As Tabelas~\ref{tab:res}
-e~\ref{tab:energy} resumem latência, memória e energia.
+A campanha principal a 20~MHz no osciloscópio (\texttt{8871}, 2~h~51~min)
+concluiu 33 de 36 blocos aleatorizados nas 12 configurações: 1.980 operações
+medidas (além de 396 aquecimentos), 1.930 integrais de energia, zero saturação
+de ADC, 100\% de validação criptográfica, tensão estável ($5{,}27$--$5{,}29$~V) e
+oscilador RC interno com deriva dentro de $\text{CV}_{\text{id\_ref}} < 0{,}09\%$.
+Três configurações pararam em $N = 20$ em vez de $N = 30$ após um \emph{timeout}
+USBTMC antes do bloco~34; pelo critério de Jain ($\pm 1\%$ com IC~95\%), o pior
+caso requer $n_{\text{req}} = 4{,}44$ execuções, a variância entre blocos responde
+por $<0{,}0001\%$ de $\log T$ e uma segunda campanha de 25 blocos (\texttt{1170})
+cobriu exatamente os blocos faltantes confirmando reprodutibilidade em 2\%.
 
 \begin{table*}[t]
-  \caption{Latência em hardware (média $\pm$ IC 95\% $t$-Student), pico
-  dinâmico de pilha e ocupação de Flash a 20~MHz (campanha \texttt{8871}).
-  \textsf{ECDH ref Encaps} utiliza tempo serial no host (overhead $<0{,}2\%$)
-  devido ao \emph{timeout} de captura no osciloscópio.}
+  \caption{Latência em hardware (média $\pm$ IC 95\%), pico dinâmico de pilha e
+  Flash ROM a 20~MHz. \textsf{ECDH ref Encaps} utiliza tempo serial no host
+  (overhead $<0{,}2\%$) por \emph{timeout} no osciloscópio.}
   \label{tab:res}
   \small
   \input{tables/results.tex}
 \end{table*}
 
-\subsection{Latência de Execução, Formas de Onda e Consumo Energético}
-A Figura~\ref{fig:lat} apresenta a latência média por operação e configuração
-em escala logarítmica, e a Figura~\ref{fig:waveforms} exibe os perfis reais de
-corrente em 3 canais do MSO-X~3014T durante \textsf{KeyGen} (\texttt{asm
-$-$O3}). Ambos os KEMs pós-quânticos superam amplamente o ECDH clássico
-(secp256r1) no ATmega4809:
-\begin{itemize}
-  \item \textbf{CTRU-Light (\texttt{asm $-$O3}):} 61{,}76~ms / 11{,}44~mJ
-        (\textsf{KeyGen}), 58{,}71~ms / 10{,}91~mJ (\textsf{Encaps}) e
-        119{,}41~ms / 22{,}30~mJ (\textsf{Decaps}), com
-        $\text{CV}_T \le 0{,}02\%$ e $\text{CV}_E \le 0{,}55\%$.
-  \item \textbf{Kyber-512 (\texttt{asm $-$O3}):} 239{,}93~ms / 44{,}95~mJ
-        (\textsf{KeyGen}), 315{,}26~ms / 59{,}01~mJ (\textsf{Encaps}) e
-        287{,}80~ms / 53{,}90~mJ (\textsf{Decaps})---2{,}4--5{,}7$\times$ mais
-        lento e energético que o CTRU-Light ($\text{CV}_T = 0{,}5$--$0{,}9\%$,
-        $\text{CV}_E = 0{,}5$--$1{,}1\%$ devido a permutações extras SHAKE-128
-        em $11/230 = 4{,}78\%$ dos \textsf{KeyGen} de 04/12).
-  \item \textbf{ECDH secp256r1 (\texttt{asm $-$O3}):} 3.265{,}4~ms / 608{,}34~mJ
-        (\textsf{KeyGen}), 6.530{,}5~ms / 1.217{,}20~mJ (\textsf{Encaps}) e
-        3.265{,}1~ms / 608{,}39~mJ (\textsf{Decaps})---10{,}7--23{,}5$\times$
-        mais lento que o Kyber-512 e 26{,}5--132{,}6$\times$ mais lento que o
-        CTRU-Light (111{,}5$\times$ mais energia que o CTRU-Light em
-        \textsf{Encaps}).
-\end{itemize}
-
-\begin{figure}[t]
-  \centering
-  \input{figures/latency.tex}
-  \caption{Latência média por operação e configuração (escala log, IC 95\%); as
-  barras de erro são menores que os marcadores.}
-  \Description{Quatro painéis (Assembly -O3, Assembly -Os, Referência -O3 e
-  Referência -Os) exibindo a latência média em escala logarítmica para KeyGen,
-  Encaps e Decaps de CTRU-Light, Kyber-512 e ECDH.}
-  \label{fig:lat}
-\end{figure}
-
 \IfFileExists{tables/energy.tex}{%
 \begin{table*}[t]
   \caption{Energia por operação KEM (mJ, média $\pm$ IC 95\%), corrente média
-  da placa ($I$) e potência ativa média ($P$) medidas no Keysight MSO-X~3014T
-  (campanha \texttt{8871}). Traços (\texttt{--}) indicam \textsf{ECDH ref
-  Encaps}, que atingiu o \emph{timeout} de captura no host.}
+  ($I$) e potência ativa ($P$) no Keysight MSO-X~3014T. Traços (\texttt{--})
+  indicam \textsf{ECDH ref Encaps}.}
   \label{tab:energy}
   \small
   \input{tables/energy.tex}
 \end{table*}
 }{}
 
-\IfFileExists{figures/energy_waveforms.tex}{%
+\subsection{Latência, Invariância de Potência e Escalonamento Energético}
+As Tabelas~\ref{tab:res}--\ref{tab:energy} e a Figura~\ref{fig:lat} resumem todas
+as configurações. Ambos os KEMs pós-quânticos superam o ECDH clássico em mais de
+uma ordem de grandeza no ATmega4809. Em \texttt{asm $-$O3}, um \emph{handshake}
+\textsf{K+E+D} completo leva 240~ms (44{,}7~mJ) no CTRU-Light e 843~ms
+(157{,}9~mJ) no Kyber-512, contra 13{,}06~s (2{,}43~J) no ECDH P-256---até
+$133\times$ mais rápido e $111\times$ mais econômico para o CTRU-Light em
+\textsf{Encaps}. Para uma célula 18650 (3{,}6~V, 2.600~mAh) com rendimento de
+80\% ($\approx 27$~kJ), essa diferença equivale a cerca de 604 mil
+\emph{handshakes} no CTRU-Light, 171 mil no Kyber-512 e apenas 11 mil no ECDH.
+
 \begin{figure}[t]
   \centering
-  \input{figures/energy_waveforms.tex}
-  \caption{Corrente instantânea no \emph{shunt} $I(t)$ medida em 3 canais no
-  MSO-X~3014T (\textsf{KeyGen}, \texttt{asm $-$O3}). A faixa cinza delimita a
-  janela \texttt{PA0}; a linha tracejada indica a espera ativa UART ($36{,}92$~mA).
-  O envio serial pós-janela das chaves públicas eleva a corrente para
-  $\approx 38{,}9$~mA.}
-  \Description{Três painéis com perfis de corrente instantânea ao longo da
-  captura para CTRU-Light, Kyber-512 e ECDH, destacando a janela PA0, a linha
-  base de polling UART e o pico de transmissão serial pós-janela.}
-  \label{fig:waveforms}
+  \input{figures/latency.tex}
+  \caption{Latência média por operação e configuração (escala log, IC 95\%); as
+  barras de erro ficam contidas nos marcadores.}
+  \Description{Quatro painéis comparando CTRU-Light, Kyber-512 e ECDH em escala
+  logarítmica para Assembly e Referência sob -O3 e -Os.}
+  \label{fig:lat}
 \end{figure}
-}{%
-\IfFileExists{figures/energy.tex}{%
-\begin{figure}[t]
-  \centering
-  \input{figures/energy.tex}
-  \caption{Energia média por operação KEM (mJ, escala log, IC 95\%).}
-  \label{fig:waveforms}
-\end{figure}
-}{}%
-}
+
+A Figura~\ref{fig:power} mostra por que o gasto energético acompanha o tempo com
+tanta precisão ao longo de quase três ordens de grandeza ($R^2 = 0{,}999993$).
+Nas 940 execuções KEM integradas, a potência ativa da placa mantém-se quase
+constante entre $186{,}3$ e $187{,}2$~mW ($37{,}8$--$38{,}3$~mA a $4{,}90$~V),
+apenas $3{,}6$--$6{,}0$~mW acima do pedestal de \emph{polling} UART em
+$181{,}6$~mW. Nos traços brutos do caderno de análise, a serialização UART das
+chaves públicas (640--800~B) logo após \texttt{PA0} atinge $\approx 38{,}9$~mA---superando
+o próprio núcleo criptográfico. Testes de Welch pareados em bloco comprovam que
+assembly AVR corta latência e energia em $1{,}82$--$2{,}66\times$ ($p < 10^{-10}$),
+enquanto \texttt{$-$Os} acrescenta no máximo $+6{,}8\%$ em tempo e $+6{,}5\%$ em
+energia frente a \texttt{$-$O3}. A primitiva simétrica \textsf{MsgCrypt} escala
+linearmente em 16/32/64~B ($\approx 1{,}06\,\mu\text{s/B}$ e
+$0{,}20\,\mu\text{J/B}$ em \texttt{$-$O3}).
 
 \IfFileExists{figures/energy_power_decomp.tex}{%
 \begin{figure}[t]
   \centering
   \input{figures/energy_power_decomp.tex}
-  \caption{Linearidade entre energia e tempo ($E_{\text{mJ}} = 0{,}23 +
-  186{,}26\,T_{\text{s}}$, $R^2 = 0{,}999993$, à esquerda) e potência ativa
-  média da placa $\bar{P}$ (IC 95\%, à direita) frente à referência de espera
-  ativa em \texttt{uart\_rx()} ($181{,}64$~mW).}
-  \Description{Painel esquerdo mostra regressão linear log-log entre energia e
-  tempo de execução; painel direito compara potência média por algoritmo e flag
-  acima dos 181,6 mW da espera ativa UART.}
+  \caption{Linearidade energia-tempo ($R^2 = 0{,}999993$, à esquerda) e potência
+  ativa média da placa $\bar{P}$ (IC 95\%, à direita) acima dos $181{,}64$~mW de
+  espera ativa UART.}
+  \Description{Regressão log-log energia-tempo à esquerda e comparação da
+  potência ativa média por algoritmo e flag à direita.}
   \label{fig:power}
 \end{figure}
 }{}
 
-Nas 940 execuções KEM integradas (Figura~\ref{fig:power}), a potência ativa da
-placa completa manteve-se próxima de $186{,}49 \pm 0{,}91$~mW no CTRU-Light,
-$187{,}20 \pm 0{,}67$~mW no Kyber-512 e $186{,}31 \pm 0{,}35$~mW no ECDH
-($I \approx 37{,}8$--$38{,}3$~mA em $V_{S^-} \approx 4{,}90$~V), contra
-$181{,}64$~mW ($36{,}92$~mA em $4{,}92$~V) durante a espera ativa em
-\texttt{uart\_rx()} (\texttt{baseline\_idle.csv}). Ainda assim, os três canais
-resolvem uma variação de $\approx 65\%$ no diferencial incremental de potência
-$\Delta P = \bar{P}_{\text{op}} - P_{\text{poll}}$, de $+3{,}61$~mW no
-CTRU-Light \texttt{asm $-$O3} \textsf{KeyGen} ($185{,}25$~mW) a $+5{,}97$~mW
-no Kyber-512 \texttt{ref $-$Os} \textsf{Encaps} ($187{,}61$~mW). Além disso, os
-traços brutos (Figura~\ref{fig:waveforms}) mostram que a transmissão UART logo
-após o fim de \texttt{PA0} consome $\approx 38{,}9$~mA---superando a própria
-execução criptográfica e revelando o custo de serializar chaves maiores. A
-regressão $E_{\text{mJ}} = 0{,}23 + 186{,}26\,\text{mW}\cdot T_{\text{s}}$
-obtém $R^2 = 0{,}999993$ (erro médio de integração $< 0{,}04\%$).
-
-Comparações par a par (teste $t$ de Welch em $\log T$ e $\log E$, confirmadas
-por comparações blocadas pareadas nos $B = 3$ blocos) mostram que \texttt{asm}
-reduz latência e energia em \textbf{1{,}82--2{,}66$\times$} ($p < 10^{-10}$,
-incluindo no CTRU-Light a substituição de SHA-3 por Ascon-Hash junto de
-assembly/K-RED), enquanto $-$Os adiciona apenas \textbf{$+0{,}33\%$ a
-$+6{,}80\%$} em latência (\textbf{$+0{,}32\%$ a $+6{,}54\%$} em energia) frente
-a $-$O3. Já \textsf{MsgCrypt} escala linearmente com o payload (16/32/64~B):
-$16{,}87 / 33{,}69 / 67{,}25\,\mu\text{s}$ e
-$3{,}16 / 6{,}31 / 12{,}61\,\mu\text{J}$ em $-$O3
-($19{,}52 / 38{,}76 / 77{,}18\,\mu\text{s}$ e
-$3{,}63 / 7{,}22 / 14{,}39\,\mu\text{J}$ em $-$Os).
-
-\subsection{Modelagem Linear, Parcimônia e Diagnóstico de Resíduos}
-Seguindo a transformação multiplicativa de Jain, ajustamos o modelo fatorial
-\begin{equation}
-  \log T = \mu + \alpha_a + \beta_v + \gamma_o + \delta_p
-           + (\text{interações}) + \varepsilon ,
-  \label{eq:model}
-\end{equation}
-e avaliamos a parcimônia entre modelos aninhados (Tabela~\ref{tab:modsel}): o
-modelo puramente aditivo já explica $R^2 > 0{,}98$; incluir interações de
-2\textordfeminine{} ordem captura a assimetria de \textsf{Encaps}/\textsf{Decaps}
-entre algoritmos ($R^2 > 0{,}999$); e o modelo fatorial completo atinge
-$R^2 = 0{,}999997$ (teste $F$ sequencial $p < 10^{-15}$). A ANOVA tipo~II
-(Tabela~\ref{tab:anova}) evidencia que o algoritmo domina mais de 92\% da
-variação tanto em $\log T$ quanto em $\log E$, seguido por implementação
-(\texttt{asm} vs.\ \texttt{ref}) e operação, enquanto a otimização responde por
-menos de 1\%. O diagnóstico de resíduos em três painéis no caderno de análise
-(\emph{Ajustado $\times$ Resíduo}, \emph{Q-Q normal} e \emph{Ordem de execução
-$\times$ Resíduo}) confirma homocedasticidade nas células de tempo constante e
-ausência de autocorrelação temporal, com desvios de cauda restritos aos blocos
-extras de SHAKE-128 do Kyber-512 ($+6{,}9$~ms em \texttt{asm $-$O3}).
-
-\IfFileExists{tables/model_selection.tex}{%
-\begin{table}[t]
-  \caption{Comparação de modelos lineares aninhados sobre $\log T$ (análise de
-  parcimônia).}
-  \label{tab:modsel}
-  \small
-  \input{tables/model_selection.tex}
-\end{table}
-}{}
+\subsection{Modelagem Linear e Diagnóstico dos Gráficos Q-Q}
+Ajustando modelos log-lineares fatoriais aninhados sobre $\log T$~\citep{jain1991},
+os efeitos principais já explicam $R^2 > 0{,}98$, interações de 2\textordfeminine{}
+ordem capturam assimetrias de \textsf{Encaps}/\textsf{Decaps} ($R^2 > 0{,}999$) e
+o modelo completo atinge $R^2 = 0{,}999997$. Pela ANOVA tipo~II
+(Tabela~\ref{tab:anova}), a escolha do algoritmo domina mais de 92\% da variância
+em $\log T$ e $\log E$, seguida por implementação e operação, com menos de 1\%
+atribuído à flag de compilação.
 
 \begin{table}[t]
-  \caption{ANOVA tipo~II sobre $\log T$: fatores principais e interações
-  dominantes por $\eta^2$.}
+  \caption{ANOVA tipo~II sobre $\log T$: alocação de variação ($\eta^2$) por fator.}
   \label{tab:anova}
   \small
   \input{tables/anova.tex}
 \end{table}
 
-\subsection{Ocupação de Memória: SRAM Total e Flash}
-Combinar a SRAM estática (\texttt{.data}+\texttt{.bss} em
-\texttt{build\_sizes.csv}) com o pico dinâmico de pilha (Eq.~\ref{eq:stack},
-Figura~\ref{fig:trade}) revela uma restrição física decisiva invisível pela
-pilha isolada:
-\begin{itemize}
-  \item \textbf{Kyber-512:} $4.931$~B estáticos + $863$--$1.037$~B de pilha =
-        \textbf{5.794--5.968~B (94{,}3--97{,}1\% dos 6~KB)}, deixando apenas
-        \textbf{176--350~B} livres para a aplicação.
-  \item \textbf{CTRU-Light:} $2.227$--$2.483$~B estáticos +
-        $2.346$--$3.182$~B de pilha = \textbf{4.829--5.409~B
-        (78{,}6--88{,}0\%)}, deixando \textbf{735--1.315~B} livres (12--21\%).
-  \item \textbf{ECDH (secp256r1):} $391$~B estáticos + $618$--$834$~B de pilha
-        = \textbf{1.009--1.225~B (16{,}4--19{,}9\%)}, deixando $\approx 5$~KB
-        livres.
-\end{itemize}
-Na Flash ROM (Figura~\ref{fig:flash}), as variantes C de referência em $-$O3
-beiram o limite de 48~KB ($44{,}67$~KB no Kyber-512 e $44{,}31$~KB no
-CTRU-Light). Combinar \texttt{asm} com $-$Os reduz os binários para
-\textbf{13{,}98~KB} (Kyber-512, 70{,}9\% livre), \textbf{19{,}20~KB}
-(CTRU-Light, 60{,}0\% livre) e \textbf{8{,}76~KB} (ECDH, 81{,}8\% livre). Uma
-campanha complementar sem otimização ($-$O0) confirma ainda que desativar o
-otimizador estoura os 48~KB de Flash nos binários PQC de referência.
+Os diagnósticos brutos revelam padrões visuais extremos que exigem inspeção
+criteriosa antes de assumir normalidade simples (Figura~\ref{fig:residuals}). No
+\emph{Q-Q plot} normal completo de $\log T$ (Figura~\ref{fig:residuals}c), 98{,}2\%
+dos resíduos achatam-se em dois patamares horizontais---CTRU-Light e ECDH junto a
+$0{,}00\%$, e o modo principal do Kyber-512 deslocado para $-0{,}25\%$--$-0{,}31\%$---enquanto
+18 pontos ($1{,}8\%$) disparam quase verticalmente para $+1{,}85\%$--$+2{,}66\%$
+($38$--$54\times$ o IQR global). Auditar os registros brutos isola três causas
+concretas:
+\begin{enumerate}
+  \item \emph{Rejeições do SHAKE-128 no Kyber-512:} os 18 extremos vêm
+        exclusivamente de 6 rodadas em \textsf{K+E+D} nas quais a semente
+        pública $\rho$ exigiu uma permutação extra \texttt{KeccakF1600} em
+        \texttt{gen\_matrix()} ($+6{,}7$--$12{,}0$~ms; $11/230 = 4{,}78\%$ dos
+        \textsf{KeyGen} em 04/12). Como os mínimos quadrados subtraem a média
+        aritmética da célula, essas raras rodadas puxam a média do Kyber-512 em
+        $\approx +0{,}25\%$, empurrando as rodadas normais para o degrau negativo.
+        Separar essas 6 rodadas algorítmicas restaura resíduos quase gaussianos
+        nos 972 ensaios restantes (Figura~\ref{fig:residuals}d: $\hat\sigma =
+        0{,}020\%$, assimetria $+0{,}001$, curtose em excesso $+0{,}30$).
+  \item \emph{Patamares térmicos do \texttt{OSC20M}:} nos \emph{4-plots} por
+        célula, mesmo o CTRU-Light unimodal ($\text{CV}_T \le 0{,}025\%$) exibe
+        pontas em S no \emph{Q-Q} (curtose $-1{,}0$ a $-1{,}4$) e autocorrelação
+        $r_1 \approx +0{,}5$, pois juntar $B=3$ blocos separados por horas expõe
+        a deriva de $\pm 0{,}036\%$ do oscilador RC interno
+        ($r(t_{\text{osc}},\text{id\_ref}) = +0{,}63$--$+0{,}83$).
+  \item \emph{Surtos DC de corrente em $\log E$:} a energia soma 16 pontos na
+        cauda superior ($+1{,}8\%$--$+2{,}5\%$) sem mudança de latência,
+        concentrados em duas janelas de 15--30~s (Blocos~7 e~18). As formas de
+        onda brutas mostram $V_{S^+}$ estável e $V_{S^-}$ deslocado $-13$~mV em
+        todo o traço (elevando janela e \emph{polling} em $\approx +1{,}2$~mA,
+        mantendo $I_{\text{PA0}} - I_{\text{idle}} \approx +1{,}0$~mA), o que
+        explica $\text{CV}_E = 0{,}52\%$ no \texttt{ctru-light asm $-$O3}
+        frente a $0{,}08\%$ em \texttt{$-$Os}.
+\end{enumerate}
+
+\IfFileExists{figures/residuals.pdf}{%
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{residuals.pdf}
+  \caption{Diagnóstico de resíduos em $\log T$: (a)~resíduos vs.\ ajustado,
+  (b)~resíduos vs.\ ordem de execução, (c)~\emph{Q-Q} completo com degrau OLS em
+  $-0{,}3\%$ e 18 extremos SHAKE-128, e (d)~\emph{Q-Q} do núcleo constante
+  ($N=972$, $\hat\sigma = 0{,}020\%$, assimetria $+0{,}001$).}
+  \Description{Diagnóstico em quatro painéis comparando os resíduos completos do
+  modelo log-latência contra o núcleo de tempo constante sem as 6 rodadas extras
+  de SHAKE-128 no Kyber-512.}
+  \label{fig:residuals}
+\end{figure}
+}{}
+
+\subsection{Ocupação Real de SRAM Total e Flash}
+Somar a SRAM estática (\texttt{.data+.bss}) ao pico dinâmico de pilha inverte o
+ranking sugerido pela pilha isolada (Figura~\ref{fig:trade}). Como o Kyber-512
+mantém quase 5~KB estáticos ($4.931$~B) sobre $863$--$1.037$~B de pilha, a
+ocupação atinge \textbf{94{,}3--97{,}1\% dos 6~KB de SRAM}, sobrando apenas
+\textbf{176--274~B} livres em \textsf{Decaps}. O CTRU-Light usa mais pilha
+($2.346$--$3.182$~B), porém metade de SRAM estática ($2.227$--$2.483$~B),
+fechando em \textbf{87{,}4--90{,}1\%} (607--775~B livres; 735--775~B em
+\texttt{asm}), enquanto o ECDH permanece abaixo de 20\%. Em Flash
+(Tabela~\ref{tab:res}), versões C em \texttt{$-$O3} beiram os 48~KB
+($44{,}3$--$44{,}7$~KB, estourando sob \texttt{$-$O0}), ao passo que
+\texttt{asm $-$Os} reduz os binários a $13{,}98$~KB (Kyber-512), $19{,}20$~KB
+(CTRU-Light) e $8{,}76$~KB (ECDH).
 
 \begin{figure}[t]
   \centering
   \input{figures/tradeoff.tex}
-  \caption{Ocupação total de SRAM (\texttt{.data} + \texttt{.bss} + pico de
-  pilha) vs.\ latência média por operação (escala log, IC 95\%); a linha
-  tracejada marca o limite de 6~KB (6.144~B) do ATmega4809.}
-  \Description{Gráfico de dispersão entre SRAM total ocupada em bytes e
-  latência média em escala logarítmica: ECDH em 1.009--1.225 B, CTRU-Light em
-  4.829--5.409 B e Kyber-512 em 5.794--5.968 B (94,3--97,1\% dos 6 KB).}
+  \caption{SRAM total ocupada (\texttt{.data+.bss} + pico de pilha) vs.\
+  latência média (escala log, IC 95\%); linha tracejada indica 6~KB (6.144~B).}
+  \Description{Dispersão entre SRAM total ocupada em bytes e latência média
+  contra o teto físico de 6 KB do ATmega4809.}
   \label{fig:trade}
-\end{figure}
-
-\begin{figure}[t]
-  \centering
-  \input{figures/flash.tex}
-  \caption{Ocupação de Flash ROM por configuração; a linha tracejada marca o
-  limite de 48~KB do ATmega4809.}
-  \Description{Gráfico de barras comparando o uso de Flash sob -O3 e -Os para
-  as implementações assembly e referência de CTRU-Light, Kyber-512 e ECDH.}
-  \label{fig:flash}
 \end{figure}

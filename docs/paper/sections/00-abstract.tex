@@ -1,27 +1,18 @@
 \begin{abstract}
-Post-quantum cryptography (PQC) was standardized primarily for resource-rich
-platforms, whereas legacy Internet-of-Things (IoT) deployments still rely on
-8-bit microcontrollers. We evaluate execution latency, energy per operation,
-static and dynamic SRAM footprints, and Flash ROM occupancy of two
-post-quantum key encapsulation mechanisms---Kyber-512 (ML-KEM) and
-CTRU-Light---against a classical ECDH (secp256r1) baseline on an ATmega4809
-(48~KB Flash, 6~KB SRAM, 20~MHz). Following Raj Jain's systematic methodology,
-we execute a randomized-block full factorial experiment over algorithm,
-implementation (reference C vs.\ AVR assembly), compiler optimization ($-$O3
-vs.\ $-$Os), and protocol phase, instrumented with a three-channel Keysight
-MSO-X~3014T oscilloscope over a battery-isolated $10\,\Omega$ high-side shunt
-(1,980 measured observations, 1,930 integrated energy traces, zero ADC
-clipping, and 100\% cryptographic validation). Counter-intuitively, both PQC
-schemes are an order of magnitude \emph{faster} and \emph{more energy-efficient} than classical ECDH: Kyber-512 (\texttt{asm $-$O3})
-consumes 44.95--59.01~mJ (239.9--315.3~ms) and CTRU-Light consumes 10.91--22.30~mJ (58.7--119.4~ms),
-versus 608.3--1,217.2~mJ (3.27--6.53~s) for ECDH---up to 111$\times$ more
-energy. Because full-board active power remains nearly invariant across
-algorithms (185.2--187.6~mW, $E_{\text{mJ}} = 0.23 + 186.26\,T_{\text{s}}$,
-$R^2 > 0.99999$), race-to-sleep holds strictly: AVR assembly cuts both latency
-and energy by 1.82--2.66$\times$, and $-$Os trades at most 6.8\% latency and
-6.5\% energy for up to 21.6~KB of Flash savings. Accounting for \emph{both}
-static \texttt{.bss} allocations and dynamic stack peak reverses naive memory
-rankings: Kyber-512 occupies 94--97\% of the 6~KB SRAM (leaving 176--350~B
-free), whereas CTRU-Light leaves 735--1,315~B free (79--88\% used) and ECDH
-uses under 20\% of SRAM.
+Standardizing post-quantum key encapsulation mechanisms (KEMs) focused on
+32- and 64-bit processors, leaving legacy 8-bit sensor nodes with minimal RAM
+and tight battery budgets underexplored. We evaluate Kyber-512 (ML-KEM) and
+CTRU-Light against classical ECDH (secp256r1) on a 20~MHz Microchip ATmega4809
+(48~KB Flash, 6~KB SRAM) using a randomized-block factorial design instrumented
+over an isolated battery rail and $10\,\Omega$ shunt with a three-channel
+oscilloscope (1,980 measured operations, 100\% on-board key validation). Both
+lattice schemes outperform ECDH by one to two orders of magnitude in latency and
+energy, finishing an \texttt{asm $-$O3} handshake in $\approx 0.24$~s (45~mJ)
+for CTRU-Light and $\approx 0.84$~s (158~mJ) for Kyber-512, versus 13.1~s
+(2.43~J) for ECDH. Because board active power stays nearly constant
+($\approx 186$~mW), battery consumption tracks execution time linearly ($R^2 >
+0.99999$), making AVR assembly with \texttt{$-$Os} strictly optimal. The
+decisive constraint shifts to memory: combining static \texttt{.bss} buffers
+with stack watermarking shows Kyber-512 consuming up to 97\% of the 6~KB
+SRAM, whereas CTRU-Light preserves 607--775~B free and ECDH uses under 20\%.
 \end{abstract}

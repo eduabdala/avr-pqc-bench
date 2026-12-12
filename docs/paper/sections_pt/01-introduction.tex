@@ -1,53 +1,31 @@
 \section{Introdução}
 \label{sec:intro}
-A publicação do padrão FIPS~203 (ML-KEM) pelo NIST~\citep{fips203} marcou o
-início da transição global de protocolos de estabelecimento de chave para
-primitivas resistentes a computadores quânticos (PQC). Mesmo antes da chegada
-de computadores quânticos tolerantes a falhas em larga escala, o modelo de
-ameaça \emph{harvest now, decrypt later} exige que infraestruturas de longa
-vida útil---como telemetria industrial, medidores inteligentes e redes de
-sensores---protejam suas trocas de chaves hoje. Em servidores e computadores
-pessoais, o custo computacional dos mecanismos de encapsulamento de chaves
-(KEMs) baseados em reticulados é modesto. Já em microcontroladores (MCUs)
-legados de 8~bits, com poucos kilobytes de SRAM, dezenas de kilobytes de Flash,
-ausência de FPU e orçamento restrito de bateria, substituir o hardware em campo
-costuma ser inviável, tornando crucial quantificar o limite prático de
-aplicabilidade da PQC diretamente nesses dispositivos.
+A publicação do padrão ML-KEM no FIPS~203 do NIST~\citep{fips203} acelerou a
+migração para a criptografia pós-quântica (PQC), mas redes industriais,
+medidores inteligentes e sensores ambientais ainda dependem amplamente de
+microcontroladores de 8~bits difíceis de substituir em campo. Com poucos
+kilobytes de SRAM, sem divisor em hardware e alimentados por bateria, esses
+dispositivos impõem uma questão empírica direta: onde ficam os limites reais de
+tempo, energia e memória da PQC em hardware de 8~bits?
 
-Este trabalho caracteriza empiricamente desempenho, consumo energético e margem
-de memória de esquemas PQC em um MCU AVR de 8~bits (Microchip ATmega4809:
-20~MHz, 6~KB de SRAM, 48~KB de Flash). Comparamos dois KEMs baseados em
-reticulados---Kyber-512, base do padrão ML-KEM Nível~1~\citep{fips203}, e
-CTRU-Light~\citep{ctrulight2026}, projetado especificamente para nós sensores
-AVR---contra a linha de base clássica ECDH (secp256r1)~\citep{microecc}. Em vez
-de simulações ou temporizadores seriais no host, medimos a execução real em
-bancada com um osciloscópio digital de três canais (Keysight MSO-X~3014T) sobre
-alimentação por bateria isolada e resistor \emph{shunt} de precisão.
+Respondemos a essa questão em bancada usando um Microchip ATmega4809 (Arduino
+Nano Every: 20~MHz, 6~KB de SRAM, 48~KB de Flash). Comparamos dois KEMs de
+segurança equivalente a 128~bits---Kyber-512~\citep{fips203} e
+CTRU-Light~\citep{ctrulight2026}, projetado para nós sensores AVR---contra o ECDH
+clássico (secp256r1)~\citep{microecc}. Em vez de simuladores de ciclos ou
+relógios seriais que misturam atraso UART ao processamento, nossa bancada
+registra simultaneamente janelas GPIO e corrente no \emph{shunt} em um
+osciloscópio Keysight MSO-X~3014T de três canais alimentado por bateria isolada.
 
-As principais contribuições são:
-\begin{itemize}
-  \item um experimento fatorial completo em blocos aleatorizados~\citep{jain1991}
-        cobrindo algoritmo, implementação (\texttt{ref} em C vs.\ \texttt{asm}
-        AVR), otimização ($-$O3 vs.\ $-$Os) e fase do protocolo, com validação
-        criptográfica ponta a ponta e carga simétrica balanceada
-        (\texttt{MsgCrypt} em 16, 32 e 64~B);
-  \item medições diretas em hardware de energia, potência e latência mostrando
-        que ambos os esquemas PQC superam o ECDH clássico em
-        10{,}7--132{,}6$\times$ no tempo e 10{,}7--111{,}5$\times$ na energia,
-        com potência ativa quase constante ($\approx 186{,}3$~mW,
-        $R^2 > 0{,}99999$);
-  \item auditoria completa de SRAM somando alocações estáticas
-        (\texttt{.data}+\texttt{.bss}) e dinâmicas (\emph{stack watermarking}),
-        revelando a ocupação crítica de 94--97\% no Kyber-512 frente a
-        79--88\% no CTRU-Light e 16--20\% no ECDH;
-  \item modelagem linear guiada por parcimônia, ANOVA tipo~II, comparações
-        pareadas em blocos e diagnóstico de resíduos em um fluxo 100\%
-        reprodutível com Nix, Snakemake e Quarto.
-\end{itemize}
-
-A Seção~\ref{sec:fund} resume os esquemas criptográficos; a
-Seção~\ref{sec:met} detalha a bancada, a fronteira elétrica e o controle
-experimental; as Seções~\ref{sec:res} e~\ref{sec:disc} apresentam e discutem
-resultados e limitações; a Seção~\ref{sec:concl} traz recomendações práticas;
-e a Seção~\ref{sec:ia} documenta o uso de ferramentas de IA conforme a
-Seção~5.3 da especificação da disciplina.
+Por meio de um projeto fatorial em blocos aleatorizados~\citep{jain1991} sobre
+algoritmo, C de referência vs.\ assembly AVR, flags \texttt{$-$O3} vs.\
+\texttt{$-$Os} e fase do protocolo, estabelecemos três resultados centrais.
+Primeiro, a PQC em reticulados é 10--133$\times$ mais rápida e até 111$\times$
+mais econômica em energia que o ECDH P-256 em 8~bits, batendo inclusive os
+ciclos publicados para Curve25519 em assembly AVR. Segundo, como a potência
+ativa da placa varia pouco ($\approx 186$~mW), vale o princípio
+\emph{race-to-sleep}: assembly reduz latência e energia pela metade, enquanto
+\texttt{$-$Os} economiza até 21{,}6~KB de Flash perdendo menos de 7\% em
+velocidade. Terceiro, somar a seção estática \texttt{.bss} ao pico dinâmico de
+pilha mostra o Kyber-512 deixando apenas 176~B de SRAM livres, deslocando o
+gargalo de implantação da CPU para a RAM.

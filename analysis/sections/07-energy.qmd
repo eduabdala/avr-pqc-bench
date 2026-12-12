@@ -350,11 +350,11 @@ if (TEM_ENERGIA && nrow(en_msg_all) > 0 && n_distinct(en_msg_all$payload_bytes) 
 
 ### 11.5 Fronteira de Pareto: Energia do *Handshake* × SRAM Total (`.bss` + Pilha)
 
-Cruzando `bin/build_sizes.csv` (SRAM estática `.data + .bss`) com o pico de pilha dinâmico
+Cruzando `bin/build_sizes.csv` (SRAM estática `.data + .bss`) com o pico máximo de pilha dinâmico
 (`stack_peak_b`) e a energia total de um *handshake* completo, visualizamos o verdadeiro
-trade-off de engenharia no ATmega4809: o **Kyber-512** consome **94–97% dos 6 KB de SRAM**
-(deixando apenas `176–350 B` livres), enquanto o **CTRU-Light** consome **3,5× menos energia**
-e preserva **735–1.315 B** de SRAM livre.
+trade-off de engenharia no ATmega4809: o **Kyber-512** consome **95,5–97,1% dos 6 KB de SRAM**
+(deixando apenas `176–274 B` livres no pior caso de handshake), enquanto o **CTRU-Light** consome **3,5× menos energia**
+e preserva **607–775 B** de SRAM livre (`735–775 B` em `asm`).
 
 ```{r energia-pareto-sram}
 if (TEM_ENERGIA && nrow(bsizes) > 0 && exists("handshake_tab")) {
@@ -538,3 +538,4 @@ if (TEM_ENERGIA && nrow(en_kem_all) > 0) {
 3. **Confundimento do hash no CTRU-Light (`ref` vs. `asm`):** no artefato de origem (`CTRU-Light-and-PQC-on-AVR`), `ctru-light/ref` utiliza C com FIPS-202 SHA-3, enquanto `ctru-light/asm` combina assembly AVR + redução K-RED + Ascon-Hash.
 4. **Fronteira `uart_rx()` ativa vs. *sleep*:** `baseline_idle.csv` (`181,64 mW`) corresponde ao ATmega4809 em *polling* ativo a 20 MHz somado à ponte SAMD11/reguladores; além disso, nos traces brutos a transmissão serial pós-janela (`uart_tx_buf`) atinge `~38,9 mA`, acima da própria execução criptográfica em `PA0`.
 5. **Queda de tensão no `1170` e registros `TRUNCATED`:** $V_{S^+}$ caiu de `5,2672 V` para `5,2119 V` no `1170` (desvio de `-1,3%` a `-2,0%` em energia); 5 linhas no `8871` e 6 no `1170` sofreram truncamento serial *fora* da janela `PA0`, preservando integrais válidas.
+6. **Surtos breves de corrente DC na cauda de energia (`log E`):** a inspeção dos traços brutos de 20.000 pontos revela duas janelas curtas (~15–30 s) na `8871` (Bloco 7, `ro=457..471`, `P` até `191,9 mW`; Bloco 18, `ro=1285..1296`, `P` até `193,0 mW`) e Bloco 3 da `1170` (`ro=163..189`, até `195,8 mW`) em que $V_{S^+}$ permanece estável (~`5,280 V`) enquanto $V_{S^-}$ desloca ~`-12..15 mV` (`+1,1` a `+1,5 mA` contínuos inclusive no *polling* pós-`PA0`, preservando o degrau dinâmico `I_PA0 - I_idle ≈ +1,0 mA`). Isso explica por que o `ctru-light asm -O3` apresenta `CV_E = 0,46–0,55%` mesmo com `CV_T <= 0,025%` (vs. `CV_E = 0,08%` no `asm -Os`) e por que a cauda superior do *QQ-plot* de $\log E$ mistura os 18 eventos de SHAKE-128 com ~16 execuções sob surto de corrente de placa/linha base.

@@ -141,33 +141,97 @@ write_csv(razao_emm, file.path(DIRS$out, "emmeans_ref_vs_asm.csv"))
 razao_emm
 ```
 
-O diagnóstico de resíduos abaixo verifica os pressupostos do modelo linear (Aula 24):
-(1) **homocedasticidade** (*Ajustado × Resíduo*), (2) **normalidade** (*Q-Q normal*)
-e (3) **independência temporal** (*Ordem de execução × Resíduo*, onde a ausência de
-tendência ou onda confirma a eficácia do bloqueio aleatorizado).
+O diagnóstico de resíduos abaixo investiga por que o gráfico *Q-Q* global do modelo
+linear exibe valores aparentemente anômalos na cauda superior e um pequeno degrau negativo,
+reunindo quatro painéis (Aula 24): (a) **homocedasticidade** (*Ajustado × Resíduo*),
+(b) **independência temporal** (*Ordem de execução × Resíduo*), (c) ***Q-Q* normal
+global** (todas as observações) e (d) ***Q-Q* do núcleo de tempo constante**
+(separando as poucas rodadas com *squeeze* extra de `KeccakF1600` no SHAKE-128 do
+Kyber-512). A separação comprova que toda a deformação extrema do *Q-Q* decorre da
+ramificação algorítmica legítima do ML-KEM (+1,85% a +2,66%) somada ao deslocamento da
+média aritmética da célula (-0,3%), enquanto o restante das execuções segue distribuição
+quase perfeitamente gaussiana ($\hat\sigma \approx 0{,}02\%$).
 
 ```{r residuos}
-diag_df <- broom::augment(fit, data = kem) |>
-  mutate(ordem_exec = if ("run_order" %in% names(kem)) run_order else row_number())
-fig_residuos <- function() {
-  a <- ggplot(diag_df, aes(.fitted, .resid, colour = alg)) +
-    geom_hline(yintercept = 0, linewidth = 0.3) +
-    geom_point(size = 0.45, alpha = 0.45) +
-    scale_colour_manual(values = PAL) +
-    labs(title = "Homocedasticidade", x = "Ajustado (log ms)", y = "Resíduo")
-  b <- ggplot(diag_df, aes(sample = .resid, colour = alg)) +
-    geom_qq_line(linewidth = 0.3, colour = "grey40") +
-    geom_qq(size = 0.45, alpha = 0.45) +
-    scale_colour_manual(values = PAL, guide = "none") +
-    labs(title = "Normalidade (Q-Q)", x = "Quantil teórico", y = "Quantil amostral")
-  c <- ggplot(diag_df, aes(ordem_exec, .resid, colour = alg)) +
-    geom_hline(yintercept = 0, linewidth = 0.3) +
-    geom_point(size = 0.45, alpha = 0.45) +
-    scale_colour_manual(values = PAL, guide = "none") +
-    labs(title = "Independência", x = "Ordem de execução (run_order)", y = "Resíduo")
-  a + b + c + plot_layout(nrow = 1, guides = "collect") & theme(legend.position = "top")
+mom_res <- function(r) {
+  n <- length(r); s <- sd(r)
+  z <- if (n > 2 && s > 0) (r - mean(r)) / (s * sqrt((n - 1) / n)) else rep(0, n)
+  tibble(n = n, sd_pct = 100 * s, iqr_pct = 100 * IQR(r),
+         skew = if (n > 2 && s > 0) mean(z^3) else 0,
+         kurt_exc = if (n > 2 && s > 0) mean(z^4) - 3 else 0)
 }
-mostrar(salvar(fig_residuos, "residuals", alt = 2.3, tikz = FALSE))
+
+diag_df <- broom::augment(fit, data = kem) |>
+  mutate(ordem_exec = if ("run_order" %in% names(kem)) run_order else row_number()) |>
+  mutate(
+    is_squeeze = algorithm == "kyber512" & (t_exec_ms > min(t_exec_ms) + 3.0),
+    res_pct = 100 * .resid,
+    .by = c(algorithm, variant, optimization, operation)
+  )
+
+kem_core <- diag_df |> filter(!is_squeeze)
+fit_core <- lm(logT ~ algorithm * variant * optimization * operation, data = kem_core)
+diag_core <- broom::augment(fit_core, data = kem_core) |>
+  mutate(res_pct = 100 * .resid)
+
+m_t_all  <- mom_res(diag_df$.resid)
+m_t_core <- mom_res(diag_core$.resid)
+cat(sprintf(
+  "Diagnóstico log T — Global (n=%d, %d squeeze SHAKE-128): sd=%.4f%%, IQR=%.4f%%, assim=%.3f, curt_exc=%.2f\n",
+  m_t_all$n, sum(diag_df$is_squeeze), m_t_all$sd_pct, m_t_all$iqr_pct, m_t_all$skew, m_t_all$kurt_exc
+))
+cat(sprintf(
+  "Diagnóstico log T — Núcleo constante (n=%d): sd=%.4f%%, IQR=%.4f%%, assim=%.3f, curt_exc=%.2f\n",
+  m_t_core$n, m_t_core$sd_pct, m_t_core$iqr_pct, m_t_core$skew, m_t_core$kurt_exc
+))
+
+fig_residuos_lang <- function(lang = "pt") {
+  is_en <- identical(lang, "en")
+  sub_all <- sprintf(
+    if (is_en) "All runs (N = %d): %d SHAKE-128 spikes (+1.85..+2.66%%)"
+    else "Todas as execuções (N = %d): %d picos SHAKE-128 (+1,85..+2,66%%)",
+    m_t_all$n, sum(diag_df$is_squeeze)
+  )
+  sub_core <- sprintf(
+    if (is_en) "Core w/o SHAKE-128 spikes (N = %d): SD = %s%%, skew = %s"
+    else "Núcleo sem picos SHAKE-128 (N = %d): DP = %s%%, assim. = %s",
+    m_t_core$n, fmt_num(m_t_core$sd_pct, 3, lang), fmt_num(m_t_core$skew, 2, lang)
+  )
+  a <- ggplot(diag_df, aes(.fitted, res_pct, colour = alg)) +
+    geom_hline(yintercept = 0, linewidth = 0.3, colour = "grey40") +
+    geom_point(size = 0.45, alpha = 0.55) +
+    scale_colour_manual(values = PAL) +
+    labs(title = if (is_en) "(a) Homoscedasticity" else "(a) Homocedasticidade",
+         x = if (is_en) "Fitted log T (log ms)" else "Ajustado log T (log ms)",
+         y = if (is_en) "Residual (100 · Δlog T, ≈ %)" else "Resíduo (100 · Δlog T, ≈ %)")
+  b <- ggplot(diag_df, aes(ordem_exec, res_pct, colour = alg)) +
+    geom_hline(yintercept = 0, linewidth = 0.3, colour = "grey40") +
+    geom_point(size = 0.45, alpha = 0.55) +
+    scale_colour_manual(values = PAL, guide = "none") +
+    labs(title = if (is_en) "(b) Temporal independence" else "(b) Independência temporal",
+         x = if (is_en) "Global run order" else "Ordem global (run_order)",
+         y = if (is_en) "Residual (≈ %)" else "Resíduo (≈ %)")
+  c <- ggplot(diag_df, aes(sample = res_pct, colour = alg)) +
+    geom_qq_line(linewidth = 0.35, colour = "grey35") +
+    geom_qq(size = 0.45, alpha = 0.55) +
+    scale_colour_manual(values = PAL, guide = "none") +
+    labs(title = if (is_en) "(c) Normal Q-Q (full dataset)" else "(c) Q-Q normal (completo)",
+         subtitle = sub_all,
+         x = if (is_en) "Theoretical quantile" else "Quantil teórico",
+         y = if (is_en) "Sample quantile (≈ %)" else "Quantil amostral (≈ %)")
+  d <- ggplot(diag_core, aes(sample = res_pct, colour = alg)) +
+    geom_qq_line(linewidth = 0.35, colour = "grey35") +
+    geom_qq(size = 0.45, alpha = 0.55) +
+    scale_colour_manual(values = PAL, guide = "none") +
+    labs(title = if (is_en) "(d) Normal Q-Q (constant-time core)" else "(d) Q-Q normal (núcleo constante)",
+         subtitle = sub_core,
+         x = if (is_en) "Theoretical quantile" else "Quantil teórico",
+         y = if (is_en) "Sample quantile (≈ %)" else "Quantil amostral (≈ %)")
+  ((a | b) / (c | d)) + plot_layout(guides = "collect") &
+    theme(legend.position = "top", plot.subtitle = element_text(size = rel(0.82), colour = "grey25"))
+}
+mostrar(salvar(\() fig_residuos_lang("pt"), "residuals", alt = 3.4, tikz = FALSE))
+invisible(salvar(\() fig_residuos_lang("en"), "residuals_en", alt = 3.4, tikz = FALSE))
 ```
 
 ### 8.1 Análise e modelagem de consumo energético (Keysight MSO-X 3014T)
@@ -222,28 +286,83 @@ if (nrow(en_kem) >= 12) {
   cat(sprintf("Energia ~ Tempo * Alg: R\u00b2 = %.6f\n", broom::glance(fit_et)$r.squared))
   print(et_tab |> mutate(across(where(is.double), \(x) signif(x, 4))))
 
-  # Diagnóstico de resíduos do modelo log E (Aula 24)
+  # Diagnóstico de resíduos do modelo log E (Aula 24): separa SHAKE-128 + surtos transitórios (> +2 mW)
+  p_med_global <- median(en_kem$power_mw_mean, na.rm = TRUE)
   diag_en <- broom::augment(fit_en_full, data = en_kem) |>
-    mutate(ordem_exec = if ("run_order" %in% names(en_kem)) run_order else row_number())
-  fig_residuos_en <- function() {
-    a <- ggplot(diag_en, aes(.fitted, .resid, colour = alg)) +
-      geom_hline(yintercept = 0, linewidth = 0.3) +
-      geom_point(size = 0.45, alpha = 0.45) +
+    mutate(
+      ordem_exec = if ("run_order" %in% names(en_kem)) run_order else row_number(),
+      is_rail_burst = coalesce(power_mw_mean > (p_med_global + 2.0), FALSE)
+    ) |>
+    mutate(
+      is_squeeze = algorithm == "kyber512" & (t_exec_ms > min(t_exec_ms) + 3.0),
+      res_pct = 100 * .resid,
+      .by = c(algorithm, variant, optimization, operation)
+    )
+
+  en_clean <- diag_en |> filter(!is_squeeze, !is_rail_burst)
+  fit_en_clean <- lm(logE ~ algorithm * variant * optimization * operation, data = en_clean)
+  diag_en_clean <- broom::augment(fit_en_clean, data = en_clean) |>
+    mutate(res_pct = 100 * .resid)
+
+  m_e_all   <- mom_res(diag_en$.resid)
+  m_e_clean <- mom_res(diag_en_clean$.resid)
+  cat(sprintf(
+    "Diagnóstico log E — Global (n=%d, %d squeeze + %d surtos DC >+2 mW): sd=%.4f%%, assim=%.3f, curt_exc=%.2f\n",
+    m_e_all$n, sum(diag_en$is_squeeze), sum(diag_en$is_rail_burst),
+    m_e_all$sd_pct, m_e_all$skew, m_e_all$kurt_exc
+  ))
+  cat(sprintf(
+    "Diagnóstico log E — Sem squeeze/surtos (n=%d): sd=%.4f%%, assim=%.3f, curt_exc=%.2f\n",
+    m_e_clean$n, m_e_clean$sd_pct, m_e_clean$skew, m_e_clean$kurt_exc
+  ))
+
+  fig_residuos_en_lang <- function(lang = "pt") {
+    is_en <- identical(lang, "en")
+    sub_e_all <- sprintf(
+      if (is_en) "Full (N = %d): %d SHAKE-128 + %d rail bursts"
+      else "Completo (N = %d): %d SHAKE-128 + %d surtos DC",
+      m_e_all$n, sum(diag_en$is_squeeze), sum(diag_en$is_rail_burst)
+    )
+    sub_e_clean <- sprintf(
+      if (is_en) "Clean core (N = %d): shunt sense SD = %s%%"
+      else "Núcleo limpo (N = %d): DP do shunt = %s%%",
+      m_e_clean$n, fmt_num(m_e_clean$sd_pct, 3, lang)
+    )
+    a <- ggplot(diag_en, aes(.fitted, res_pct, colour = alg)) +
+      geom_hline(yintercept = 0, linewidth = 0.3, colour = "grey40") +
+      geom_point(size = 0.45, alpha = 0.55) +
       scale_colour_manual(values = PAL) +
-      labs(title = "Homocedasticidade (log E)", x = "Ajustado (log uJ)", y = "Resíduo")
-    b <- ggplot(diag_en, aes(sample = .resid, colour = alg)) +
-      geom_qq_line(linewidth = 0.3, colour = "grey40") +
-      geom_qq(size = 0.45, alpha = 0.45) +
+      labs(title = if (is_en) "(a) Homoscedasticity (log E)" else "(a) Homocedasticidade (log E)",
+           x = if (is_en) "Fitted log E (log uJ)" else "Ajustado log E (log uJ)",
+           y = if (is_en) "Residual (100 · Δlog E, ≈ %)" else "Resíduo (100 · Δlog E, ≈ %)")
+    b <- ggplot(diag_en, aes(ordem_exec, res_pct, colour = alg)) +
+      geom_hline(yintercept = 0, linewidth = 0.3, colour = "grey40") +
+      geom_point(size = 0.45, alpha = 0.55) +
       scale_colour_manual(values = PAL, guide = "none") +
-      labs(title = "Normalidade (Q-Q log E)", x = "Quantil teórico", y = "Quantil amostral")
-    c <- ggplot(diag_en, aes(ordem_exec, .resid, colour = alg)) +
-      geom_hline(yintercept = 0, linewidth = 0.3) +
-      geom_point(size = 0.45, alpha = 0.45) +
+      labs(title = if (is_en) "(b) Temporal bursts (log E)" else "(b) Independência / surtos (log E)",
+           x = if (is_en) "Global run order" else "Ordem global (run_order)",
+           y = if (is_en) "Residual (≈ %)" else "Resíduo (≈ %)")
+    c <- ggplot(diag_en, aes(sample = res_pct, colour = alg)) +
+      geom_qq_line(linewidth = 0.35, colour = "grey35") +
+      geom_qq(size = 0.45, alpha = 0.55) +
       scale_colour_manual(values = PAL, guide = "none") +
-      labs(title = "Independência (log E)", x = "Ordem de execução (run_order)", y = "Resíduo")
-    a + b + c + plot_layout(nrow = 1, guides = "collect") & theme(legend.position = "top")
+      labs(title = if (is_en) "(c) Normal Q-Q (full log E)" else "(c) Q-Q normal (log E completo)",
+           subtitle = sub_e_all,
+           x = if (is_en) "Theoretical quantile" else "Quantil teórico",
+           y = if (is_en) "Sample quantile (≈ %)" else "Quantil amostral (≈ %)")
+    d <- ggplot(diag_en_clean, aes(sample = res_pct, colour = alg)) +
+      geom_qq_line(linewidth = 0.35, colour = "grey35") +
+      geom_qq(size = 0.45, alpha = 0.55) +
+      scale_colour_manual(values = PAL, guide = "none") +
+      labs(title = if (is_en) "(d) Normal Q-Q (clean shunt core)" else "(d) Q-Q normal (sem squeeze/surtos)",
+           subtitle = sub_e_clean,
+           x = if (is_en) "Theoretical quantile" else "Quantil teórico",
+           y = if (is_en) "Sample quantile (≈ %)" else "Quantil amostral (≈ %)")
+    ((a | b) / (c | d)) + plot_layout(guides = "collect") &
+      theme(legend.position = "top", plot.subtitle = element_text(size = rel(0.82), colour = "grey25"))
   }
-  mostrar(salvar(fig_residuos_en, "residuals_energy", alt = 2.3, tikz = FALSE))
+  mostrar(salvar(\() fig_residuos_en_lang("pt"), "residuals_energy", alt = 3.4, tikz = FALSE))
+  invisible(salvar(\() fig_residuos_en_lang("en"), "residuals_energy_en", alt = 3.4, tikz = FALSE))
 
   s_en <- summ |>
     filter(operation != "msgcrypt", !is.na(energy_uj)) |>

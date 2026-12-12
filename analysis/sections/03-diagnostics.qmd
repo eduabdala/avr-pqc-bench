@@ -10,30 +10,56 @@ list(
 ```
 
 A série temporal das repetições do Kyber-512 (`asm -O3`) verifica se houve
-deriva ao longo da bateria. Cada operação tem seu próprio eixo y, porque o
-`msgcrypt` dura 0,02 ms e as outras duram centenas de milissegundos.
+deriva ao longo da bateria. Quando `MsgCrypt` varia em tamanho de mensagem
+(`16`, `32`, `64` B), exibimos apenas o maior payload (`64` B) para evitar três
+faixas horizontais sobrepostas no painel; na regressão de deriva, rodadas
+legítimas com *squeeze* extra no SHAKE-128 ($+6{,}9$~ms) são destacadas no gráfico
+e separadas da tendência do modo principal.
 
 ```{r deriva}
+max_msg_pb <- df |>
+  filter(algorithm == "kyber512", operation == "msgcrypt", !is.na(payload_bytes)) |>
+  pull(payload_bytes)
+max_msg_pb <- if (length(max_msg_pb)) max(max_msg_pb) else NA_real_
+
 deriva <- df |>
   filter(algorithm == "kyber512", variant == "asm", optimization == "-O3") |>
-  mutate(ordem = repetition)
+  filter(operation != "msgcrypt" | is.na(payload_bytes) | payload_bytes == max_msg_pb) |>
+  mutate(
+    ordem = repetition,
+    op_painel = factor(
+      if_else(operation == "msgcrypt" & !is.na(payload_bytes),
+              paste0("MsgCrypt (", as.integer(payload_bytes), " B)"),
+              as.character(op)),
+      levels = c("KeyGen", "Encaps", "Decaps",
+                 if (!is.na(max_msg_pb)) paste0("MsgCrypt (", as.integer(max_msg_pb), " B)") else "MsgCrypt")
+    )
+  ) |>
+  mutate(extra_squeeze = operation != "msgcrypt" & (t_exec_ms > min(t_exec_ms) + 3.0),
+         .by = op_painel)
 
-# Regressão linear de deriva por operação via tidyr::nest() + broom::tidy()
+# Regressão linear de deriva por operação (no modo principal, sem os saltos SHAKE-128)
 deriva_reg <- deriva |>
-  nest(dados = -op) |>
+  filter(!extra_squeeze) |>
+  nest(dados = -op_painel) |>
   mutate(ajuste = map(dados, \(d) broom::tidy(lm(t_exec_ms ~ ordem, data = d)))) |>
   select(-dados) |>
   unnest(ajuste) |>
   filter(term == "ordem") |>
-  transmute(op, inclinação_ms_por_run = round(estimate, 5), p_valor = signif(p.value, 3))
+  transmute(operação = op_painel, inclinação_ms_por_run = round(estimate, 5), p_valor = signif(p.value, 3))
 deriva_reg
 
 fig_deriva <- function() {
-  ggplot(deriva, aes(ordem, t_exec_ms)) +
-    geom_hline(data = \(d) summarise(d, m = median(t_exec_ms), .by = op),
-               aes(yintercept = m), colour = "grey60", linewidth = 0.3, linetype = "dashed") +
-    geom_point(size = 0.7, colour = PAL[["Kyber-512"]]) +
-    facet_wrap(~op, nrow = 1, scales = "free_y") +
+  med_df <- deriva |>
+    filter(!extra_squeeze) |>
+    summarise(m = median(t_exec_ms), .by = op_painel)
+  ggplot(deriva, aes(ordem, t_exec_ms, shape = extra_squeeze)) +
+    geom_hline(data = med_df, aes(yintercept = m),
+               colour = "grey60", linewidth = 0.3, linetype = "dashed") +
+    geom_point(aes(colour = extra_squeeze), size = 0.85) +
+    facet_wrap(~op_painel, nrow = 1, scales = "free_y") +
+    scale_colour_manual(values = c(`FALSE` = PAL[["Kyber-512"]], `TRUE` = "#c8102e"), guide = "none") +
+    scale_shape_manual(values = c(`FALSE` = 16, `TRUE` = 17), guide = "none") +
     scale_x_continuous(breaks = scales::breaks_pretty(n = 4)) +
     scale_y_continuous(labels = \(x) br(x, 2)) +
     labs(x = "Ordem de execução dentro da operação",
@@ -412,11 +438,23 @@ Como usar os resultados acima:
   bloco no modelo quando as campanhas forem combinadas, e as configurações
   devem ser intercaladas em mais de um bloco (`--blocks`) para separar a deriva
   temporal do efeito da configuração.
-- **Normalidade:** os dados são quantizados em 0,01 ms e algumas células são
-  bimodais, então o Shapiro-Wilk rejeita com frequência. Nesses casos a
-  comparação usa $\log T$, a mediana ou testes não paramétricos, e o IC $t$ da
-  média se apoia no teorema central do limite (válido para $n \geq 30$ sem
-  caudas pesadas).
+- **Normalidade e anatomia dos valores "estranhos" no *QQ-plot*:** os *QQ-plots*
+  globais e por célula exibem três assinaturas visuais distintas que não indicam
+  defeito do modelo após as correções de bancada: (1) nas baterias antigas
+  (`#17`–`#19`), a quantização de `10 µs` do LA a `100 kHz` gerava "escadinhas"
+  discretas (6–18 degraus) e o PRNG `surf()` criava saltos bimodais de `-14,6%` a
+  `+18,0%`; (2) na `8871`, mesmo em células de tempo constante como CTRU-Light
+  (`CV_T <= 0,025%`), concatenar 3 blocos espaçados em até 2,5 h expõe a deriva
+  térmica de `+0,036%` do oscilador RC interno (`OSC20M`, correlação
+  $r(t_{\text{osc}}, \text{id\_ref}) = +0{,}63\text{--}+0{,}83$), criando 3 pequenos
+  patamares (~35 µs) que elevam a autocorrelação aparente (`r1 ≈ +0,45..+0,52`) e
+  achatam as caudas (*curtose em excesso* `-1,0` a `-1,4`, curva em S); e (3) no
+  *QQ-plot* conjunto (`residuals.pdf`), as 18 observações legítimas de *squeeze*
+  extra SHAKE-128 no Kyber-512 (`+1,85%` a `+2,66%`) puxam a média aritmética da
+  célula para cima (`-0,3%` nas rodadas rápidas) enquanto o resto colapsa num
+  platô quase horizontal — ao isolar esses 6 eventos algorítmicos, os 972 pontos
+  restantes tornam-se praticamente gaussianos ($\hat\sigma = 0{,}020\%$,
+  $\text{assimetria} = +0{,}001$, $\text{curtose} = +0{,}30$).
 
 ### 3.3 Causas dos padrões: o que ficou fora de controle
 
@@ -706,7 +744,7 @@ mostrar(salvar_diag(fig_clock(), file.path(DIAG_DIR, "clock_vs_latencia.png"),
 | **Rodadas sem validação (`kem_validated = NA`) em Kyber-512 e CTRU-Light** | Rajadas contínuas de 528–800 B pela UART causavam perda esporádica de bytes no buffer USB-CDC (64 B) da ponte SAMD11, truncando o payload de `Encaps` enquanto `status` ainda registrava `"OK"`. | `uart_tx_buf()` (`main.c`, **fora** da janela `PA0`) faz pausa de 1 ms a cada 64 B; `serial_io.py` valida tamanho exato do payload, trailer `DONE`, `kem_rc`, `kem_validated` e `ecdh_host_check`, atingindo **0 falhas criptográficas** (`errors_crypto_fail = 0`). |
 | **Bimodalidade de +10 ms no CTRU-Light** (exatamente `76/150` em `KeyGen` e `37/150` em `Encaps` em todas as 4 configs) | **Não era *rejection sampling*:** era o PRNG `surf()` do vendor (`randombytes.c`, buffer de 64 B) rodando **dentro da janela `PA0`**. Como cada rodada K+E consome `32 + 16 = 48 B`, `randombytes_regen()` (+10 ms) disparava em ciclo fixo de 4 rodadas (50% no `KeyGen`, 25% no `Encaps`), além de usar semente fixa (pseudorreplicação). | `src/firmware/common/rng_glue.c` exclui o `randombytes.c` do vendor e lê de um `rng_pool` preenchido pelo host (`'S'`) **fora da janela `PA0`**. A bimodalidade artificial de +10 ms do CTRU-Light **desapareceu integralmente** na `8871` ($\text{CV}_T \le 0{,}025\%$). |
 | **Bimodalidade no Kyber-512** (`+6,7 ms` em `asm` / `+11,5 ms` em `ref` nas 3 operações juntas) | **Intrínseca ao algoritmo:** *rejection sampling* do XOF `SHAKE-128` em `matacc.c` (`while (ctr < KYBER_N)`) exige uma permutação extra de `KeccakP_1600` quando muitos coeficientes $\ge 3329$ são descartados na expansão da matriz $A$. | Mantida intacta no firmware (faz parte do ML-KEM/Kyber-512). Quantificada via mediana/IQR, fração empírica de *squeeze* extra (`11/230 = 4,78%` em 04/12) e diagnóstico separado do modo principal. |
-| **Problemas no *QQ-plot* (degraus/"escadinha", patamares duplos e caudas)** | Três fatores somados: (1) quantização de `10 µs` do LA a `100 kHz` (apenas 6–7 valores distintos no modo principal do CTRU-Light); (2) mistura bimodal no mesmo *QQ-plot*; (3) deriva térmica do oscilador RC interno de 20 MHz do ATmega4809. | (1) Transição para o **Keysight MSO-X 3014T** (`CH3` = $S^+$, `CH1` = $S^-$, `CH2` = `PA0`) com **interpolação linear sub-amostra** (`src/bench/oscilloscope.py`); (2) separação explícita do modo principal no diagnóstico; (3) blocagem randomizada + *warm-up* salvo/filtrado + registro de `mcu_temp_c` e `id_ref_ms`. |
+| **Problemas no *QQ-plot* (degraus/"escadinha", patamares duplos e caudas)** | Quatro fatores somados: (1) quantização de `10 µs` do LA a `100 kHz` (6–18 degraus); (2) mistura bimodal no mesmo *QQ-plot* (18 picos SHAKE-128 puxam a média OLS e criam degrau em `-0,3%` + muro em `+2,6%`, enquanto em energia somam-se surtos DC de `+1,2 mA`); (3) 3 patamares térmicos de bloco no `OSC20M` (`r1 ≈ +0,5`, curtose `-1,0..-1,4`). | (1) **MSO-X 3014T** com interpolação sub-amostra; (2) diagnóstico em 2×2 painéis (`residuals.pdf` e `residuals_energy.pdf`) separando o núcleo de tempo constante (`972/990`: $\hat\sigma = 0{,}020\%$, $\text{assim.} = +0{,}001$) dos saltos SHAKE-128 e surtos DC de corrente; (3) blocagem randomizada + *warm-up* salvo/filtrado + registro de `mcu_temp_c` e `id_ref_ms`. |
 
 ### 3.4 Auditoria da campanha principal (`8871`): covariáveis elétricas, clock interno e suficiência amostral
 

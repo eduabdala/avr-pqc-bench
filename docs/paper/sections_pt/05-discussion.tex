@@ -1,85 +1,40 @@
 \section{Discussão}
 \label{sec:disc}
-\paragraph{Por que PQC Supera o ECDH em Tempo e Energia}
-O resultado empírico central é que migrar do ECDH clássico (secp256r1) para
-PQC baseada em reticulados no ATmega4809 produz um \emph{ganho de uma a duas
-ordens de grandeza} em latência e energia de bateria. Com um multiplicador em
-hardware de apenas 8$\times$8~bits, a aritmética modular de 256~bits em curvas
-elípticas exige centenas de multiplicações byte a byte por operação de corpo,
-enquanto a aritmética polinomial via NTT opera sobre coeficientes pequenos de
-12 a 16~bits. Como a potência ativa da placa permanece quase constante
-($\approx 186{,}3$~mW frente a $181{,}6$~mW em espera ativa UART), a energia
-escala linearmente com o tempo ($R^2 = 0{,}999993$). Um \emph{handshake}
-efêmero completo (\textsf{KeyGen} + \textsf{Encaps} + \textsf{Decaps}) em
-\texttt{asm $-$O3} consome apenas \textbf{44{,}65~mJ} no CTRU-Light e
-\textbf{157{,}86~mJ} no Kyber-512, contra \textbf{2.433{,}9~mJ} no ECDH
-P-256---uma vantagem de 15{,}4$\times$ a 54{,}5$\times$ em bateria. Ademais, mesmo
-contra o recorde clássico de Curve25519 em AVR (\citet{duell2015}: 13{,}90~M
-ciclos por multiplicação escalar, ou $\approx 55{,}6$~M ciclos por handshake),
-CTRU-Light (4{,}80~M ciclos) e Kyber-512 (16{,}86~M ciclos) permanecem
-11{,}6$\times$ e 3{,}3$\times$ mais rápidos a 20~MHz.
+KEMs em reticulados superam o ECDH clássico no ATmega4809 por uma razão direta
+de arquitetura: contando apenas com um multiplicador $8\times 8$~bits, o núcleo
+AVRxt converte a aritmética de 256~bits em centenas de multiplicações byte a
+byte, enquanto a NTT opera sobre coeficientes compactos de 12 a 16~bits. Como a
+potência total da placa varia muito pouco ($\approx 186$~mW vs.\ $182$~mW em
+\emph{polling}), encurtar ciclos reduz a energia na mesma proporção
+($R^2 > 0{,}99999$). Escrever rotinas críticas em assembly AVR corta latência e
+energia pela metade ($1{,}82$--$2{,}66\times$, com ajuda do Ascon-Hash no
+CTRU-Light), e compilar com \texttt{$-$Os} libera $5{,}7$--$10{,}7$~KB de Flash
+por menos de 7\% de perda de velocidade.
 
-\paragraph{O Gargalo Real: SRAM Total e Tamanho de Mensagens}
-O custo da transição para PQC transfere-se integralmente para memória e tamanho
-de pacotes. Auditar tanto a SRAM estática (\texttt{.bss}) quanto o pico de
-pilha inverte a impressão dada pela pilha isolada: o Kyber-512 mantém quase
-todos os vetores de chaves e buffers em SRAM estática ($4.931$~B), alcançando
-\textbf{97{,}1\%} dos 6~KB disponíveis (apenas 176~B livres), o que inviabiliza
-adicionar um RTOS ou pilha de rede sem refatorar buffers. O CTRU-Light exige
-mais pilha ($3{,}18$~KB), mas muito menos SRAM estática ($2{,}23$~KB), deixando
-735--1.315~B livres enquanto executa 2{,}4--5{,}7$\times$ mais rápido e com
-menos energia. Por outro lado, o Kyber-512 mantém três diferenciais:
-padronização NIST FIPS~203, segredo de 256~bits (32~B vs.\ 16~B) e menor Flash
-em \texttt{asm $-$Os} ($13{,}98$~KB vs.\ $19{,}20$~KB).
-
-\paragraph{Otimização, Assembly, Escolha de Hash e Variabilidade Algorítmica}
-O uso de assembly AVR é a maior alavanca controlada pelo desenvolvedor,
-reduzindo latência e energia pela metade (1{,}82--2{,}66$\times$) e liberando
-até 21{,}6~KB de Flash; no CTRU-Light, esse ganho combina assembly/K-RED com a
-substituição do FIPS-202 SHA-3 pelo Ascon-Hash~\citep{ctruavr}. A flag $-$Os
-domina $-$O3 em dispositivos restritos: custa no máximo 6{,}8\% em latência e
-6{,}5\% em energia enquanto recupera 5{,}7--10{,}7~KB de Flash. Após isolar o
-PRNG externo via \texttt{rng\_glue.c}, CTRU-Light e ECDH comportam-se como
-primitivas de tempo constante ($\text{CV}_T \le 0{,}03\%$). No Kyber-512, a
-variabilidade residual ($\text{CV}_T \approx 0{,}5$--$0{,}9\%$) decorre
-estritamente da amostragem por rejeição do SHAKE-128 em \texttt{gen\_matrix()}:
-em todas as 230 execuções de \textsf{KeyGen} de 04/12, $4{,}78\%$ ($11/230$)
-das sementes $\rho$ exigiram uma permutação extra \texttt{KeccakF1600}
-($+6{,}9$~ms em \texttt{asm $-$O3}; na \texttt{8871} o \texttt{ref $-$Os}
-sorteou $0/30$, enquanto a \texttt{1170} observou $1/20$), deslocando
-\textsf{KeyGen}, \textsf{Encaps} e \textsf{Decaps} juntos na mesma rodada.
+O custo da migração concentra-se em memória e tamanho de mensagens. Auditar
+\texttt{.bss} mais pilha revela o Kyber-512 deixando apenas 176~B livres---insuficiente
+para um RTOS ou pilha TLS sem reuso explícito de buffers. O CTRU-Light preserva
+735--775~B livres em \texttt{asm}, conclui o handshake $3{,}5\times$ mais rápido
+com $3{,}5\times$ menos energia e reduz chaves públicas (640~B vs.\ 800~B), mas
+o Kyber-512 mantém padronização FIPS~203, segredo de 256~bits e menor Flash em
+\texttt{asm $-$Os} ($13{,}98$~KB vs.\ $19{,}20$~KB). Além disso, como a rejeição
+SHAKE-128 do Kyber-512 depende estritamente da semente pública $\rho$, os raros
+atrasos de $+6{,}7$--$12$~ms não vazam segredos, ao passo que o surto de
+$\approx 38{,}9$~mA na UART pós-\textsf{KeyGen} reforça que o custo de rádio
+para payloads de 512--800~B rivaliza com a computação.
 
 \subsection{Limitações e Ameaças à Validade}
-\begin{enumerate}
-  \item \emph{Conclusão parcial de blocos:} a campanha \texttt{8871} completou
-        33 de 36 blocos planejados ($N = 20$ em três configurações e $N = 30$
-        em nove), tratada sem viés pela ANOVA tipo~II e pelos testes de Welch;
-        o pior $n_{\text{req}}$ de Jain é $\le 4{,}44$, a variância entre blocos
-        é $0{,}000008\%$ e o piloto \texttt{1170} cobriu os três blocos
-        faltantes.
-  \item \emph{\emph{Timeout} em \textsf{ECDH ref Encaps}:} com duração de
-        $\approx 14{,}0$--$14{,}3$~s, essa operação gerou janela de $20{,}57$~s
-        em \texttt{oscilloscope.py} que excedeu os \emph{timeouts} fixos no
-        host; sua latência provém da UART (overhead $<0{,}2\%$) e sua energia de
-        handshake é estimada pelo modelo linear $E \sim T$
-        ($\approx 5{,}20$--$5{,}36$~J totais), sem se misturar com somas parciais
-        de 2 operações (os \emph{timeouts} já foram escalados dinamicamente no
-        driver para coletas futuras).
-  \item \emph{Fronteira elétrica da placa completa:} medir o trilho de 5~V do
-        Arduino Nano Every inclui $\approx 181{,}6$~mW da espera ativa UART
-        (\texttt{uart\_rx()} a 20~MHz), ponte SAMD11 e reguladores, não modo
-        \emph{sleep}; embora comprima o contraste relativo ($\Delta P = +3{,}6$
-        a $+6{,}0$~mW), preserva o ranking \emph{race-to-sleep} e revela o pico
-        de transmissão UART pós-janela ($\approx 38{,}9$~mA).
-  \item \emph{Sensibilidade à queda de tensão (verificação \texttt{1170}):} na
-        campanha secundária de 25 blocos (\texttt{1170}), $V_{S^+}$ caiu de
-        $5{,}267$~V para $5{,}212$~V, reduzindo a energia integrada em 1{,}3\%
-        a 2{,}0\% e reforçando a importância da medição simultânea em três
-        canais ($V_{S^+}$ e $V_{S^-}$).
-  \item \emph{Escopo do baseline, clock e cifra simétrica:} a linha de base em
-        hardware usa NIST P-256 (\texttt{micro-ecc}), complementada
-        analiticamente pelos ciclos de X25519 de \citet{duell2015};
-        \textsf{MsgCrypt} é um verificador XOR leve em vez de AEAD; e apenas
-        20~MHz foi coletado fisicamente (suporte a 10~MHz e 5~MHz fica
-        reservado para trabalhos futuros).
-\end{enumerate}
+Cinco limites delimitam os resultados: (1) três configurações atingiram $N = 20$
+em vez de $N = 30$ após um \emph{timeout} USBTMC tardio, tratadas sem viés pela
+ANOVA tipo~II ($n_{\text{req}} \le 4{,}44$) e confirmadas nos blocos faltantes da
+campanha complementar; (2) \textsf{ECDH ref Encaps} ($\approx 14$~s) atingiu o
+\emph{timeout} fixo de captura no host, usando latência UART (overhead
+$<0{,}2\%$) e estimativa $E \sim T$ para o handshake ($\approx 5{,}2$--$5{,}4$~J);
+(3) a fronteira de 5~V inclui a ponte SAMD11 e \emph{polling} ativo ($\approx
+181{,}6$~mW), comprimindo $\Delta P$ sem afetar o ranking \emph{race-to-sleep},
+e exibiu dois breves surtos DC nos Blocos~7 e~18; (4) uma queda de $1\%$ na
+alimentação da campanha complementar deslocou a energia em $-1{,}3\%$--$-2{,}0\%$,
+mostrando a importância de medir $V_{S^+}$ e $V_{S^-}$ juntos; e (5) a linha de
+base física usou P-256 (complementada por ciclos X25519 de~\citet{duell2015}),
+\textsf{MsgCrypt} via XOR em vez de AEAD e clock de 20~MHz (prescalers de
+10/5~MHz aguardam coletas futuras).

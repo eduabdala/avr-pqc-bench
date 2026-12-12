@@ -1,66 +1,37 @@
-\section{Background}
+\section{Background and Related Work}
 \label{sec:fund}
-A Key Encapsulation Mechanism (KEM) establishes a shared symmetric key through
-three algorithms: \textsf{KeyGen} generates a key pair $(pk, sk)$;
-\textsf{Encaps} takes $pk$ and outputs a ciphertext $ct$ and shared secret
-$ss$; and \textsf{Decaps} takes $(sk, ct)$ to recover $ss$. In a sensor-node
-protocol, the MCU executes \textsf{KeyGen} and \textsf{Decaps} to receive an
-ephemeral session key and \textsf{Encaps} to initiate one, followed by
-symmetric payload encryption (\textsf{MsgCrypt}) under the derived secret.
+A Key Encapsulation Mechanism (KEM) establishes a shared secret $ss$ via
+\textsf{KeyGen}()$\rightarrow(pk,sk)$, \textsf{Encaps}($pk$)$\rightarrow(ct,ss)$,
+and \textsf{Decaps}($sk,ct$)$\rightarrow ss$. To reflect a full sensor session,
+each round runs all three operations followed by lightweight symmetric session
+encryption (\textsf{MsgCrypt}) under $ss$.
 
-\paragraph{Kyber-512 (ML-KEM)}
-Standardized as ML-KEM-512 in NIST FIPS~203~\citep{fips203} at NIST security
-level~1 ($\approx 128$-bit classical security), Kyber-512 is based on the
-\emph{Module Learning With Errors} (MLWE) problem over the polynomial ring
-$\mathbb{Z}_{3329}[X]/(X^{256}+1)$ with module rank $k = 2$. Polynomial
-multiplication is accelerated via the Number Theoretic Transform (NTT), while
-matrix $\mathbf{A}$ is expanded from a seed $\rho$ using SHAKE-128 rejection
-sampling. Key sizes are 800~B ($pk$), 1,632~B ($sk$), 768~B ($ct$), and 32~B
-($ss$).
+\paragraph{PQC Candidates}
+Kyber-512 (ML-KEM-512, NIST FIPS~203 Level~1~\citep{fips203}) operates over
+$\mathbb{Z}_{3329}[X]/(X^{256}+1)$ ($k=2$), accelerating polynomial algebra via
+NTT and expanding matrix $\mathbf{A}$ from a public seed $\rho$ using
+SHAKE-128 rejection sampling ($pk=800$~B, $sk=1,632$~B, $ct=768$~B, $ss=32$~B).
+CTRU-Light~\citep{ctrulight2026} targets 8-bit AVR sensor nodes using an NTRU
+ring with a smaller modulus ($q=769$), reducing sizes to $pk=640$~B,
+$sk=848$~B, $ct=512$~B, and $ss=16$~B at the cost of non-standard status and a
+128-bit shared secret. In the upstream artifact~\citep{ctruavr},
+\texttt{ctru-light/ref} uses C FIPS-202 SHA-3 whereas \texttt{ctru-light/asm}
+pairs AVR assembly and K-RED reduction with Ascon-Hash; consequently, CTRU-Light's
+\texttt{ref}$\rightarrow$\texttt{asm} contrast captures both assembly tuning and
+hash-primitive replacement.
 
-\paragraph{CTRU-Light}
-Proposed specifically for 8-bit AVR sensor nodes~\citep{ctrulight2026},
-CTRU-Light is an NTRU-style lattice KEM using a smaller modulus ($q = 769$) and
-low-degree polynomials, reducing communication sizes to 640~B ($pk$), 848~B
-($sk$), 512~B ($ct$), and 16~B ($ss$)---trading NIST standardization and a
-128-bit shared secret for lower computation and memory footprints. Crucially,
-while both Kyber-512 builds share Keccak/SHAKE-128, the public artifact of
-\citet{ctruavr} implements \texttt{ctru-light/ref} using C with FIPS-202 SHA-3,
-whereas \texttt{ctru-light/asm} combines AVR assembly and K-RED modular
-reduction with lightweight Ascon-Hash; hence the \texttt{ref}$\rightarrow$\texttt{asm}
-contrast in CTRU-Light captures both instruction-level and hash-primitive
-optimizations.
-
-\paragraph{ECDH (secp256r1) Baseline}
-To ground PQC costs against deployed classical cryptography, we evaluate
-Elliptic-Curve Diffie-Hellman over NIST P-256 (\texttt{secp256r1}, $\approx
-128$-bit classical security) using \texttt{micro-ecc}~\citep{microecc} in both
-pure C (\texttt{ref}) and AVR assembly (\texttt{asm}). For functional service
-equivalence~\citep{jain1991}, ECDH is wrapped as a KEM: \textsf{KeyGen}
-generates a static key pair (64~B uncompressed $pk$), \textsf{Encaps} generates
-an ephemeral pair and derives the 32~B shared secret (requiring two 256-bit
-scalar multiplications, with the 64~B ephemeral $pk$ serving as $ct$), and
-\textsf{Decaps} performs one scalar multiplication to recover the same 32~B
-secret.
-
-\subsection{Related Work and State-of-the-Art Positioning}
-Embedded PQC benchmarking has been anchored on 32-bit ARM Cortex-M4 targets via
-the \texttt{pqm4} framework~\citep{kannwischer2019}. On 8-bit AVR platforms,
-\citet{hutter2013} ($\mu$NaCl) and \citet{duell2015} pushed constant-time
-Curve25519 (X25519) down to 13.90~M cycles per scalar multiplication---establishing
-the fastest classical 128-bit baseline on AVR. More recently,
-\citet{kim2025mqtt} adapted Kyber-512 to 8-bit AVR sensor nodes using signed
-look-up-table modular reduction, and \citet{ctrulight2026} introduced CTRU-Light
-and Hybrid KEM-MQTT on AVR microcontrollers.
-
-However, those prior AVR studies evaluate cycle counts and isolated stack usage
-primarily on simulators or timer counters, omitting physical rail energy
-measurements, static \texttt{.bss} plus dynamic stack SRAM collisions on 6~KB
-parts, and factorial DoE diagnostics~\citep{jain1991,millani2017}. Our study
-fills this empirical gap via three-channel oscilloscope energy integration,
-full SRAM/Flash auditing, hardware bug discovery (\texttt{micro-ecc} clobbers
-and \texttt{surf()} PRNG artifacts), and direct comparison showing that
-CTRU-Light (4.80~M cycles for \textsf{K+E+D} at 20~MHz) and Kyber-512
-(16.86~M cycles) remain 11.6$\times$ and 3.3$\times$ faster than even
-state-of-the-art AVR X25519 ($\approx 55.6$~M cycles for four scalar
-multiplications).
+\paragraph{Classical Baseline and Prior AVR Benchmarks}
+We wrap NIST P-256 \texttt{micro-ecc}~\citep{microecc} inside the same KEM API
+for service equivalence~\citep{jain1991} (\textsf{KeyGen}: static key pair,
+$pk=64$~B; \textsf{Encaps}: two 256-bit scalar multiplications; \textsf{Decaps}:
+one). Whereas embedded PQC benchmarking largely targets 32-bit ARM
+Cortex-M4~\citep{kannwischer2019}, 8-bit AVR studies focused on Curve25519
+assembly~\citep{duell2015} (13.90~M cycles per scalar multiplication) and, more
+recently, cycle and stack profiling of Kyber-512~\citep{kim2025mqtt} and
+CTRU-Light~\citep{ctrulight2026}. Prior AVR evaluations rely on cycle simulators
+or internal timers without physical rail energy integration, static-plus-stack
+SRAM auditing, or factorial DoE diagnostics~\citep{jain1991,millani2017}.
+Comparing against \citet{duell2015} ($\approx 55.6$~M cycles for a
+four-multiplication X25519 handshake), our 20~MHz measurements confirm that
+CTRU-Light (4.80~M cycles) and Kyber-512 (16.86~M cycles) outperform even the
+fastest AVR elliptic-curve code.

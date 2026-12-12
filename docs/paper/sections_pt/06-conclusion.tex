@@ -1,31 +1,15 @@
 \section{Conclusão}
 \label{sec:concl}
-O estabelecimento de chaves pós-quântico não apenas é viável no
-microcontrolador de 8~bits ATmega4809 (20~MHz, 6~KB de SRAM, 48~KB de Flash),
-como é drasticamente mais rápido e econômico em energia que o ECDH clássico
-(secp256r1). Em 1.980 operações medidas sobre bateria isolada com osciloscópio
-Keysight MSO-X~3014T, Kyber-512 e CTRU-Light reduzem latência e consumo
-energético em uma a duas ordens de grandeza (10{,}7--111{,}5$\times$). Como a
-potência ativa da placa permanece quase constante ($\approx 186{,}3$~mW frente
-a $181{,}6$~mW em espera ativa UART), minimizar o tempo de execução equivale
-diretamente a minimizar a energia (\emph{race-to-sleep}), com os ciclos a
-20~MHz do CTRU-Light (\texttt{4{,}80~M}) e do Kyber-512 (\texttt{16{,}86~M})
-superando até o recorde clássico de Curve25519 em assembly AVR.
-
-\paragraph{Recomendações Práticas de Engenharia}
-\begin{enumerate}
-  \item \textbf{Adotar sempre assembly AVR com \texttt{$-$Os}:} assembly corta
-        tempo e energia pela metade ($\approx 2\times$) enquanto \texttt{$-$Os}
-        economiza até 21{,}6~KB de Flash custando menos de 7\% em desempenho.
-  \item \textbf{Escolher CTRU-Light quando SRAM e bateria forem críticos:} com
-        44{,}65~mJ por handshake completo e 735--1.315~B de SRAM livre, sobra
-        margem para drivers de sensores e pilhas leves.
-  \item \textbf{Escolher Kyber-512 (ML-KEM) quando a conformidade NIST for
-        obrigatória:} com 157{,}86~mJ e 13{,}98~KB de Flash (\texttt{asm
-        $-$Os}), cabe com folga em ROM, mas sua ocupação total de 94--97\% da
-        SRAM exige reutilização cuidadosa de buffers estáticos na aplicação.
-\end{enumerate}
-Como trabalhos futuros, destacam-se a coleta energética a 10~MHz e 5~MHz (já
-suportada no prescaler do firmware e no \texttt{Snakefile}), o isolamento do
-trilho exclusivo do ATmega4809 sem a ponte SAMD11 e a comparação contra X25519
-e cifras AEAD como Ascon-AEAD.
+O estabelecimento de chaves pós-quântico executa 10--133$\times$ mais rápido e
+até 111$\times$ mais econômico que o ECDH clássico (secp256r1) no ATmega4809 a
+20~MHz. Como a potência da placa permanece quase invariante ($\approx 186$~mW),
+o princípio \emph{race-to-sleep} indica combinar sempre assembly AVR com
+\texttt{$-$Os}, cortando o gasto de bateria pela metade enquanto economiza até
+21{,}6~KB de Flash com perda $<7\%$ de desempenho. Entre os candidatos, o
+\textbf{CTRU-Light} destaca-se quando autonomia e folga de SRAM predominam
+(45~mJ/handshake, 735--775~B livres em \texttt{asm}), enquanto o
+\textbf{Kyber-512 (ML-KEM)} impõe-se quando conformidade FIPS~203 ou segredo de
+256~bits forem obrigatórios, desde que buffers estáticos sejam dimensionados com
+rigor dentro de seus 94--97\% de uso de SRAM. Trabalhos futuros incluem escala de
+frequência a 10/5~MHz, isolamento elétrico exclusivo do MCU sem a ponte SAMD11 e
+integração com cifras Ascon-AEAD.

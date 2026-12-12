@@ -1,228 +1,178 @@
 \section{Results}
 \label{sec:res}
-On December~4, 2026, we executed four battery-powered MSO-X~3014T campaigns at
-20~MHz. The primary archival campaign
-(\texttt{exp\_20261204\_085810\_final\_safe\_msox3014t\_20mhz\_8871}, 2~h~51~min)
-completed 33 of 36 randomized blocks covering all 12 configurations (2,376
-total observations: 396 warm-up and 1,980 measured, of which 1,930 carry full
-oscilloscope energy integration). Across all observations, ADC clipping was
-zero (\texttt{osc\_clipped\_samples = 0}), cryptographic validation passed
-100\% (\texttt{errors\_crypto\_fail = 0}), internal \texttt{OSC20M} clock
-drift stayed within $\text{CV}_{\text{id\_ref}} = 0.02$--$0.09\%$, and supply
-voltage remained stable ($V_{S^+} \in [5.273, 5.292]$~V). Nine configurations
-achieved $N = 30$ KEM repetitions (90 \texttt{MsgCrypt}), while three
-(\texttt{kyber512 asm $-$O3}, \texttt{ecdh asm $-$Os}, \texttt{ecdh ref $-$Os})
-achieved $N = 20$ due to a USBTMC timeout before block~34. Under Jain's sample
-size rule ($\pm 1\%$ precision at 95\% CI), every cell requires at most
-$n_{\text{req}} = 3.03$ runs for latency and $4.44$ for energy ($>4\times$
-margin), and between-block variance contributes only $0.000008\%$ of total
-$\log T$ sum-of-squares. A second 25-block campaign (\texttt{1170}, 1,500
-measured observations) executed all three missing blocks and confirmed
-cross-run reproducibility. Tables~\ref{tab:res} and~\ref{tab:energy} summarize
-latency, memory, and energy results.
+Our primary 20~MHz oscilloscope campaign (\texttt{8871}, 2~h~51~min) completed
+33 of 36 randomized blocks covering all 12 builds: 1,980 measured operations
+(plus 396 logged warm-ups), 1,930 full energy integrals, zero ADC clipping,
+100\% cryptographic validation, stable supply voltage ($5.27$--$5.29$~V), and
+internal RC clock drift within $\text{CV}_{\text{id\_ref}} < 0.09\%$. Three
+configurations stopped at $N = 20$ instead of $N = 30$ after a USBTMC timeout
+before block~34; worst-case Jain sample size for $\pm 1\%$ precision (95\% CI)
+is $n_{\text{req}} = 4.44$, between-block variance accounts for $<0.0001\%$ of
+$\log T$, and a follow-up 25-block campaign (\texttt{1170}) executed all three
+missing blocks and confirmed reproducibility within 2\%.
 
 \begin{table*}[t]
-  \caption{Hardware latency (mean $\pm$ 95\% Student-$t$ CI), dynamic stack
-  peak, and Flash footprint at 20~MHz (campaign \texttt{8871}). \textsf{ECDH
-  ref Encaps} uses host UART timing ($<0.2\%$ overhead) due to scope timeout.}
+  \caption{Hardware latency (mean $\pm$ 95\% CI), dynamic stack peak, and Flash
+  ROM at 20~MHz. \textsf{ECDH ref Encaps} uses host UART timing ($<0.2\%$
+  overhead) due to scope capture timeout.}
   \label{tab:res}
   \small
   \input{tables/results_en.tex}
 \end{table*}
 
-\subsection{Execution Latency and Energy Consumption}
-Figure~\ref{fig:lat} displays per-operation latency across all 12 configurations
-on a logarithmic scale, while Figure~\ref{fig:waveforms} shows physical
-three-channel oscilloscope current traces for \textsf{KeyGen} (\texttt{asm
-$-$O3}). Both post-quantum KEMs substantially outperform classical ECDH
-(secp256r1) on the 8-bit ATmega4809:
-\begin{itemize}
-  \item \textbf{CTRU-Light (\texttt{asm $-$O3}):} 61.76~ms / 11.44~mJ
-        (\textsf{KeyGen}), 58.71~ms / 10.91~mJ (\textsf{Encaps}), and
-        119.41~ms / 22.30~mJ (\textsf{Decaps}), with $\text{CV}_T \le 0.02\%$
-        and $\text{CV}_E \le 0.55\%$.
-  \item \textbf{Kyber-512 (\texttt{asm $-$O3}):} 239.93~ms / 44.95~mJ
-        (\textsf{KeyGen}), 315.26~ms / 59.01~mJ (\textsf{Encaps}), and
-        287.80~ms / 53.90~mJ (\textsf{Decaps})---2.4--5.7$\times$ slower and
-        more energy-intensive than CTRU-Light ($\text{CV}_T = 0.5$--$0.9\%$,
-        $\text{CV}_E = 0.5$--$1.1\%$ due to SHAKE-128 extra Keccak blocks in
-        $11/230 = 4.78\%$ of December~4 \textsf{KeyGen} runs).
-  \item \textbf{ECDH secp256r1 (\texttt{asm $-$O3}):} 3,265.4~ms / 608.34~mJ
-        (\textsf{KeyGen}), 6,530.5~ms / 1,217.20~mJ (\textsf{Encaps}), and
-        3,265.1~ms / 608.39~mJ (\textsf{Decaps})---10.7--23.5$\times$ slower
-        than Kyber-512 and 26.5--132.6$\times$ slower than CTRU-Light
-        (111.5$\times$ more energy than CTRU-Light in \textsf{Encaps}).
-\end{itemize}
-
-\begin{figure}[t]
-  \centering
-  \IfFileExists{figures/latency_en.tex}{\input{figures/latency_en.tex}}{\input{figures/latency.tex}}
-  \caption{Mean latency by operation and configuration (log scale, 95\% CI);
-  error bars are smaller than the markers.}
-  \Description{Four panels (Assembly -O3, Assembly -Os, Reference -O3, Reference
-  -Os) showing mean latency on a log scale for KeyGen, Encaps, and Decaps
-  across CTRU-Light, Kyber-512, and ECDH. ECDH lies more than an order of
-  magnitude above both PQC schemes in every panel.}
-  \label{fig:lat}
-\end{figure}
-
 \IfFileExists{tables/energy_en.tex}{%
 \begin{table*}[t]
-  \caption{Energy per KEM operation (mJ, mean $\pm$ 95\% CI), mean board
-  current ($I$), and mean active power ($P$) measured by the Keysight
-  MSO-X~3014T (campaign \texttt{8871}). Dashes (\texttt{--}) indicate
-  \textsf{ECDH ref Encaps}, which triggered the host capture timeout.}
+  \caption{Energy per KEM operation (mJ, mean $\pm$ 95\% CI), board current
+  ($I$), and active power ($P$) measured by the Keysight MSO-X~3014T. Dashes
+  (\texttt{--}) denote \textsf{ECDH ref Encaps}.}
   \label{tab:energy}
   \small
   \input{tables/energy_en.tex}
 \end{table*}
 }{}
 
-\IfFileExists{figures/energy_waveforms_en.tex}{%
+\subsection{Latency, Power Invariance, and Energy Scaling}
+Tables~\ref{tab:res}--\ref{tab:energy} and Figure~\ref{fig:lat} report all 12
+configurations. Both PQC schemes outperform classical ECDH by more than an order
+of magnitude on the 8-bit ATmega4809. Under \texttt{asm $-$O3}, a complete
+\textsf{K+E+D} handshake takes 240~ms (44.7~mJ) on CTRU-Light and 843~ms
+(157.9~mJ) on Kyber-512, versus 13.06~s (2.43~J) on ECDH P-256---up to
+$133\times$ faster and $111\times$ lower energy for CTRU-Light in
+\textsf{Encaps}. Against a 3.6~V, 2,600~mAh 18650 cell at 80\% boost efficiency
+($\approx 27$~kJ), that translates to roughly 604k handshakes for CTRU-Light,
+171k for Kyber-512, and 11k for ECDH.
+
 \begin{figure}[t]
   \centering
-  \input{figures/energy_waveforms_en.tex}
-  \caption{Three-channel MSO-X~3014T instantaneous shunt current $I(t)$
-  (\textsf{KeyGen}, \texttt{asm $-$O3}). Shaded region marks the \texttt{PA0}
-  window; dashed line marks active UART polling ($36.92$~mA). Post-window
-  serial TX bursts of public keys push PQC board draw to $\approx 38.9$~mA.}
-  \Description{Three faceted current waveforms over time for CTRU-Light,
-  Kyber-512, and ECDH showing the PA0 execution plateau against the 36.9 mA
-  active polling baseline and the post-window UART TX surge in PQC traces.}
-  \label{fig:waveforms}
+  \IfFileExists{figures/latency_en.tex}{\input{figures/latency_en.tex}}{\input{figures/latency.tex}}
+  \caption{Mean latency across operations and configurations (log scale, 95\%
+  CI); error bars lie inside markers.}
+  \Description{Four panels comparing CTRU-Light, Kyber-512, and ECDH latency on a
+  log scale across Assembly and Reference builds under -O3 and -Os.}
+  \label{fig:lat}
 \end{figure}
-}{%
-\IfFileExists{figures/energy.tex}{%
-\begin{figure}[t]
-  \centering
-  \input{figures/energy.tex}
-  \caption{Mean energy per KEM operation (mJ, log scale, 95\% CI).}
-  \label{fig:waveforms}
-\end{figure}
-}{}%
-}
+
+Figure~\ref{fig:power} demonstrates why battery consumption mirrors latency so
+tightly across nearly three orders of magnitude ($R^2 = 0.999993$). Across all
+940 integrated KEM traces, full-board active power remains almost flat around
+$186.3$--$187.2$~mW ($37.8$--$38.3$~mA at $4.90$~V), only $3.6$--$6.0$~mW above
+the $181.6$~mW active UART polling baseline. In raw waveforms (available in the
+analysis notebook), post-window UART serialization of 640--800~B public keys
+briefly draws $\approx 38.9$~mA---slightly higher than cryptographic core
+execution itself. Pairwise Welch tests across randomized blocks confirm that AVR
+assembly cuts both time and energy by $1.82$--$2.66\times$ ($p < 10^{-10}$),
+while \texttt{$-$Os} incurs at most $+6.8\%$ runtime and $+6.5\%$ energy vs.\
+\texttt{$-$O3}. Symmetric \textsf{MsgCrypt} scales linearly across 16/32/64~B
+(roughly $1.06\,\mu\text{s/B}$ and $0.20\,\mu\text{J/B}$ under \texttt{$-$O3}).
 
 \IfFileExists{figures/energy_power_decomp_en.tex}{%
 \begin{figure}[t]
   \centering
   \input{figures/energy_power_decomp_en.tex}
-  \caption{Energy-time linearity ($E_{\text{mJ}} = 0.23 + 186.26\,T_{\text{s}}$,
-  $R^2 = 0.999993$, left) and active full-board power $\bar{P}$ (95\% CI,
-  right) relative to the $181.64$~mW active polling baseline (\texttt{uart\_rx()}).}
-  \Description{Left panel plots log energy against log execution time along a
-  single tight regression line; right panel compares active board power across
-  algorithms and optimization levels above the 181.6 mW polling baseline.}
+  \caption{Energy-time linearity ($R^2 = 0.999993$, left) and mean board power
+  $\bar{P}$ (95\% CI, right) above the $181.64$~mW UART polling pedestal.}
+  \Description{Log-log linearity between energy and runtime beside active board
+  power means across algorithms and flags.}
   \label{fig:power}
 \end{figure}
 }{}
 
-Across all 940 integrated KEM executions (Figure~\ref{fig:power}), active
-full-board power stays closely grouped around $186.49 \pm 0.91$~mW for
-CTRU-Light, $187.20 \pm 0.67$~mW for Kyber-512, and $186.31 \pm 0.35$~mW for
-ECDH ($I \approx 37.8$--$38.3$~mA at $V_{S^-} \approx 4.90$~V), compared to
-$181.64$~mW ($36.92$~mA at $4.92$~V) during 20~MHz busy-wait polling
-(\texttt{baseline\_idle.csv}). Yet the three-channel sense cleanly resolves a
-$\approx 65\%$ swing in incremental switching differential $\Delta P =
-\bar{P}_{\text{op}} - P_{\text{poll}}$, ranging from $+3.61$~mW in CTRU-Light
-\texttt{asm $-$O3} \textsf{KeyGen} ($185.25$~mW) to $+5.97$~mW in Kyber-512
-\texttt{ref $-$Os} \textsf{Encaps} ($187.61$~mW). Moreover, raw waveforms
-(Figure~\ref{fig:waveforms}) reveal that UART serialization immediately after
-\texttt{PA0} falls reaches $\approx 38.9$~mA---higher than cryptographic core
-execution itself---highlighting communication energy overhead for 640--800~B
-PQC keys. Fitting total energy against time yields $E_{\text{mJ}} = 0.23 +
-186.26\,\text{mW}\cdot T_{\text{s}}$ ($R^2 = 0.999993$, mean integration
-error $< 0.04\%$).
-
-Pairwise comparisons (Welch $t$-test on $\log T$ and $\log E$, confirmed by
-blocked paired tests across $B = 3$ blocks) show that \texttt{asm} cuts both
-latency and energy by \textbf{1.82--2.66$\times$} ($p < 10^{-10}$, capturing
-assembly+K-RED and Ascon-Hash replacement in CTRU-Light), while $-$Os adds only
-\textbf{$+0.33\%$ to $+6.80\%$} latency (\textbf{$+0.32\%$ to $+6.54\%$}
-energy) relative to $-$O3. Meanwhile, \textsf{MsgCrypt} scales linearly with
-payload size (16/32/64~B): $16.87 / 33.69 / 67.25\,\mu\text{s}$ and
-$3.16 / 6.31 / 12.61\,\mu\text{J}$ under $-$O3 ($19.52 / 38.76 / 77.18\,\mu\text{s}$
-and $3.63 / 7.22 / 14.39\,\mu\text{J}$ under $-$Os).
-
-\subsection{Linear Modeling, Parsimony, and Residual Diagnostics}
-Following Jain's multiplicative-effects transformation, we model
-\begin{equation}
-  \log T = \mu + \alpha_a + \beta_v + \gamma_o + \delta_p
-           + (\text{interactions}) + \varepsilon ,
-  \label{eq:model}
-\end{equation}
-and evaluate parsimony across nested specifications (Table~\ref{tab:modsel}):
-the purely additive model already explains $R^2 > 0.98$, adding two-way
-interactions captures the distinct \textsf{Encaps}/\textsf{Decaps} asymmetry
-across algorithms ($R^2 > 0.999$), and the full factorial model achieves
-$R^2 = 0.999997$ (sequential $F$-test $p < 10^{-15}$). Type-II ANOVA
-(Table~\ref{tab:anova}) shows that algorithm choice dominates both log-latency
-($>92\%$ of total variation) and log-energy ($>92\%$), followed by
-implementation (\texttt{asm} vs.\ \texttt{ref}) and operation, while compiler
-optimization accounts for $<1\%$. Three-panel residual diagnostics in the
-analysis notebook (\emph{Residuals vs.\ Fitted}, \emph{Normal Q-Q}, and
-\emph{Residuals vs.\ Run Order}) confirm homoscedasticity within constant-time
-cells and absence of temporal autocorrelation, with small positive tail
-residuals isolated to Kyber-512's legitimate SHAKE-128 extra-block events
-($+6.9$~ms in \texttt{asm $-$O3}).
-
-\IfFileExists{tables/model_selection_en.tex}{%
-\begin{table}[t]
-  \caption{Nested linear model comparison on $\log T$ (parsimony analysis).}
-  \label{tab:modsel}
-  \small
-  \input{tables/model_selection_en.tex}
-\end{table}
-}{}
+\subsection{Linear Modeling and Residual / Q-Q Plot Diagnosis}
+Fitting nested log-linear factorial models~\citep{jain1991} over $\log T$ shows
+additive effects capturing $R^2 > 0.98$, two-way interactions capturing
+\textsf{Encaps}/\textsf{Decaps} asymmetries ($R^2 > 0.999$), and the saturated
+model reaching $R^2 = 0.999997$. Type-II ANOVA (Table~\ref{tab:anova}) shows
+algorithm selection explains over 92\% of log-latency (and log-energy) variance,
+followed by assembly implementation and operation, whereas compiler flag accounts
+for under 1\%.
 
 \begin{table}[t]
-  \caption{Type-II ANOVA on $\log T$: main factors and top interactions by $\eta^2$.}
+  \caption{Type-II ANOVA on $\log T$: variance allocation ($\eta^2$) across factors.}
   \label{tab:anova}
   \small
   \input{tables/anova_en.tex}
 \end{table}
 
-\subsection{Memory Footprint: Total SRAM and Flash}
-Combining static SRAM (\texttt{.data}+\texttt{.bss} from \texttt{build\_sizes.csv})
-with dynamic stack peak (Eq.~\ref{eq:stack}, Figure~\ref{fig:trade}) exposes a
-critical hardware constraint invisible from stack watermarking alone:
-\begin{itemize}
-  \item \textbf{Kyber-512:} $4,931$~B static SRAM + $863$--$1,037$~B stack =
-        \textbf{5,794--5,968~B (94.3--97.1\% of 6~KB)}, leaving only
-        \textbf{176--350~B} for application state.
-  \item \textbf{CTRU-Light:} $2,227$--$2,483$~B static + $2,346$--$3,182$~B
-        stack = \textbf{4,829--5,409~B (78.6--88.0\%)}, leaving
-        \textbf{735--1,315~B} free (12--21\%).
-  \item \textbf{ECDH (secp256r1):} $391$~B static + $618$--$834$~B stack =
-        \textbf{1,009--1,225~B (16.4--19.9\%)}, leaving $\approx 5$~KB free.
-\end{itemize}
-In Flash ROM (Figure~\ref{fig:flash}), reference C builds under $-$O3 nearly
-exhaust the 48~KB ceiling ($44.67$~KB for Kyber-512, $44.31$~KB for
-CTRU-Light). Switching to \texttt{asm $-$Os} shrinks binaries to
-\textbf{13.98~KB} (Kyber-512, 70.9\% free), \textbf{19.20~KB} (CTRU-Light,
-60.0\% free), and \textbf{8.76~KB} (ECDH, 81.8\% free). A complementary $-$O0
-campaign further confirms that disabling compiler optimization overflows the
-48~KB Flash on reference PQC builds.
+Crucially, raw diagnostic plots exhibit extreme, seemingly anomalous structures
+that warrant careful explanation before trusting parametric intervals
+(Figure~\ref{fig:residuals}). On the full $\log T$ Normal Q-Q plot
+(Figure~\ref{fig:residuals}c), 98.2\% of residuals collapse onto two flat
+shelves---CTRU-Light and ECDH near $0.00\%$, and normal-mode Kyber-512 shifted
+to $-0.25\%$--$-0.31\%$---while 18 observations ($1.8\%$) shoot steeply upward to
+$+1.85\%$--$+2.66\%$ ($38$--$54\times$ the overall IQR). Auditing the raw runs
+isolates three non-pathological mechanisms behind these shapes:
+\begin{enumerate}
+  \item \emph{Kyber-512 SHAKE-128 rejection events:} All 18 upper outliers come
+        from 6 rounds across \textsf{K+E+D} where public seed $\rho$ triggered an
+        extra \texttt{KeccakF1600} permutation in \texttt{gen\_matrix()}
+        ($+6.7$--$12.0$~ms; $11/230 = 4.78\%$ of all December~4 \textsf{KeyGen}
+        runs). Because OLS subtracts cell means, those rare runs pull
+        Kyber-512's mean upward by $\approx +0.25\%$, placing normal Kyber-512
+        runs on the negative shelf. Separating those 6 algorithmic rounds leaves
+        near-Gaussian residuals on the 972-run constant-time core
+        (Figure~\ref{fig:residuals}d: $\hat\sigma = 0.020\%$, skewness $+0.001$,
+        excess kurtosis $+0.30$).
+  \item \emph{\texttt{OSC20M} thermal plateaus:} In single-cell diagnostics,
+        even unimodal CTRU-Light ($\text{CV}_T \le 0.025\%$) shows S-shaped
+        Q-Q tails (excess kurtosis $-1.0$ to $-1.4$) and lag-1 autocorrelation
+        $r_1 \approx +0.5$ because concatenating $B = 3$ blocks run hours apart
+        exposes $\pm 0.036\%$ internal RC drift
+        ($r(t_{\text{osc}},\text{id\_ref}) = +0.63$--$+0.83$).
+  \item \emph{Transient DC current bursts in $\log E$:} Energy residuals add 16
+        upper-tail runs ($+1.8\%$--$+2.5\%$) without runtime changes, clustered
+        in two 15--30~s bursts (Blocks~7 and~18). Raw waveforms show $V_{S^+}$
+        steady while $V_{S^-}$ shifted $-13$~mV across the whole trace (lifting
+        both active window and post-window polling by $\approx +1.2$~mA while
+        preserving $I_{\text{PA0}} - I_{\text{idle}} \approx +1.0$~mA),
+        explaining \texttt{ctru-light asm $-$O3}'s higher energy CV ($0.52\%$
+        vs.\ $0.08\%$ in \texttt{$-$Os}).
+\end{enumerate}
+
+\IfFileExists{figures/residuals_en.pdf}{%
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{residuals_en.pdf}
+  \caption{Residual diagnostics for $\log T$: (a)~residuals vs.\ fitted,
+  (b)~residuals vs.\ run order, (c)~full Normal Q-Q showing the $-0.3\%$ OLS
+  mean-shift shelf and 18 SHAKE-128 outliers, and (d)~Normal Q-Q of the 972-run
+  constant-time core ($\hat\sigma = 0.020\%$, skewness $+0.001$).}
+  \Description{Four-panel residual diagnostic comparing full factorial log-latency
+  residuals against the constant-time core excluding Kyber-512 extra SHAKE-128
+  squeeze rounds.}
+  \label{fig:residuals}
+\end{figure}
+}{%
+\IfFileExists{figures/residuals.pdf}{%
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{residuals.pdf}
+  \caption{Residual diagnostics for $\log T$ comparing full and constant-time
+  core residuals.}
+  \label{fig:residuals}
+\end{figure}
+}{}%
+}
+
+\subsection{Total SRAM and Flash Footprint}
+Combining static \texttt{.data+.bss} RAM with dynamic stack peak reverses the
+ranking suggested by stack depth alone (Figure~\ref{fig:trade}). Because
+Kyber-512 places nearly 5~KB in static buffers ($4,931$~B) atop an $863$--$1,037$~B
+stack, total occupancy hits \textbf{94.3--97.1\% of the 6~KB SRAM}, leaving just
+\textbf{176--274~B} free in \textsf{Decaps}. CTRU-Light relies more on stack
+($2,346$--$3,182$~B) with half the static footprint ($2,227$--$2,483$~B),
+peaking at \textbf{87.4--90.1\%} (leaving 607--775~B free; 735--775~B in
+\texttt{asm}), while ECDH stays under 20\%. In Flash (Table~\ref{tab:res}),
+reference C builds under \texttt{$-$O3} crowd the 48~KB roof ($44.3$--$44.7$~KB,
+overflowing under \texttt{$-$O0}), whereas \texttt{asm $-$Os} compresses
+binaries to $13.98$~KB (Kyber-512), $19.20$~KB (CTRU-Light), and $8.76$~KB
+(ECDH).
 
 \begin{figure}[t]
   \centering
   \IfFileExists{figures/tradeoff_en.tex}{\input{figures/tradeoff_en.tex}}{\input{figures/tradeoff.tex}}
-  \caption{Total SRAM occupancy (\texttt{.data} + \texttt{.bss} + dynamic stack
-  peak) vs.\ mean latency per operation (log scale, 95\% CI); the dashed line
-  marks the ATmega4809's 6~KB (6,144~B) limit.}
-  \Description{Scatter plot of total SRAM occupancy in bytes against log-scale
-  mean latency. ECDH clusters around 1,009--1,225 B and 3.3--14.3 s;
-  CTRU-Light spans 4,829--5,409 B and 59--246 ms; Kyber-512 reaches
-  5,794--5,968 B (94.3--97.1 percent of 6 KB) at 240--616 ms.}
+  \caption{Total SRAM occupancy (\texttt{.data+.bss} + stack peak) vs.\ mean
+  latency (log scale, 95\% CI); dashed vertical line marks 6~KB (6,144~B).}
+  \Description{Scatter plot of total SRAM occupancy in bytes versus mean latency
+  against the 6 KB ATmega4809 RAM limit.}
   \label{fig:trade}
-\end{figure}
-
-\begin{figure}[t]
-  \centering
-  \IfFileExists{figures/flash_en.tex}{\input{figures/flash_en.tex}}{\input{figures/flash.tex}}
-  \caption{Flash ROM occupancy per configuration; the dashed line marks the
-  ATmega4809's 48~KB limit.}
-  \Description{Grouped bar chart comparing Flash usage under -O3 and -Os for
-  assembly and reference implementations of CTRU-Light, Kyber-512, and ECDH
-  against the 48 KB ceiling.}
-  \label{fig:flash}
 \end{figure}

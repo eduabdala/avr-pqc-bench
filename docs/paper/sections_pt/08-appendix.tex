@@ -1,21 +1,9 @@
 \section{Reprodutibilidade}
 \label{app:repro}
-Todos os artefatos---firmware, drivers de bancada, dados brutos em CSV e formas
-de onda do osciloscópio, caderno Quarto/R, slides e ambas as versões do
-relatório (inglês e português)---estão versionados em
-\url{https://github.com/eduabdala/avr-pqc-bench} e incluídos no arquivo
-\texttt{.tgz} submetido. Para reproduzir todos os 12 firmwares, o projeto
-experimental, as tabelas estatísticas, figuras, caderno de análise, slides e
-relatórios dentro do ambiente declarativo Nix:
-\begin{verbatim}
-nix develop ./src --extra-experimental-features "nix-command flakes"
-snakemake -j1              # Firmwares + DoE + catálogo + prepare + analise.html
-snakemake -j1 paper        # Relatório ACM em inglês    (docs/build/paper/main.pdf)
-snakemake -j1 paper_pt     # Relatório ACM em português (docs/build/paper/main_pt.pdf)
-snakemake -j1 slides       # Apresentações Marp         (docs/build/slides/*.pdf)
-snakemake -j1 package      # Pacote arquival completo   (avr-pqc-bench-entrega.tgz)
-snakemake -j1 package_moodle # Pacote compacto Moodle   (avr-pqc-bench-moodle.tgz)
-\end{verbatim}
-Cada campanha final inclui \texttt{SHA256SUMS} e
-\texttt{code/src\_snapshot.tar.gz} para verificação offline de integridade via
-\texttt{sha256sum -c SHA256SUMS}.
+Todo o código, formas de onda/CSVs brutos, cadernos e manuscritos (EN/PT) estão
+em \url{https://github.com/eduabdala/avr-pqc-bench} e no pacote submetido. No
+ambiente \texttt{nix develop ./src --extra-experimental-features "nix-command
+flakes"}, execute \texttt{snakemake -j1} (firmwares, DoE, análise),
+\texttt{snakemake -j1 paper paper\_pt} e \texttt{snakemake -j1 slides}; os
+conjuntos arquivados trazem \texttt{SHA256SUMS} e
+\texttt{code/src\_snapshot.tar.gz}.

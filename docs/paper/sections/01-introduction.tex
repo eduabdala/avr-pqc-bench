@@ -1,53 +1,32 @@
 \section{Introduction}
 \label{sec:intro}
-The publication of FIPS~203 (ML-KEM) by NIST~\citep{fips203} initiated the
-global transition from classical public-key cryptography to post-quantum
-cryptography (PQC). Even before large-scale fault-tolerant quantum computers
-materialize, the \emph{harvest now, decrypt later} threat model requires
-long-lived deployments---such as industrial telemetry, smart meters, and
-environmental sensor networks---to protect key exchanges today. On servers and
-workstations, lattice-based Key Encapsulation Mechanisms (KEMs) add modest
-computational and bandwidth overhead. On legacy 8-bit microcontrollers (MCUs)
-with only a few kilobytes of SRAM, tens of kilobytes of Flash, no
-floating-point unit, and tight battery budgets, replacing hardware in the field
-is often prohibitive, making the feasibility of running PQC directly on
-constrained MCUs a critical engineering question.
+The standardization of ML-KEM in NIST FIPS~203~\citep{fips203} accelerates the
+shift toward post-quantum cryptography (PQC), yet long-lived telemetry, smart
+metering, and industrial nodes still rely heavily on 8-bit microcontrollers that
+are costly to replace in the field. With only a few kilobytes of SRAM, no
+hardware divider, and strict energy budgets, deploying lattice-based key
+exchange on these legacy targets raises an empirical question: where do runtime,
+battery, and memory limits actually break?
 
-This study empirically characterizes the performance, energy, and memory
-feasibility limits of post-quantum key establishment on an 8-bit AVR
-microcontroller (Microchip ATmega4809: 20~MHz, 6~KB SRAM, 48~KB Flash). We
-compare two lattice-based KEMs---Kyber-512, the security level~1 basis of
-ML-KEM~\citep{fips203}, and CTRU-Light~\citep{ctrulight2026}, a lightweight
-NTRU-type KEM tailored for AVR sensor nodes---against a classical ECDH
-(secp256r1) baseline~\citep{microecc}. Rather than relying on software cycle
-simulators or host-side serial timers, we measure real hardware execution using
-a three-channel digital storage oscilloscope (Keysight MSO-X~3014T) over an
-isolated battery rail and precision shunt resistor.
+We answer this question on physical hardware using a Microchip ATmega4809
+(Arduino Nano Every: 20~MHz, 6~KB SRAM, 48~KB Flash). We benchmark two
+128-bit-security KEMs---Kyber-512~\citep{fips203} and
+CTRU-Light~\citep{ctrulight2026}, an NTRU-style scheme designed for 8-bit
+AVR---against a classical ECDH (secp256r1) baseline~\citep{microecc}. Unlike
+cycle-simulator estimates or host-side UART timers that conflate serial byte
+transfers with computation, our testbed captures bare-metal GPIO execution
+windows and high-side shunt current simultaneously on a three-channel Keysight
+MSO-X~3014T oscilloscope powered from an isolated battery rail.
 
-Our main contributions are:
-\begin{itemize}
-  \item a randomized-block full factorial experiment~\citep{jain1991} across
-        algorithm, implementation (\texttt{ref} C vs.\ AVR \texttt{asm}),
-        compiler optimization ($-$O3 vs.\ $-$Os), and protocol phase, with
-        end-to-end cryptographic validation and balanced symmetric payload
-        scaling (\texttt{MsgCrypt} at 16, 32, and 64~B);
-  \item direct hardware energy, power, and latency measurements showing that
-        both PQC schemes outperform classical ECDH by 10.7--132.6$\times$ in
-        execution time and 10.7--111.5$\times$ in energy on this 8-bit MCU,
-        with active board power nearly constant ($\approx 186.3$~mW,
-        $R^2 > 0.99999$);
-  \item a complete SRAM audit combining static (\texttt{.data}+\texttt{.bss})
-        and dynamic (\emph{stack watermarking}) allocations that reveals
-        Kyber-512's tight 94--97\% SRAM occupancy relative to CTRU-Light
-        (79--88\%) and ECDH (16--20\%);
-  \item parsimony-guided linear modeling, Type-II ANOVA variance allocation,
-        blocked pairwise comparisons, and residual diagnostics inside a fully
-        reproducible Nix, Snakemake, and Quarto pipeline.
-\end{itemize}
-
-Section~\ref{sec:fund} reviews the cryptographic schemes; Section~\ref{sec:met}
-details the testbed, electrical boundary, and experimental controls;
-Sections~\ref{sec:res} and~\ref{sec:disc} present and critically discuss the
-results and limitations; Section~\ref{sec:concl} summarizes practical
-recommendations; and Section~\ref{sec:ia} documents AI tool usage per course
-requirements.
+Through a randomized-block factorial experiment~\citep{jain1991} spanning
+algorithm, C reference vs.\ AVR assembly, \texttt{$-$O3} vs.\ \texttt{$-$Os}
+flags, and protocol phase, we uncover three practical results. First, lattice
+PQC is 10--133$\times$ faster and up to 111$\times$ more energy-efficient than
+classical ECDH P-256 on 8-bit hardware, even outpacing published AVR Curve25519
+assembly cycle counts. Second, because full-board power varies little across
+algorithms ($\approx 186$~mW), race-to-sleep holds strictly: AVR assembly
+roughly halves both latency and energy, while \texttt{$-$Os} trades under 7\%
+in speed to save up to 21.6~KB of Flash. Third, combining static \texttt{.bss}
+allocations with dynamic stack peaks reveals that Kyber-512 leaves as little as
+176~B of SRAM free, shifting the true deployment bottleneck from CPU cycles to
+RAM headroom.

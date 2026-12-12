@@ -1,151 +1,89 @@
 \section{Methodology}
 \label{sec:met}
 
-\subsection{System Under Test and Power Boundary}
-The System Under Test (SUT) is an Arduino Nano Every housing a Microchip
-ATmega4809 microcontroller (8-bit AVRxt core, 48~KB Flash, 6~KB SRAM,
-8$\times$8-bit hardware multiplier, no hardware divider or FPU), running
-bare-metal firmware at 20~MHz via its calibrated internal RC oscillator
-(\texttt{FUSE.OSCCFG = 0x02}).
+\subsection{Target Hardware and Power Boundary}
+We evaluate an Arduino Nano Every (Microchip ATmega4809: 8-bit AVRxt core,
+48~KB Flash, 6~KB SRAM, $8\times 8$-bit hardware multiplier, no divider or FPU)
+running bare-metal firmware at 20~MHz on its internal RC oscillator
+(\texttt{FUSE.OSCCFG = 0x02}). To avoid USB current leakage and ground loops,
+the board is powered from an isolated 18650 Li-Ion battery (3.6~V, 2,600~mAh)
+via an MT3608 boost regulator ($S^+ \approx 5.28$~V) and a precision high-side
+shunt of ten $1\,\Omega$ (1\%, 1/4~W) metal-film resistors in series
+($R_s = 10.0\,\Omega$, delivering $S^- \approx 4.90$~V to pin \texttt{+5V}).
+The USB-serial cable retains only \texttt{D+}, \texttt{D-}, and \texttt{GND}, so
+100\% of full-board current (MCU, SAMD11 USB-UART bridge, and onboard
+LED/regulators) traverses $R_s$.
 
-To eliminate host USB current leakage and mains ground loops, the SUT is
-powered exclusively from an isolated 18650 Li-Ion battery (3.6~V, 2,600~mAh)
-through an MT3608 boost converter regulated at $S^+ \approx 5.29$~V, feeding a
-precision high-side shunt built from ten $1\,\Omega$ 1\% 1/4~W metal-film
-resistors in series ($R_s = 10.0\,\Omega \pm 0.32\%$) into the Nano Every
-\texttt{+5V} pin ($S^- \approx 4.90$~V under load). The USB-serial cable has
-its \texttt{+5V} wire disconnected (\texttt{D+}, \texttt{D-}, and \texttt{GND}
-only), guaranteeing that 100\% of board current traverses $R_s$. The declared
-power boundary is \texttt{full\_board\_5v} (ATmega4809 core, SAMD11 USB-UART
-bridge, and board regulators/LED), representing realistic board-level energy
-draw.
-
-Each cryptographic operation runs with global interrupts disabled
-(\texttt{cli}) and is bracketed by a single-cycle GPIO toggle on pin
-\texttt{PA0} (\texttt{VPORTA.OUT}). Before every operation window, the firmware
-emits $k \in \{1,2,3,4\}$ fixed-cycle identifier pulses (\texttt{id\_pulses})
-for \textsf{KeyGen}, \textsf{Encaps}, \textsf{Decaps}, and \textsf{MsgCrypt},
-enabling hardware clock-drift monitoring (\texttt{id\_ref\_ms}) and unambiguous
-pulse parsing. All UART framing, entropy injection, die-temperature reads, and
-telemetry occur strictly outside the \texttt{PA0} window.
+All cryptographic code executes with global interrupts disabled (\texttt{cli})
+between single-cycle toggles on GPIO pin \texttt{PA0}. Preceding each window,
+$k \in \{1,2,3,4\}$ fixed-cycle identifier pulses distinguish \textsf{KeyGen},
+\textsf{Encaps}, \textsf{Decaps}, and \textsf{MsgCrypt}, enabling clock-drift
+monitoring (\texttt{id\_ref\_ms}). Entropy injection, UART I/O, and
+die-temperature reads happen strictly outside the \texttt{PA0} window.
 
 \subsection{Instrumentation and Metrics}
-\label{sec:metricas}
-Primary measurements are acquired with a 4-channel \textbf{Keysight
-InfiniiVision MSO-X~3014T} oscilloscope controlled directly over Linux USBTMC
-(\texttt{/dev/usbtmc0}) via SCPI in 16-bit High-Resolution
-(\texttt{HRESolution}, \texttt{WORD}) single-shot mode (20,000 points/channel).
-We developed a \texttt{three\_channel} ground-referenced capture mode (all
-$10\times$ probe ground clips tied strictly to common \texttt{GND}):
-\texttt{CH3} measures pre-shunt supply voltage $V_{S^+}(t)$, \texttt{CH1}
-measures post-shunt SUT voltage $V_{S^-}(t)$, and \texttt{CH2} captures the
-\texttt{PA0} trigger window. Channel-to-channel DC offset
-($\Delta V_{\text{off}} = \overline{V_{\text{CH3}} - V_{\text{CH1}}}$) is
-calibrated prior to each run with both tips on $S^+$. Earlier pilot campaigns
-used a 24~MHz USB logic analyzer (\texttt{sigrok-cli}, 100~kHz and 1~MHz) to
-validate timing and debug experimental controls.
+Waveforms are acquired with a 4-channel Keysight MSO-X~3014T oscilloscope over
+Linux USBTMC in 16-bit High-Resolution single-shot mode (20,000 points/channel).
+All $10\times$ probe grounds connect to common \texttt{GND}: \texttt{CH3}
+records $V_{S^+}(t)$, \texttt{CH1} records $V_{S^-}(t)$, and \texttt{CH2} tracks
+\texttt{PA0} (\texttt{shunt\_offset\_v = 0.0}). Earlier pilot validation used a
+24~MHz logic analyzer (\texttt{sigrok-cli}) to debug protocol timing before the
+oscilloscope runs.
 
-\paragraph{Latency ($T$)}
-Extracted directly from \texttt{CH2} (\texttt{PA0}) rising and falling edges
-with sub-sample linear interpolation ($t_{\text{osc}} = t_1 - t_0$). Only for
-\textsf{ECDH ref Encaps} ($\approx 14.0$--$14.3$~s), where the configured
-$20.57$~s window in \texttt{oscilloscope.py} exceeded the host's fixed
-arming/completion timeout ($3$~s arm / $20$--$22.6$~s wait), latency falls back
-to host UART timing ($t_{\text{uart}}$, serial overhead $< 0.2\%$).
-
-\paragraph{Current, Power, and Energy ($E_{\text{op}}$)}
-Integrating point-by-point over $[t_0, t_1]$ using the trapezoidal rule with
-sub-sample boundary slivers:
+Latency $T = t_1 - t_0$ is extracted from \texttt{CH2} edges via sub-sample
+linear interpolation; only \textsf{ECDH ref Encaps} ($\approx 14$~s) exceeded
+the driver's fixed host timeout on a 20.6~s span and fell back to host UART
+timing ($<0.2\%$ serial overhead). Across $[t_0, t_1]$, trapezoidal integration
+yields energy:
 \begin{equation}
-  I(t) = \frac{V_{\text{CH3}}(t) - V_{\text{CH1}}(t) - \Delta V_{\text{off}}}{R_s},
+  I(t) = \frac{V_{\text{CH3}}(t) - V_{\text{CH1}}(t)}{R_s},
   \quad
   P(t) = V_{\text{CH1}}(t)\,I(t),
   \quad
   E_{\text{op}} = \int_{t_0}^{t_1} P(t)\,dt .
   \label{eq:energy}
 \end{equation}
-Every capture checks for ADC rail saturation (\texttt{osc\_clipped\_samples}),
-and an untriggered baseline capture (\texttt{baseline\_idle.csv}) records
-board draw while the ATmega4809 executes active 20~MHz busy-wait polling in
-\texttt{uart\_rx()} (no CPU sleep instruction, plus SAMD11 bridge and board LED),
-establishing the polling pedestal above which incremental switching power
-$\Delta P = P_{\text{op}} - P_{\text{poll}}$ is measured.
+Captures audit ADC clipping, while an untriggered \texttt{baseline\_idle.csv}
+trace records active 20~MHz \texttt{uart\_rx()} polling ($181.64$~mW,
+$36.92$~mA) to isolate incremental switching power $\Delta P = \bar{P}_{\text{op}}
+- P_{\text{poll}}$.
 
-\paragraph{Memory Footprint (SRAM and Flash)}
-Dynamic peak stack $S_{\text{peak}}$ is measured via \emph{stack watermarking}
-(painting free SRAM with \texttt{0xAA} before each operation and scanning from
-\texttt{\_\_heap\_start}): $S_{\text{peak}} = \texttt{RAMEND} - a_{\min}$.
-Crucially, we combine $S_{\text{peak}}$ with static SRAM
-($S_{\text{static}} = \texttt{.data} + \texttt{.bss}$, extracted from
-\texttt{avr-size} on each \texttt{.elf}) to obtain true SRAM occupancy:
+Memory usage combines static \texttt{.data+.bss} RAM ($S_{\text{static}}$ from
+\texttt{avr-size}) with dynamic stack depth measured by painting free SRAM with
+\texttt{0xAA} before each operation (\emph{stack watermarking}):
 \begin{equation}
-  S_{\text{total}} = S_{\text{static}} + S_{\text{peak}},
+  S_{\text{total}} = S_{\text{static}} + (\texttt{RAMEND} - a_{\min}),
   \qquad
   \text{SRAM}_{\text{free}} = \frac{6144 - S_{\text{total}}}{6144}.
   \label{eq:stack}
 \end{equation}
-Flash ROM occupancy is measured from \texttt{avr-size} and Intel \texttt{.hex}
-data records (\texttt{.text} + \texttt{.data}) against the 48~KB (49,152~B)
-limit.
+Flash occupancy (\texttt{.text+.data}) is verified from \texttt{avr-size} and
+compiled Intel \texttt{.hex} images against the 48~KB limit.
 
-\subsection{Experimental Design, Workload, and Control Fixes}
-Following Raj Jain's systematic approach~\citep{jain1991} and parsimonious
-time-energy DoE practices~\citep{millani2017}, we use a
-randomized-block full factorial design generated programmatically via
-\texttt{pyDOE3}~\citep{pydoe3} (Table~\ref{tab:fatores}). Each of the 12
-configurations is split across $B = 3$ randomized Flash blocks (36 blocks
-total, shuffled with a logged random seed in \texttt{experiment.csv} and
-\texttt{schedule.csv}). Every block starts with 2 warm-up rounds (stored with
-\texttt{is\_warmup=True} and excluded from statistical summaries) followed by
-10 measured rounds (target $N = 30$/config).
+\subsection{Experimental Design and Control Diagnostics}
+Following Raj Jain's methodology~\citep{jain1991} and parsimonious time-energy
+DoE~\citep{millani2017}, we use a randomized-block full factorial design
+generated with \texttt{pyDOE3}~\citep{pydoe3}: 3 algorithms (Kyber-512,
+CTRU-Light, ECDH P-256) $\times$ 2 implementations (\texttt{ref}, \texttt{asm})
+$\times$ 2 compiler flags (\texttt{$-$O3}, \texttt{$-$Os}; plus a complementary
+\texttt{$-$O0} build check) $\times$ 3 KEM phases, with $B = 3$ randomized
+Flash blocks per build (36 blocks total). Each block logs 2 warm-up rounds
+(retained raw, excluded in analysis) and 10 measured rounds ($N = 30$ target),
+followed by balanced shuffled \textsf{MsgCrypt} payloads ($\{16, 32, 64\}$~B of
+random ASCII) and 100\% on-board validation.
 
-\begin{table}[bp]
-  \caption{Factors, levels, and workload specification of the experimental design.}
-  \label{tab:fatores}
-  \small
-  \begin{tabular}{@{}ll@{}}
-    \toprule
-    Factor / Parameter & Levels / Setting \\
-    \midrule
-    Algorithm        & Kyber-512, CTRU-Light, ECDH (secp256r1 baseline) \\
-    Implementation   & Reference C (\texttt{ref}), AVR assembly (\texttt{asm}) \\
-    Optimization     & $-$O3, $-$Os (plus complementary $-$O0 campaign) \\
-    KEM Operation    & KeyGen, Encaps, Decaps \\
-    MsgCrypt Payload & Balanced randomized $\{16, 32, 64\}$~B (fresh random ASCII) \\
-    Clock \& Supply  & 20~MHz (\texttt{OSC20M}), isolated 18650 + MT3608 ($5.29$~V), $R_s = 10.0\,\Omega$ \\
-    \bottomrule
-  \end{tabular}
-\end{table}
+Iterative pilot diagnostics caught and fixed three serious benchmark bugs prior
+to final acquisition: (1) CTRU-Light's vendored \texttt{randombytes.c} ran a
+64-byte \texttt{surf()} PRNG inside the \texttt{PA0} window, injecting an
+artificial $+10.1$~ms second mode into 50\% of \textsf{KeyGen} and 25\% of
+\textsf{Encaps} runs until moved to host-seeded pool injection outside
+\texttt{PA0} (\texttt{rng\_glue.c}); (2) \texttt{micro-ecc} AVR inline
+assembly omitted \texttt{"memory"} clobbers and corrupted \texttt{r1} under
+modern \texttt{avr-gcc}, causing 0\% silent key validation until patched in
+\texttt{asm\_avr.inc}; and (3) unpaced 528--800~B UART bursts overflowed the
+SAMD11 bridge's 64-byte USB-CDC buffer until 1~ms pacing per 64~B outside
+\texttt{PA0} eliminated frame loss.
 
-Each round executes the synthetic protocol sequence
-\textsf{KeyGen}$\rightarrow$\textsf{Encaps}$\rightarrow$\textsf{Decaps}$\rightarrow$\textsf{MsgCrypt}$(16,32,64\text{~B})$
-in randomized payload order, verifying shared-secret equality and byte-exact
-decrypted messages on every run. Iterative pilot audits (campaigns \#17--\#20,
-documented in the analysis notebook) uncovered and fixed three subtle control
-defects before the final December~4 energy campaign:
-\begin{enumerate}
-  \item \emph{Unified external entropy (\texttt{rng\_glue.c}):} CTRU-Light's
-        vendored \texttt{randombytes.c} invoked a 64-byte \texttt{surf()} PRNG
-        inside the \texttt{PA0} window, causing an artificial $+10$~ms
-        bimodality ($\text{CV} = 3$--$6\%$). Routing all schemes to a host-seeded
-        pool injected outside \texttt{PA0} eliminated this artifact
-        (CTRU-Light $\text{CV} \le 0.02\%$).
-  \item \emph{ECDH assembly correctness:} \texttt{micro-ecc}'s AVR inline
-        assembly omitted \texttt{"memory"} clobbers and corrupted \texttt{r1}
-        in \texttt{uECC\_vli\_mult}, causing silent 0\% validation in early
-        runs; patching \texttt{asm\_avr.inc} restored 100\% host-verified
-        P-256 agreement.
-  \item \emph{UART pacing and thermal/clock auditing:} adding 1~ms pacing per
-        64~B outside \texttt{PA0} eliminated SAMD11 serial drops, while
-        logging \texttt{id\_ref\_ms} verified that internal \texttt{OSC20M} RC
-        drift remained within $\pm 0.036\%$ over 37-minute runs.
-\end{enumerate}
-
-\subsection{Reproducibility}
-Following Experiments-as-Code~\citep{expascode}, the toolchain
-(\texttt{avr-gcc}, \texttt{avrdude}, Python, R/\texttt{tidyverse}, Quarto,
-\TeX{} Live, Snakemake) is pinned in \texttt{src/flake.nix}. Each campaign
-archives pure-CSV raw telemetry, 20,000-point waveforms, compiled
-\texttt{.hex}/\texttt{.elf}/\texttt{.map} binaries, \texttt{metadata.csv},
-\texttt{code/src\_snapshot.tar.gz}, and \texttt{SHA256SUMS}. Appendix~\ref{app:repro}
-provides the exact rebuild commands.
+All toolchains (\texttt{avr-gcc}, Python, R, Quarto, \TeX{} Live, Snakemake)
+are pinned in \texttt{src/flake.nix}~\citep{expascode} with raw data, ELF
+binaries, and \texttt{SHA256SUMS} archived per campaign (Appendix~\ref{app:repro}).

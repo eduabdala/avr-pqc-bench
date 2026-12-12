@@ -1,64 +1,37 @@
-\section{Fundamentação}
+\section{Fundamentação e Trabalhos Relacionados}
 \label{sec:fund}
-Um Mecanismo de Encapsulamento de Chaves (KEM) estabelece um segredo simétrico
-compartilhado por meio de três operações: \textsf{KeyGen} gera o par de chaves
-$(pk, sk)$; \textsf{Encaps} utiliza $pk$ para produzir um texto cifrado $ct$ e
-um segredo $ss$; e \textsf{Decaps} usa $(sk, ct)$ para recuperar $ss$. Em um
-protocolo de nó sensor, o MCU executa \textsf{KeyGen} e \textsf{Decaps} para
-receber uma chave efêmera de sessão e \textsf{Encaps} para iniciá-la, seguido
-da cifragem da carga útil (\textsf{MsgCrypt}) sob o segredo derivado.
+Um KEM estabelece um segredo simétrico $ss$ por meio de
+\textsf{KeyGen}()$\rightarrow(pk,sk)$,
+\textsf{Encaps}($pk$)$\rightarrow(ct,ss)$ e
+\textsf{Decaps}($sk,ct$)$\rightarrow ss$. Para representar uma sessão completa em
+nó sensor, cada rodada executa as três operações seguidas de uma cifragem
+simétrica leve de verificação (\textsf{MsgCrypt}) sob $ss$.
 
-\paragraph{Kyber-512 (ML-KEM)}
-Padronizado como ML-KEM-512 no NIST FIPS~203~\citep{fips203} no Nível~1 de
-segurança ($\approx 128$~bits clássicos), o Kyber-512 fundamenta-se no problema
-\emph{Module Learning With Errors} (MLWE) sobre o anel polinomial
-$\mathbb{Z}_{3329}[X]/(X^{256}+1)$ com posto $k = 2$. A multiplicação
-polinomial utiliza a Transformada Numérica Teórica (NTT), enquanto a matriz
-pública $\mathbf{A}$ é expandida a partir de uma semente $\rho$ por amostragem
-por rejeição sobre SHAKE-128. Os tamanhos são 800~B ($pk$), 1.632~B ($sk$),
-768~B ($ct$) e 32~B ($ss$).
+\paragraph{Candidatos Pós-Quânticos}
+Padronizado no FIPS~203~\citep{fips203} (Nível~1 do NIST), o Kyber-512 opera em
+$\mathbb{Z}_{3329}[X]/(X^{256}+1)$ ($k=2$), usando NTT na multiplicação
+polinomial e amostragem por rejeição sobre SHAKE-128 para expandir $\mathbf{A}$
+a partir da semente pública $\rho$ ($pk=800$~B, $sk=1.632$~B, $ct=768$~B,
+$ss=32$~B). O CTRU-Light~\citep{ctrulight2026} adapta a estrutura NTRU para AVR
+com módulo reduzido ($q=769$), encolhendo mensagens para $pk=640$~B, $sk=848$~B,
+$ct=512$~B e $ss=16$~B em troca de menor segredo (128~bits) e ausência de
+padronização. No artefato de origem~\citep{ctruavr}, \texttt{ctru-light/ref}
+usa C com FIPS-202 SHA-3, enquanto \texttt{ctru-light/asm} une assembly AVR e
+redução K-RED ao Ascon-Hash; logo, o contraste \texttt{ref}$\rightarrow$\texttt{asm}
+no CTRU-Light reflete otimização de instruções e troca da função de hash.
 
-\paragraph{CTRU-Light}
-Proposto especificamente para nós sensores AVR de 8~bits~\citep{ctrulight2026},
-o CTRU-Light é um KEM da família NTRU com módulo reduzido ($q = 769$) e
-polinômios de grau menor, reduzindo as mensagens para 640~B ($pk$), 848~B ($sk$),
-512~B ($ct$) e 16~B ($ss$)---trocando a padronização NIST e o segredo de
-256~bits por menor custo computacional e de memória. Crucialmente, enquanto ambas
-as versões do Kyber-512 usam Keccak/SHAKE-128, o artefato de \citet{ctruavr}
-implementa \texttt{ctru-light/ref} em C com FIPS-202 SHA-3 e
-\texttt{ctru-light/asm} com assembly AVR, redução K-RED e Ascon-Hash; logo, o
-contraste \texttt{ref}$\rightarrow$\texttt{asm} no CTRU-Light captura
-simultaneamente otimizações de instruções e da primitiva de hash.
-
-\paragraph{Linha de Base Clássica: ECDH (secp256r1)}
-Como referência da criptografia clássica implantada, avaliamos o protocolo
-Elliptic-Curve Diffie-Hellman sobre a curva NIST P-256 (\texttt{secp256r1},
-$\approx 128$~bits clássicos) via \texttt{micro-ecc}~\citep{microecc}, em C
-puro (\texttt{ref}) e assembly AVR (\texttt{asm}). Para equivalência funcional
-de serviço~\citep{jain1991}, o ECDH é encapsulado na mesma interface KEM:
-\textsf{KeyGen} gera o par de chaves estático ($pk$ de 64~B), \textsf{Encaps}
-gera o par efêmero e deriva o segredo de 32~B (exigindo duas multiplicações
-escalares de 256~bits, com a chave pública efêmera de 64~B atuando como $ct$) e
-\textsf{Decaps} executa uma multiplicação escalar no receptor.
-
-\subsection{Trabalhos Relacionados e Posicionamento}
-A avaliação de desempenho PQC em embarcados concentrou-se na arquitetura ARM
-Cortex-M4 de 32~bits via arcabouço \texttt{pqm4}~\citep{kannwischer2019}. Em
-microcontroladores AVR de 8~bits, \citet{hutter2013} ($\mu$NaCl) e
-\citet{duell2015} estabeleceram o recorde clássico para Curve25519 (X25519) em
-13{,}90~M de ciclos por multiplicação escalar em tempo constante. Mais
-recentemente, \citet{kim2025mqtt} adaptaram o Kyber-512 para nós AVR com redução
-modular via tabelas com sinal e \citet{ctrulight2026} propuseram o CTRU-Light e
-o protocolo híbrido KEM-MQTT.
-
-Contudo, esses estudos em AVR mediram apenas contagens de ciclos e uso isolado
-de pilha em simuladores ou temporizadores, sem integração física de energia na
-alimentação, sem auditoria conjunta de SRAM estática (\texttt{.bss}) + pilha em
-chips de 6~KB e sem controle fatorial completo~\citep{jain1991,millani2017}.
-Este trabalho preenche essa lacuna com medição elétrica de 3 canais, auditoria
-completa de memória, correção de defeitos de software (\emph{clobbers} em
-\texttt{micro-ecc} e PRNG \texttt{surf()}) e prova quantitativa de que
-CTRU-Light (4{,}80~M ciclos para \textsf{K+E+D} a 20~MHz) e Kyber-512
-(16{,}86~M ciclos) superam em 11{,}6$\times$ e 3{,}3$\times$ até mesmo o
-recorde clássico de X25519 em AVR ($\approx 55{,}6$~M ciclos em quatro
-multiplicações escalares).
+\paragraph{Linha de Base e Estado da Arte em AVR}
+Encapsulamos a \texttt{micro-ecc} P-256~\citep{microecc} na mesma API KEM para
+equivalência funcional~\citep{jain1991} (\textsf{KeyGen}: chave estática com
+64~B de $pk$; \textsf{Encaps}: duas multiplicações escalares de 256~bits;
+\textsf{Decaps}: uma). Enquanto o benchmarking PQC embarcado concentrou-se em ARM
+Cortex-M4 (\texttt{pqm4}~\citep{kannwischer2019}), trabalhos em AVR de 8~bits
+estabeleceram 13{,}90~M de ciclos por multiplicação escalar no Curve25519
+(\citet{duell2015}) e mediram ciclos e pilha de Kyber-512~\citep{kim2025mqtt} e
+CTRU-Light~\citep{ctrulight2026}. Porém, estudos prévios em AVR baseiam-se em
+simuladores ou temporizadores internos, sem medição física de energia no trilho,
+auditoria conjunta \texttt{.bss}+pilha nem diagnóstico
+fatorial~\citep{jain1991,millani2017}. Frente ao recorde de X25519
+($\approx 55{,}6$~M de ciclos em quatro multiplicações), nossas medições a
+20~MHz mostram CTRU-Light (4{,}80~M ciclos em \textsf{K+E+D}) e Kyber-512
+(16{,}86~M) ainda mais rápidos que a curva elíptica mais veloz em AVR.

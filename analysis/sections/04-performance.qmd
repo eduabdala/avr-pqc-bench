@@ -154,13 +154,16 @@ invisible(salvar(\() fig_latencia_lang("en"), "latency_en", alt = 2.3))
 No histograma abaixo, o intervalo horizontal de cada painel é ajustado à escala
 de microssegundos (`0,01 ms` = `10 µs` no CTRU-Light e `0,02 ms` = `20 µs` no
 Kyber-512) ou frações de milissegundo (`0,35 ms` no ECDH) em torno do modo
-principal de cada operação (`Assembly -O3`). Dessa forma, torna-se visível a
-dispersão fina entre as execuções (dezenas de microssegundos nos candidatos PQC
-e poucos milissegundos no ECDH), com o eixo vertical iniciado em 0.
+principal de cada operação (`Assembly -O3`). Em `8871`, o CTRU-Light é
+estritamente unimodal ($\Delta = 62$--$67\,\mu\text{s}$ em todas as $N = 30$
+execuções), enquanto no Kyber-512 o filtro `salto > 3 ms` isola apenas as 2
+rodadas legítimas com permutação extra de `SHAKE-128` ($n = 18/20$ no núcleo),
+revelando a dispersão fina do modo principal sem o desvio causado pela cauda de
+$+6{,}9$~ms.
 
 ```{r histograma-latencia}
-# Filtra o grupo principal de cada operação (excluindo a 2ª tentativa do CTRU-Light,
-# detalhada na figura de bimodalidade a seguir, e a única execução atípica do Kyber-512)
+# Filtra o grupo principal de cada operação (excluindo eventual segundo modo > 3 ms,
+# como o surf() nas baterias antigas #18/#19 ou o squeeze extra SHAKE-128 do Kyber-512)
 # para exibir a distribuição em resolução de dezenas de microssegundos (0,01 a 0,02 ms)
 # e décimos de milissegundo no ECDH.
 kem_micro <- df |>

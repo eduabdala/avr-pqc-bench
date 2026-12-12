@@ -1,30 +1,14 @@
 \section{Conclusion}
 \label{sec:concl}
-Post-quantum key establishment is not only feasible on an 8-bit ATmega4809 MCU
-(20~MHz, 6~KB SRAM, 48~KB Flash), it is dramatically faster and more
-energy-efficient than classical ECDH (secp256r1). Across 1,980 measured
-operations on an isolated battery rail instrumented with a Keysight
-MSO-X~3014T oscilloscope, Kyber-512 and CTRU-Light reduce handshake latency and
-energy by one to two orders of magnitude (10.7--111.5$\times$). Because board
-active power stays nearly invariant ($\approx 186.3$~mW vs.\ $181.6$~mW active
-UART polling), energy optimization reduces directly to race-to-sleep, with
-\texttt{4.80~M} (CTRU-Light) and \texttt{16.86~M} (Kyber-512) 20~MHz cycles
-outperforming even Curve25519 AVR assembly.
-
-\paragraph{Actionable Engineering Recommendations}
-\begin{enumerate}
-  \item \textbf{Always deploy AVR assembly with \texttt{$-$Os}:} Assembly cuts
-        latency and energy by $\approx 2\times$ while \texttt{$-$Os} saves up
-        to 21.6~KB of Flash at $<7\%$ runtime/energy cost.
-  \item \textbf{Choose CTRU-Light when SRAM and battery dominate:} With
-        44.65~mJ per full handshake and 735--1,315~B of free SRAM, CTRU-Light
-        leaves room for sensor drivers and lightweight stacks.
-  \item \textbf{Choose Kyber-512 (ML-KEM) when NIST compliance is mandatory:}
-        At 157.86~mJ and 13.98~KB Flash (\texttt{asm $-$Os}), Kyber-512 fits
-        comfortably in ROM, but its 94--97\% total SRAM occupancy requires
-        careful static buffer reuse in application code.
-\end{enumerate}
-Future work includes physical energy collection at 10~MHz and 5~MHz (already
-wired into the firmware prescaler and Snakemake harness), MCU-only rail
-isolation without the SAMD11 bridge, and benchmarking X25519 alongside AEAD
-ciphers such as Ascon-AEAD.
+Post-quantum key establishment runs 10--133$\times$ faster and up to
+111$\times$ more energy-efficiently than classical ECDH (secp256r1) on a 20~MHz
+ATmega4809. Because board power stays nearly invariant ($\approx 186$~mW),
+race-to-sleep dictates pairing AVR assembly with \texttt{$-$Os}, cutting
+battery draw in half while reclaiming up to 21.6~KB of Flash at $<7\%$ speed
+penalty. Between the two candidates, \textbf{CTRU-Light} excels under tight
+battery and RAM limits (45~mJ/handshake, 735--775~B free RAM in \texttt{asm}),
+whereas \textbf{Kyber-512 (ML-KEM)} is preferred when FIPS~203 interoperability
+or a 256-bit key is mandatory, provided static buffers are tightly budgeted
+around its 94--97\% SRAM footprint. Future work covers 10/5~MHz voltage-frequency
+scaling, MCU-only power isolation without the SAMD11 bridge, and Ascon-AEAD
+integration.
