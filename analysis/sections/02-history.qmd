@@ -1,99 +1,99 @@
-## 1. Evolução cronológica das campanhas de bancada (`r first(camp$data_hora)` a `r last(camp$data_hora)`)
+## 1. Campanhas experimentais: triagem entre testes exploratórios e coletas válidas
 
-Em programação literária, os experimentos são apresentados em **ordem cronológica
-estrita por data de execução**, registrando o que foi coletado em cada fase, o
-que os gráficos revelaram e quais ajustes de instrumentação ou controle
-experimental motivaram a bateria seguinte. Até o momento foram registradas
-**`r nrow(camp)` campanhas reais de bancada**, somando
-**`r format(sum(camp$observacoes), big.mark = ".", decimal.mark = ",")` observações**:
+O repositório preserva o histórico completo de **`r nrow(camp)` execuções de
+bancada** desde `r first(camp$data_hora)`, totalizando
+**`r format(sum(camp$observacoes), big.mark = ".", decimal.mark = ",")` registros**.
+Contudo, a maioria das coletas iniciais (`04/11` a `13/11`) corresponde a
+testes curtos de depuração ou baterias anteriores à correção de defeitos críticos
+do *harness* (surtos artificiais de PRNG no CTRU-Light, falha de validação no
+`ecdh asm` e ausência de blocos aleatorizados). Além disso, duas execuções de
+`04/12` (`1287` e `7994`) foram interrompidas antes de completar a matriz de
+12 configurações.
 
-- **Fase 1 (`04/11` a `07/11`, campanhas `#01` a `#11`):** validação progressiva
-  do *harness* no ATmega4809 (iniciando com Kyber-512 e expandindo para
-  CTRU-Light e ECDH) medindo latência apenas no host pela interface UART. A
-  comparação entre operações mostrou que a serialização de chaves e cifras a
-  115.200 bps contaminava o tempo medido, motivando a instrumentação física no
-  pino `PA0`.
-- **Fase 2 (`07/11` a `08/11`, campanhas `#12` a `#17`):** introdução do
-  analisador lógico no pino `PA0` (`#12` parcial e `#17` como primeira matriz
-  fatorial completa com $N = 30$, 1.440 observações), isolando o atraso serial
-  da execução criptográfica real no MCU (Seção 2).
-- **Fase 3 (`12/11` a `13/11`, campanhas `#18` e `#19`):** ampliação para
-  $N = 150$ repetições por operação (`#18` parcial com 5.400 obs em `12/11` e
-  `#19` completa com 7.200 obs em `13/11`). O aumento do tamanho amostral tornou
-  evidentes nos *4-plots* e *QQ-plots* falhas de controle experimental
-  (execução não randomizada, falha de validação no `ecdh asm`, truncamentos de
-  UART, bimodalidade artificial do PRNG do CTRU-Light, quantização de 100 kHz e
-  deriva do oscilador RC interno), detalhadas na Seção 3.
-- **Fase 4 (04/12, campanhas `#21`–`#24` — Keysight InfiniiVision MSO-X 3014T):** coleta
-  física em bateria 18650 isolada com shunt $10{,}0\,\Omega$ e osciloscópio de
-  **3 canais referenciados ao GND** (`CH3` = $V_{S^+}$, `CH1` = $V_{S^-}$,
-  `CH2` = janela `PA0` com interpolação sub-amostra), blocos randomizados com
-  *warm-up* salvo (`is_warmup = true`), RNG unificado fora da janela, correção
-  do `ecdh asm`, controle de fluxo UART no SAMD11 e registro de temperatura do
-  MCU (`mcu_temp_c`). Destacam-se a campanha arquival **`8871`** (`33/36` blocos,
-  1.980 obs. medidas) e a campanha **`1170`** (`25/36` blocos, reprodutibilidade).
+**A análise inferencial e os gráficos principais utilizam exclusivamente as
+campanhas com matriz completa (12/12 configurações), blocos aleatorizados e
+100% de validação criptográfica:**
+
+- **Testes exploratórios (`#01` a `#19`, `04/11` a `13/11`):** evolução do
+  *harness* (UART $\rightarrow$ LA 100 kHz) usada apenas como evidência histórica
+  de remoção do *overhead* serial e identificação de bugs de controle (Seção 3).
+- **`#20` (`5871`, `02/12` — Piloto validado, LA 1 MHz):** primeira campanha
+  limpa após todas as correções de firmware (`24` blocos sorteados, `480`
+  medidas, 100% válidas em bateria).
+- **`#22` (`8871`, `04/12` — Campanha principal, MSO-X 3014T):** `33/36` blocos
+  (`1.980` medidas, `1.930` integrais de energia, zero saturação de ADC).
+- **`#24` (`1170`, `04/12` — Validação cruzada, MSO-X 3014T):** `25/36` blocos
+  (`1.500` medidas, `1.432` com energia), cobrindo exatamente os 3 blocos faltantes
+  da `8871`.
 
 ```{r tabela-campanhas}
 camp |>
-  select(campanha, data_hora, configs, algoritmos, flags, observacoes, instrumentacao)
+  mutate(papel = case_when(
+    str_detect(experiment, "085810_final.*8871") ~ "Principal (artigo / ANOVA / energia)",
+    str_detect(experiment, "142208_pilot.*1170") ~ "Reprodutibilidade (MSO-X 3014T)",
+    str_detect(experiment, "223115_pilot.*5871") ~ "Piloto limpo (LA 1 MHz)",
+    str_detect(experiment, "083155|122739") ~ "Parcial abortada (descartada)",
+    configs < 12 ~ "Teste parcial / smoke test",
+    TRUE ~ "Exploratória pré-correção"
+  )) |>
+  select(campanha, data_hora, configs, observacoes, instrumentacao, papel)
 ```
 
-O gráfico cronológico abaixo reúne, no painel superior, o volume de ensaios e a
-evolução da instrumentação de cada campanha; no painel inferior, acompanha a
-latência média do `Encaps` (`asm -O3`) ao longo das datas. A queda abrupta da
-latência reportada a partir da introdução do pino `PA0` (e a redução das barras
-de erro em relação às coletas seriais iniciais) evidencia diretamente o impacto
-da remoção do *overhead* da UART; já a estabilidade entre `#17`, `#18` e `#19`
-mostra a reprodutibilidade macroscópica antes mesmo das correções finas da
-Seção 3.
+Para não distorcer a leitura com testes curtos de depuração (`4` a `80`
+ensaios), o gráfico evolutivo abaixo restringe-se exclusivamente às
+**campanhas que executaram a matriz fatorial completa (12 configurações)**,
+contrastando a queda de latência ao isolar a UART no pino `PA0` e a estrita
+consistência da fase final validada (`#20`, `#22` e `#24`).
 
 ```{r historico}
 camp_plot <- camp |>
+  filter(configs >= 12) |>
   mutate(idx = row_number(),
          dia = str_sub(data_hora, 1, 5),
-         hora = str_sub(data_hora, 7, 11),
-         instr = case_when(
-           str_detect(instrumentacao, "MSO-X|DSOX|Oscilosc") ~ "Osciloscópio MSO-X 3014T (3 canais)",
-           str_detect(instrumentacao, "PA0") ~ "Analisador lógico no pino PA0",
-           str_detect(instrumentacao, "CSV") ~ "Analisador lógico parcial + serial",
-           TRUE ~ "Serial no host"
-         ) |> factor(levels = c("Serial no host", "Analisador lógico parcial + serial",
-                                "Analisador lógico no pino PA0",
-                                "Osciloscópio MSO-X 3014T (3 canais)")))
+         estado = case_when(
+           str_detect(experiment, "5871|8871|1170") ~ "Validada (blocos sorteados + 100% cripto OK)",
+           str_detect(instrumentacao, "LA") ~ "Exploratória PA0 (pré-correções)",
+           TRUE ~ "Exploratória UART (pré-PA0)"
+         ) |> factor(levels = c("Exploratória UART (pré-PA0)",
+                                "Exploratória PA0 (pré-correções)",
+                                "Validada (blocos sorteados + 100% cripto OK)")))
 
 encaps_camp <- df_hist |>
-  filter(variant == "asm", optimization == "-O3", operation == "encaps") |>
-  group_by(campaign_idx, algorithm) |>
-  summarise(media = mean(latency_ms), dp = sd(latency_ms), .groups = "drop") |>
-  mutate(alg = factor(LABEL[algorithm], levels = ALG_NIVEIS), dp = replace_na(dp, 0))
+  semi_join(camp_plot |> select(experiment, idx), by = "experiment") |>
+  filter(!coalesce(as.logical(is_warmup), FALSE),
+         variant == "asm", optimization == "-O3", operation == "encaps") |>
+  left_join(camp_plot |> select(experiment, idx), by = "experiment") |>
+  group_by(idx, algorithm) |>
+  summarise(mediana = median(latency_ms), q25 = quantile(latency_ms, 0.25),
+            q75 = quantile(latency_ms, 0.75), .groups = "drop") |>
+  mutate(alg = factor(LABEL[algorithm], levels = ALG_NIVEIS))
 
 fig_historico <- function() {
   eixo_x <- scale_x_continuous(
-    breaks = camp_plot$idx, expand = expansion(add = 0.6),
+    breaks = camp_plot$idx, expand = expansion(add = 0.5),
     labels = paste0(esc(camp_plot$campanha), "\n", camp_plot$dia)
   )
-  topo <- ggplot(camp_plot, aes(idx, observacoes, fill = instr)) +
-    geom_col(width = 0.65, colour = "grey20", linewidth = 0.2) +
-    geom_text(aes(label = observacoes), vjust = -0.4,
-              size = fs(0.72)) +
+  topo <- ggplot(camp_plot, aes(idx, observacoes, fill = estado)) +
+    geom_col(width = 0.6, colour = "grey20", linewidth = 0.2) +
+    geom_text(aes(label = observacoes), vjust = -0.35, size = fs(0.72)) +
     eixo_x +
-    scale_y_continuous(expand = expansion(mult = c(0, 0.16)), labels = rotulo_br(0)) +
+    scale_y_continuous(expand = expansion(mult = c(0, 0.18)), labels = rotulo_br(0)) +
     scale_fill_manual(values = c(
-      "Serial no host" = "#56B4E9",
-      "Analisador lógico parcial + serial" = "#E69F00",
-      "Analisador lógico no pino PA0" = "#0072B2",
-      "Osciloscópio MSO-X 3014T (3 canais)" = "#009E73"
-    ), drop = TRUE) +
-    labs(x = NULL, y = "Ensaios coletados")
-  base <- ggplot(encaps_camp, aes(campaign_idx, media, colour = alg, shape = alg)) +
+      "Exploratória UART (pré-PA0)" = "#56B4E9",
+      "Exploratória PA0 (pré-correções)" = "#E69F00",
+      "Validada (blocos sorteados + 100% cripto OK)" = "#009E73"
+    )) +
+    labs(x = NULL, y = "Ensaios na matriz (12 cfgs)")
+  base <- ggplot(encaps_camp, aes(idx, mediana, colour = alg, shape = alg)) +
     geom_line(linewidth = 0.4) +
-    geom_errorbar(aes(ymin = media - dp, ymax = media + dp), width = 0.25, linewidth = 0.3) +
-    geom_point(size = 1.4) +
+    geom_errorbar(aes(ymin = q25, ymax = q75), width = 0.2, linewidth = 0.3) +
+    geom_point(size = 1.5) +
     eixo_x +
-    scale_y_log10(breaks = c(100, 300, 1000, 3000, 10000),
-                  labels = c("100 ms", "300 ms", "1 s", "3 s", "10 s")) +
+    scale_y_log10(breaks = c(60, 100, 300, 1000, 3000, 10000),
+                  labels = c("60 ms", "100 ms", "300 ms", "1 s", "3 s", "10 s")) +
     scale_colour_manual(values = PAL) +
-    labs(x = "Campanha (ordem cronológica por data)", y = "Latência Encaps (asm -O3)")
+    labs(x = "Campanhas com matriz fatorial completa (ordem cronológica)",
+         y = "Mediana Encaps (asm -O3)")
   topo / base + plot_layout(heights = c(1, 1.3))
 }
 mostrar(salvar(fig_historico, "historico_todos_experimentos", alt = 3.8,
@@ -101,15 +101,14 @@ mostrar(salvar(fig_historico, "historico_todos_experimentos", alt = 3.8,
                slide_alt = 6.2, slide_corpo = 13))
 ```
 
-## 2. Isolamento do atraso serial (pino `PA0` vs. UART)
+## 2. Isolamento do atraso serial (pino `PA0` vs. UART na campanha principal)
 
-A partir da Fase 2 (`#17` em diante), cada execução passou a registrar tanto o
-tempo observado no host pela serial (`t_exec_ms`) quanto a largura do pulso de
-hardware no pino `PA0` (`t_la_ms` no analisador lógico ou `t_osc_ms` no
-osciloscópio MSO-X 3014T). A diferença entre os dois corresponde ao custo fixo de
-transporte UART (ponte USB-serial SAMD11 a 115.200 bps) e de serialização de
-chaves/cifras, confirmando que a medição por hardware no pino `PA0` é
-indispensável — sobretudo em operações curtas como `MsgCrypt` e no CTRU-Light.
+Na campanha principal (`r LA_EXP`), comparamos o tempo medido fisicamente no
+pino `PA0` (`t_osc_ms` no Keysight MSO-X 3014T) com o tempo completo percebido
+pelo host na UART (`t_uart_ms`, ponte SAMD11 a 115.200 bps). A diferença
+(+16,5 a +41,4 ms por operação devido à serialização de chaves e mensagens)
+representa **26%–41%** do tempo aparente do CTRU-Light e mais de **99,9%** em
+`MsgCrypt`, tornando inviável medir latência pelo host.
 
 ```{r overhead}
 ler("la_vs_uart_overhead.csv") |>

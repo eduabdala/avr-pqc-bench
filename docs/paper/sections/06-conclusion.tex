@@ -4,7 +4,7 @@ Post-quantum key establishment runs 10--133$\times$ faster and up to
 111$\times$ more energy-efficiently than classical ECDH (secp256r1) on a 20~MHz
 ATmega4809. Because board power stays nearly invariant ($\approx 186$~mW),
 race-to-sleep dictates pairing AVR assembly with \texttt{$-$Os}, cutting
-battery draw in half while reclaiming up to 21.6~KB of Flash at $<7\%$ speed
+battery draw in half while reclaiming up to 16.2~KB of Flash at $<7\%$ speed
 penalty. Between the two candidates, \textbf{CTRU-Light} excels under tight
 battery and RAM limits (45~mJ/handshake, 735--775~B free RAM in \texttt{asm}),
 whereas \textbf{Kyber-512 (ML-KEM)} is preferred when FIPS~203 interoperability

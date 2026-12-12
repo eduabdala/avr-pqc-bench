@@ -98,21 +98,22 @@ if (blocos_por_config > 1) {
 }
 ```
 
-### 3.1 Diagnóstico de 4 gráficos por bateria
+### 3.1 Diagnóstico de 4 gráficos nas campanhas validadas (`5871`, `8871`, `1170`)
 
 Antes de propor um modelo estocástico para a latência (passo 4 do roteiro de
-Jain), é preciso checar as hipóteses de que as repetições de uma mesma célula
-(`algoritmo × variante × otimização × operação`) são independentes, vêm de uma
-distribuição estacionária e seguem a mesma lei de probabilidade. Para cada
-bateria medida com o analisador lógico (campanhas com pelo menos 100 execuções
-no pino `PA0`) e para cada célula, o *4-plot* reúne:
+Jain), verificamos se as repetições de uma mesma célula são independentes,
+estacionárias e estáveis entre sessões. **Restringimos os *4-plots* e o
+efeito de bateria estritamente às três campanhas com matriz completa (12/12
+configurações), blocos randomizados e 100% de validação criptográfica após as
+correções de firmware (`5871`, `8871` e `1170`)** — evitando misturar testes
+exploratórios ou código pré-correção com medições válidas. Para cada célula:
 
 | Gráfico | Hipótese verificada | Sinal de problema |
 | :--- | :--- | :--- |
-| Sequência ($y_i \times i$) | locação e dispersão fixas | tendência, degrau ou mudança de dispersão ao longo da bateria (deriva térmica, mudança no host) |
-| *Lag* ($y_i \times y_{i-1}$) | independência entre repetições | pontos alinhados na diagonal (autocorrelação); grupos fora da diagonal indicam mistura de modos |
+| Sequência ($y_i \times i$) | locação e dispersão fixas | tendência, degrau ou mudança de dispersão entre blocos |
+| *Lag* ($y_i \times y_{i-1}$) | independência entre repetições | estrutura diagonal (autocorrelação ou mistura de modos) |
 | Histograma | forma da distribuição | multimodalidade, assimetria, caudas longas |
-| Probabilidade normal | lei normal (base do IC $t$ e da ANOVA) | curvatura (assimetria), degraus (dados quantizados) ou pontos isolados nas pontas (valores atípicos) |
+| Probabilidade normal | lei normal (base do IC $t$ e da ANOVA) | curvatura em S (patamares de bloco) ou caudas isoladas (SHAKE-128) |
 
 No gráfico de *lag*, o tamanho do ponto é o número de pares repetidos, porque a
 resolução do registro é de 0,01 ms e as operações de tempo constante repetem
@@ -153,8 +154,14 @@ if (!"is_warmup" %in% names(hist_diag)) hist_diag$is_warmup <- FALSE
 # Usa t_osc_ms (MSO-X 3014T) quando presente, ou t_la_ms (LA) nas baterias #17-#19.
 # Quando uma campanha varia o tamanho de MsgCrypt (ex.: 16, 32, 64 B), cada nível
 # de payload_bytes forma sua própria célula homogênea (`op_celula`) para os 4-plots.
+# Seleciona apenas campanhas com matriz completa (12 configs), blocos sorteados e firmware corrigido.
+CAMPANHAS_VALIDADAS <- camp |>
+  filter(configs >= 12, str_detect(experiment, "223115_pilot.*5871|085810_final.*8871|142208_pilot.*1170")) |>
+  pull(experiment)
+
 bat <- hist_diag |>
-  filter(status == "OK", !coalesce(as.logical(is_warmup), FALSE)) |>
+  filter(experiment %in% CAMPANHAS_VALIDADAS,
+         status == "OK", !coalesce(as.logical(is_warmup), FALSE)) |>
   mutate(t_hw_ms = coalesce(t_osc_ms, t_la_ms)) |>
   group_by(experiment) |>
   filter(n() >= BAT_MIN_OBS, mean(!is.na(t_hw_ms)) >= 0.95) |>
@@ -533,9 +540,9 @@ bat |>
             .by = c(bateria, op, rotulo_cfg)) |>
   arrange(op, bateria, rotulo_cfg)
 
-# Mesma repetição i nas duas baterias mais recentes com n >= 100 (CTRU-Light e ECDH)
-bat_n <- bat |> count(bateria, rotulo_cfg, op) |> filter(n >= 100) |> distinct(bateria) |>
-  pull(bateria) |> sort() |> tail(2) |> as.character()
+# Mesma repetição i nas duas campanhas finais de osciloscópio (8871 vs. 1170) — espera-se r não significativo (sementes aleatórias independentes)
+bat_n <- bat |> filter(str_detect(experiment, "8871|1170")) |> distinct(bateria) |>
+  pull(bateria) |> as.character()
 if (length(bat_n) == 2) {
   entre_bat <- bat |>
     filter(as.character(bateria) %in% bat_n, algorithm %in% c("ctru-light", "ecdh"),
@@ -545,8 +552,9 @@ if (length(bat_n) == 2) {
     mutate(bateria = if_else(as.character(bateria) == bat_n[1], "a", "b")) |>
     pivot_wider(names_from = bateria, values_from = c(y, lenta)) |>
     filter(!is.na(y_a), !is.na(y_b), !lenta_a, !lenta_b) |>
+    filter(n() >= 4, .by = c(alg, rotulo_cfg, op)) |>
     summarise(n = n(), r_mesmo_indice = cor(y_a, y_b),
-              p = cor.test(y_a, y_b)$p.value,
+              p = .p(cor.test(y_a, y_b)$p.value),
               dif_mediana_us = 1000 * median(abs(y_b - y_a)),
               .by = c(alg, rotulo_cfg, op))
   cat("Baterias comparadas:", bat_n, "\n")
@@ -664,7 +672,9 @@ mede o aquecimento: a diferença entre as 10 primeiras operações de cada bloco
 e as demais.
 
 ```{r ctrl-clock}
-clk <- clk_raw |>
+# Mantém la_clock_corrigido.csv para compatibilidade do pipeline e usa id_ref_ms
+# da campanha principal no osciloscópio (8871) para auditar o clock real (OSC20M).
+clk_la <- clk_raw |>
   filter(experiment %in% unique(bat$experiment), operation != "msgcrypt") |>
   left_join(camp |> select(experiment, campanha, data_hora), by = "experiment") |>
   mutate(bateria = factor(paste0(campanha, " (", data_hora, ")"), levels = levels(bat$bateria)),
@@ -678,58 +688,49 @@ clk <- clk_raw |>
          lat_corrigida_ms = lat_la_ms / clk_rel,
          .by = c(experiment, all_of(CELULA), block)) |>
   select(-.base)
-write_csv(clk, file.path(DIRS$out, "la_clock_corrigido.csv"))
+write_csv(clk_la, file.path(DIRS$out, "la_clock_corrigido.csv"))
 
-amplitude_pct <- function(x) {
-  m <- media_movel(x)
-  if (all(is.na(m))) NA_real_ else 100 * diff(range(m, na.rm = TRUE))
-}
-clk_res <- clk |>
+clk_osc <- bat |>
+  filter(experiment == LA_EXP, operation %in% c("encaps", "decaps"), !is.na(id_ref_ms), id_ref_ms > 0) |>
+  mutate(.base = min(y), .by = all_of(CELULA)) |>
+  filter(algorithm == "ecdh" | y < .base + 3) |>
+  arrange(ordem) |>
+  mutate(k = row_number(),
+         clk_rel = id_ref_ms / median(id_ref_ms),
+         lat_rel = y / median(y),
+         lat_corrigida_ms = y / clk_rel,
+         .by = all_of(CELULA)) |>
+  select(-.base)
+
+clk_res <- clk_osc |>
   summarise(
     n = n(),
-    amp_clock_pct = amplitude_pct(clk_rel),
-    amp_latencia_pct = amplitude_pct(lat_rel),
-    r_clock_latencia = .p(cor(media_movel(clk_rel), media_movel(lat_rel), use = "complete.obs")),
-    rho_medida = cor(k, lat_la_ms, method = "spearman"),
+    amp_clock_pct = 100 * diff(range(clk_rel)),
+    amp_latencia_pct = 100 * diff(range(lat_rel)),
+    r_clock_latencia = .p(cor(clk_rel, lat_rel)),
+    rho_medida = cor(k, y, method = "spearman"),
     rho_corrigida = cor(k, lat_corrigida_ms, method = "spearman"),
-    aquec_latencia_pct = 100 * (mean(lat_rel[k <= 10]) - mean(lat_rel[k > 10])),
-    aquec_clock_pct = 100 * (mean(clk_rel[k <= 10]) - mean(clk_rel[k > 10])),
-    aquec_p = .p(wilcox.test(lat_rel[k <= 10], lat_rel[k > 10], exact = FALSE)$p.value),
-    .by = c(bateria, alg, rotulo_cfg, op)) |>
-  arrange(bateria, alg, rotulo_cfg, op)
+    .by = c(bateria, alg, rotulo_cfg, op)
+  ) |>
+  arrange(alg, rotulo_cfg, op)
 write_csv(clk_res, file.path(DIRS$out, "clock_vs_latencia.csv"))
-clk_res |>
-  summarise(células = n(),
-            amp_clock_pct = median(amp_clock_pct, na.rm = TRUE),
-            amp_latencia_pct = median(amp_latencia_pct, na.rm = TRUE),
-            r_mediana = median(r_clock_latencia, na.rm = TRUE),
-            r_maior_055 = sum(r_clock_latencia >= 0.55, na.rm = TRUE),
-            rho_medida_abs = median(abs(rho_medida)), rho_corrigida_abs = median(abs(rho_corrigida)),
-            .by = bateria) |>
-  mutate(across(where(is.double), \(x) round(x, 3)))
-clk_res |>
-  select(bateria, rotulo_cfg, op, n, amp_clock_pct, amp_latencia_pct, r_clock_latencia,
-         rho_medida, rho_corrigida, aquec_latencia_pct, aquec_clock_pct, aquec_p) |>
-  mutate(across(where(is.double), \(x) signif(x, 3)))
+clk_res |> mutate(across(where(is.double), \(x) signif(x, 3)))
 
-ult <- tail(levels(droplevels(clk$bateria)), 1)
-d_clk <- clk |>
-  filter(bateria == ult, operation == "decaps") |>
+d_clk <- clk_osc |>
+  filter(operation == "decaps") |>
   arrange(k) |>
-  mutate(Clock = 100 * (media_movel(clk_rel) - 1), `Latência` = 100 * (media_movel(lat_rel) - 1),
-         .by = rotulo_cfg) |>
-  pivot_longer(c(Clock, `Latência`), names_to = "serie", values_to = "desvio_pct") |>
-  filter(!is.na(desvio_pct))
+  mutate(Clock = 100 * (clk_rel - 1), `Latência` = 100 * (lat_rel - 1)) |>
+  pivot_longer(c(Clock, `Latência`), names_to = "serie", values_to = "desvio_pct")
 fig_clock <- function() {
   ggplot(d_clk, aes(k, desvio_pct, colour = serie)) +
     geom_hline(yintercept = 0, linewidth = 0.3, colour = "grey60") +
-    geom_line(linewidth = 0.5) +
-    facet_wrap(~rotulo_cfg, ncol = 4) +
+    geom_line(linewidth = 0.45, alpha = 0.9) +
+    facet_wrap(~rotulo_cfg, ncol = 4, scales = "free_y") +
     scale_colour_manual(values = c(Clock = "grey25", `Latência` = VERMELHO),
-                        labels = c(Clock = "Período do clock do MCU (trecho de ciclos fixos)",
-                                   `Latência` = "Latência do Decaps")) +
-    labs(title = paste("Bateria", ult, "· média móvel de 15 operações"),
-         x = "Operação dentro do bloco", y = "Desvio da mediana do bloco (%)")
+                        labels = c(Clock = "Período do OSC20M (via id_ref_ms)",
+                                   `Latência` = "Latência do Decaps (PA0)")) +
+    labs(title = "Campanha principal (8871) · deriva térmica do RC interno vs. latência",
+         x = "Repetição em Decaps (blocos sorteados concatenados)", y = "Desvio da mediana (%)")
 }
 mostrar(salvar_diag(fig_clock(), file.path(DIAG_DIR, "clock_vs_latencia.png"),
                     larg = 11, alt = 5, legenda = "top"))

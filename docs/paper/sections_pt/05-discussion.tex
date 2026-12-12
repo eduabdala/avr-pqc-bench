@@ -8,7 +8,7 @@ potência total da placa varia muito pouco ($\approx 186$~mW vs.\ $182$~mW em
 \emph{polling}), encurtar ciclos reduz a energia na mesma proporção
 ($R^2 > 0{,}99999$). Escrever rotinas críticas em assembly AVR corta latência e
 energia pela metade ($1{,}82$--$2{,}66\times$, com ajuda do Ascon-Hash no
-CTRU-Light), e compilar com \texttt{$-$Os} libera $5{,}7$--$10{,}7$~KB de Flash
+CTRU-Light), e compilar com \texttt{$-$Os} libera $5{,}3$--$16{,}2$~KB de Flash
 por menos de 7\% de perda de velocidade.
 
 O custo da migração concentra-se em memória e tamanho de mensagens. Auditar
@@ -17,7 +17,7 @@ para um RTOS ou pilha TLS sem reuso explícito de buffers. O CTRU-Light preserva
 735--775~B livres em \texttt{asm}, conclui o handshake $3{,}5\times$ mais rápido
 com $3{,}5\times$ menos energia e reduz chaves públicas (640~B vs.\ 800~B), mas
 o Kyber-512 mantém padronização FIPS~203, segredo de 256~bits e menor Flash em
-\texttt{asm $-$Os} ($13{,}98$~KB vs.\ $19{,}20$~KB). Além disso, como a rejeição
+\texttt{asm $-$Os} ($14{,}30$~KB vs.\ $19{,}31$~KB). Além disso, como a rejeição
 SHAKE-128 do Kyber-512 depende estritamente da semente pública $\rho$, os raros
 atrasos de $+6{,}7$--$12$~ms não vazam segredos, ao passo que o surto de
 $\approx 38{,}9$~mA na UART pós-\textsf{KeyGen} reforça que o custo de rádio

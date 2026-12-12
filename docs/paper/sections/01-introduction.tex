@@ -26,7 +26,7 @@ classical ECDH P-256 on 8-bit hardware, even outpacing published AVR Curve25519
 assembly cycle counts. Second, because full-board power varies little across
 algorithms ($\approx 186$~mW), race-to-sleep holds strictly: AVR assembly
 roughly halves both latency and energy, while \texttt{$-$Os} trades under 7\%
-in speed to save up to 21.6~KB of Flash. Third, combining static \texttt{.bss}
+in speed to save up to 16.2~KB of Flash. Third, combining static \texttt{.bss}
 allocations with dynamic stack peaks reveals that Kyber-512 leaves as little as
 176~B of SRAM free, shifting the true deployment bottleneck from CPU cycles to
 RAM headroom.

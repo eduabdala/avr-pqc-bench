@@ -5,7 +5,7 @@ até 111$\times$ mais econômico que o ECDH clássico (secp256r1) no ATmega4809 
 20~MHz. Como a potência da placa permanece quase invariante ($\approx 186$~mW),
 o princípio \emph{race-to-sleep} indica combinar sempre assembly AVR com
 \texttt{$-$Os}, cortando o gasto de bateria pela metade enquanto economiza até
-21{,}6~KB de Flash com perda $<7\%$ de desempenho. Entre os candidatos, o
+16{,}2~KB de Flash com perda $<7\%$ de desempenho. Entre os candidatos, o
 \textbf{CTRU-Light} destaca-se quando autonomia e folga de SRAM predominam
 (45~mJ/handshake, 735--775~B livres em \texttt{asm}), enquanto o
 \textbf{Kyber-512 (ML-KEM)} impõe-se quando conformidade FIPS~203 ou segredo de

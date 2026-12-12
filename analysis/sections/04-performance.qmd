@@ -182,13 +182,13 @@ kem_micro <- df |>
   mutate(
     passo_ms = case_when(
       alg == "CTRU-Light" ~ 0.01,
-      alg == "Kyber-512" ~ 0.02,
-      TRUE ~ 0.35
+      alg == "Kyber-512" ~ 0.025,
+      TRUE ~ 0.80
     ),
     amp_us = round((max(t_exec_ms) - min(t_exec_ms)) * 1000),
     sub_rot = if_else(
       alg == "ECDH",
-      paste0("\u0394 = ", br(max(t_exec_ms) - min(t_exec_ms), 2), " ms (passo 0,35 ms)"),
+      paste0("\u0394 = ", br(max(t_exec_ms) - min(t_exec_ms), 2), " ms (passo 0,80 ms)"),
       paste0("\u0394 = ", amp_us, " \u00b5s (passo ", round(passo_ms * 1000), " \u00b5s)")
     ),
     painel = paste0(alg, " \u00b7 ", op, "\n", sub_rot)
@@ -263,38 +263,28 @@ mostrar(salvar(fig_histograma, "histogram_latency", alt = 3.9,
                slide = "slide_histogram_latency.png", slide_larg = 13, slide_alt = 7))
 ```
 
-A figura abaixo investiga a **bimodalidade** observada nas campanhas `#18` e
-`#19` ($N = 300$ execuções acumuladas em `asm -O3`), reunindo ambos os modos no
-mesmo painel (com um corte `//` comprimindo a faixa vazia intermediária) e
-revelando duas causas completamente distintas, confirmadas no código-fonte:
+A figura abaixo contrasta a cauda de distribuição nas **duas campanhas
+validadas do osciloscópio MSO-X~3014T (`8871` + `1170`, `asm -O3`)**:
 
-- **CTRU-Light (`+10,07 ms` em `KeyGen` e `Encaps`):** contrariamente à hipótese
-  inicial de *rejection sampling* (que sequer existe em `crypto_kem_enc()`), a
-  inspeção de `src/firmware/pqc/ctru-light/asm/randombytes.c` mostrou que o
-  salto era causado pelo PRNG `surf()` do *vendor* com *buffer* de 64 bytes
-  rodando **dentro** da janela `PA0`. Como cada rodada `K + E` consome
-  $32 + 16 = 48$ bytes, `randombytes_regen()` disparava em ciclo exato de 4
-  rodadas (**50%** no `KeyGen` e **25%** no `Encaps`). Com a migração para o
-  *pool* externo (`rng_glue.c`), **esse segundo modo artificial é eliminado na
-  Fase 4**.
-- **Kyber-512 (`+6,7 ms` em `asm`):** bimodalidade **intrínseca ao algoritmo**
-  (*rejection sampling* no XOF `SHAKE-128` durante `matacc.c`, quando a
-  geração da matriz pública $A$ exige uma permutação extra de `KeccakP_1600`,
-  afetando `KeyGen`, `Encaps` e `Decaps` da mesma rodada simultaneamente).
+- **CTRU-Light ($N = 50$ por operação):** após remover o PRNG interno
+  (`rng_glue.c`), **100% das execuções formam um único pico estreito**
+  (`Δ = 62–67 µs`), comprovando que a antiga bimodalidade de +10 ms não era
+  propriedade do algoritmo.
+- **Kyber-512 ($N = 30$ por operação):** exibe **bimodalidade intrínseca real**
+  ($2/30 = 6{,}7\%$ em `asm -O3`, com corte `//` resumindo o intervalo vazio
+  de $+6{,}9$~ms), causada pelo *squeeze* extra do `SHAKE-128` em `matacc.c`.
 
 ```{r bimodalidade}
-# Combina as duas coletas completas de LA com N = 150 (total N = 300 por operação PQC)
-exps_la_n150 <- c("exp_20261112_231454_bench_all_8891",
-                  "exp_20261113_051000_bench_all_8891")
-
+# Usa exclusivamente as campanhas validadas do osciloscópio (8871 + 1170)
 bim <- df_hist |>
-  filter(experiment %in% exps_la_n150,
-         !is.na(t_la_ms),
+  filter(str_detect(experiment, "085810_final.*8871|142208_pilot.*1170"),
+         !coalesce(as.logical(is_warmup), FALSE),
+         !is.na(t_osc_ms),
          variant == "asm", optimization == "-O3",
          algorithm %in% c("ctru-light", "kyber512"),
          operation %in% c("keygen", "encaps")) |>
   mutate(
-    t_exec_ms = t_la_ms,
+    t_exec_ms = t_osc_ms,
     alg = fct_recode(factor(algorithm), !!!setNames(names(LABEL), LABEL)) |>
       fct_relevel(c("CTRU-Light", "Kyber-512")),
     op = fct_recode(factor(operation), !!!setNames(names(OP_ROTULO), OP_ROTULO)) |>
@@ -307,7 +297,7 @@ bim <- df_hist |>
   arrange(t_exec_ms, .by_group = TRUE) |>
   mutate(
     n_tot = n(),
-    passo_ms = if_else(alg == "CTRU-Light", 0.01, 0.02),
+    passo_ms = if_else(alg == "CTRU-Light", 0.01, 0.025),
     salto = t_exec_ms - lag(t_exec_ms, default = first(t_exec_ms)),
     corte = if (max(salto) > 2) t_exec_ms[which.max(salto)] else Inf,
     grupo = if_else(t_exec_ms < corte, "a", "b")
@@ -321,16 +311,19 @@ grupos <- bim |>
             .groups = "drop") |>
   mutate(pct = 100 * n / n_tot)
 
-# Comprime o intervalo vazio entre o modo A e o modo B em cada painel para exibir
-# os bins de 10-20 µs e os dois picos no mesmo gráfico (corte // no eixo X).
 desloc_painel <- grupos |>
   select(painel, alg, passo_ms, grupo, lo, hi, med) |>
-  pivot_wider(names_from = grupo, values_from = c(lo, hi, med)) |>
+  pivot_wider(names_from = grupo, values_from = c(lo, hi, med))
+if (!"lo_b" %in% names(desloc_painel)) {
+  desloc_painel <- desloc_painel |> mutate(lo_b = NA_real_, hi_b = NA_real_, med_b = NA_real_)
+}
+desloc_painel <- desloc_painel |>
   mutate(
+    has_b = !is.na(lo_b),
     gap = 1.5 * passo_ms,
-    desloc = (lo_b - hi_a) - gap,
-    x_corte = hi_a + 0.5 * gap,
-    delta = med_b - med_a
+    desloc = if_else(has_b, (lo_b - hi_a) - gap, 0),
+    x_corte = if_else(has_b, hi_a + 0.5 * gap, NA_real_),
+    delta = if_else(has_b, med_b - med_a, NA_real_)
   )
 
 bim_proj <- bim |>
@@ -352,33 +345,35 @@ barras_bim <- bim_proj |>
   filter(y > 0)
 
 kde_bim <- bim_proj |>
-  left_join(desloc_painel |> select(painel, x_corte), by = "painel") |>
+  left_join(desloc_painel |> select(painel, has_b, x_corte), by = "painel") |>
+  filter(n() >= 2, .by = c(painel, grupo)) |>
   group_by(painel, alg, grupo, passo_ms) |>
   reframe({
     w <- first(passo_ms)
     n_g <- n()
     xc <- first(x_corte)
+    hb <- first(has_b)
     bw <- max(sd(x_plot) * 0.8, w * 1.1)
     d <- density(x_plot, bw = bw, n = 256,
                  from = min(x_plot) - 2.5 * w, to = max(x_plot) + 2.5 * w)
-    tibble(x = d$x, y = d$y * n_g * w, xc = xc)
+    tibble(x = d$x, y = d$y * n_g * w, xc = xc, hb = hb)
   }) |>
-  filter((grupo == "a" & x <= xc) | (grupo == "b" & x >= xc))
+  filter(!hb | (grupo == "a" & x <= xc) | (grupo == "b" & x >= xc))
 
-# Ticks reais em ms para cada lado do corte //
 ticks_bim <- grupos |>
   left_join(desloc_painel |> select(painel, desloc), by = "painel") |>
   group_by(painel, grupo) |>
   reframe({
     vals <- if (cur_group()$grupo == "a") {
-      unique(round(c(lo, med), 2))
+      unique(round(c(lo, hi), 2))
     } else {
-      unique(round(c(med, hi), 2))
+      unique(round(med, 2))
     }
     tibble(x_real = vals,
            x_plot = if (cur_group()$grupo == "a") vals else vals - first(desloc),
            rot = br(vals, 2))
-  })
+  }) |>
+  distinct(painel, rot, .keep_all = TRUE)
 grupos
 
 fig_bimodalidade <- function() {
@@ -388,6 +383,7 @@ fig_bimodalidade <- function() {
   ) |> summarise(ymax = max(ym), .by = painel)
 
   corte_df <- desloc_painel |>
+    filter(has_b) |>
     left_join(ymax_p, by = "painel") |>
     mutate(
       delta_str = if (modo_tikz()) sub(",", "{,}", br(delta, 2)) else br(delta, 2),
@@ -395,21 +391,18 @@ fig_bimodalidade <- function() {
     )
 
   med_df <- grupos |>
-    left_join(desloc_painel |> select(painel, desloc), by = "painel") |>
+    left_join(desloc_painel |> select(painel, desloc, has_b), by = "painel") |>
     left_join(ymax_p, by = "painel") |>
     mutate(
       x_plot = if_else(grupo == "a", med, med - desloc),
       rot_modo = case_when(
-        alg == "CTRU-Light" & grupo == "a" ~ "sem regen PRNG",
-        alg == "CTRU-Light" & grupo == "b" ~ "regen PRNG (+10 ms)",
+        alg == "CTRU-Light" ~ "unimodal (RNG externo)",
         grupo == "a" ~ "principal",
-        TRUE ~ "squeeze extra"
+        TRUE ~ "squeeze SHAKE-128"
       ),
-      texto = paste0(rot_modo, "\n", br(pct, 1), tx("\\%", "%"), " (n=", n, ")"),
-      hj = if_else(grupo == "a", 1.05, -0.05)
+      texto = paste0(rot_modo, "\n", br(pct, 1), tx("\\%", "%"), " (n=", n, ")")
     )
 
-  # Faceta com eixo X independente; mapeamos os rótulos reais por painel
   p <- ggplot() +
     geom_rect(data = barras_bim,
               aes(xmin = xmin, xmax = xmax, ymin = 0, ymax = y, fill = alg),
@@ -433,13 +426,13 @@ fig_bimodalidade <- function() {
     scale_x_continuous(
       breaks = ticks_bim$x_plot,
       labels = ticks_bim$rot,
-      expand = expansion(mult = c(0.10, 0.10))
+      expand = expansion(mult = c(0.12, 0.12))
     ) +
-    scale_y_continuous(limits = c(0, NA), expand = expansion(mult = c(0, 0.28))) +
+    scale_y_continuous(limits = c(0, NA), expand = expansion(mult = c(0, 0.30))) +
     labs(
-      x = tx("Latência no pino PA0 (ms --- corte // comprime o intervalo vazio; bins de 10 $\\mu$s / 20 $\\mu$s)",
-             "Latência no pino PA0 (ms — corte // comprime o intervalo vazio; bins de 10 µs / 20 µs)"),
-      y = "Execuções por intervalo (histograma + KDE, N = 300)"
+      x = tx("Latência no pino PA0 (ms --- campanhas validadas MSO-X 3014T; corte // comprime intervalo vazio)",
+             "Latência no pino PA0 (ms — campanhas validadas MSO-X 3014T; corte // comprime intervalo vazio)"),
+      y = "Execuções por intervalo (8871 + 1170)"
     )
   p
 }

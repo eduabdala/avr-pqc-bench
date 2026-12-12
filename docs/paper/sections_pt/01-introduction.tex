@@ -25,7 +25,7 @@ mais econômica em energia que o ECDH P-256 em 8~bits, batendo inclusive os
 ciclos publicados para Curve25519 em assembly AVR. Segundo, como a potência
 ativa da placa varia pouco ($\approx 186$~mW), vale o princípio
 \emph{race-to-sleep}: assembly reduz latência e energia pela metade, enquanto
-\texttt{$-$Os} economiza até 21{,}6~KB de Flash perdendo menos de 7\% em
+\texttt{$-$Os} economiza até 16{,}2~KB de Flash perdendo menos de 7\% em
 velocidade. Terceiro, somar a seção estática \texttt{.bss} ao pico dinâmico de
 pilha mostra o Kyber-512 deixando apenas 176~B de SRAM livres, deslocando o
 gargalo de implantação da CPU para a RAM.

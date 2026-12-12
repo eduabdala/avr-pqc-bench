@@ -8,7 +8,7 @@ multiply-accumulates, whereas NTT polynomial arithmetic works on compact
 primitives ($\approx 186$~mW vs.\ $182$~mW polling), reducing cycle count cuts
 energy linearly ($R^2 > 0.99999$). Writing critical routines in AVR assembly
 halves both latency and energy ($1.82$--$2.66\times$, aided by Ascon-Hash in
-CTRU-Light), and compiling with \texttt{$-$Os} saves $5.7$--$10.7$~KB of Flash
+CTRU-Light), and compiling with \texttt{$-$Os} saves $5.3$--$16.2$~KB of Flash
 for under 7\% speed loss.
 
 The cost of PQC migration moves cleanly into memory and packet size. Auditing
@@ -18,7 +18,7 @@ explicit buffer reuse. CTRU-Light leaves 735--775~B free in \texttt{asm} and
 completes handshakes $3.5\times$ faster with $3.5\times$ less energy and
 smaller keys (640~B vs.\ 800~B $pk$), though Kyber-512 retains FIPS~203
 standardization, a 256-bit secret, and smaller \texttt{asm $-$Os} Flash
-($13.98$~KB vs.\ $19.20$~KB). Furthermore, because Kyber-512's SHAKE-128
+($14.30$~KB vs.\ $19.31$~KB). Furthermore, because Kyber-512's SHAKE-128
 rejection loop operates strictly on public seed $\rho$, its rare $+6.7$--$12$~ms
 outliers do not leak secret keys, while the $\approx 38.9$~mA UART TX surge
 after \textsf{KeyGen} underscores that radio packet energy for 512--800~B

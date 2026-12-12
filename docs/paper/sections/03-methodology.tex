@@ -65,8 +65,7 @@ Following Raj Jain's methodology~\citep{jain1991} and parsimonious time-energy
 DoE~\citep{millani2017}, we use a randomized-block full factorial design
 generated with \texttt{pyDOE3}~\citep{pydoe3}: 3 algorithms (Kyber-512,
 CTRU-Light, ECDH P-256) $\times$ 2 implementations (\texttt{ref}, \texttt{asm})
-$\times$ 2 compiler flags (\texttt{$-$O3}, \texttt{$-$Os}; plus a complementary
-\texttt{$-$O0} build check) $\times$ 3 KEM phases, with $B = 3$ randomized
+$\times$ 2 compiler flags (\texttt{$-$O3}, \texttt{$-$Os}) $\times$ 3 KEM phases, with $B = 3$ randomized
 Flash blocks per build (36 blocks total). Each block logs 2 warm-up rounds
 (retained raw, excluded in analysis) and 10 measured rounds ($N = 30$ target),
 followed by balanced shuffled \textsf{MsgCrypt} payloads ($\{16, 32, 64\}$~B of

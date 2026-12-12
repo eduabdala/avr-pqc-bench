@@ -64,8 +64,7 @@ Seguindo a metodologia de Raj Jain~\citep{jain1991} e princípios parcimoniosos 
 tempo e energia~\citep{millani2017}, adotamos um projeto fatorial completo em
 blocos aleatorizados gerado em \texttt{pyDOE3}~\citep{pydoe3}: 3 algoritmos
 (Kyber-512, CTRU-Light, ECDH P-256) $\times$ 2 implementações (\texttt{ref},
-\texttt{asm}) $\times$ 2 flags (\texttt{$-$O3}, \texttt{$-$Os}; além de um teste
-complementar em \texttt{$-$O0}) $\times$ 3 fases KEM, em $B = 3$ blocos de Flash
+\texttt{asm}) $\times$ 2 flags (\texttt{$-$O3}, \texttt{$-$Os}) $\times$ 3 fases KEM, em $B = 3$ blocos de Flash
 sorteados (36 blocos no total). Cada bloco traz 2 rodadas de aquecimento
 (armazenadas nos dados brutos e excluídas da estatística) seguidas de 10 rodadas
 medidas (meta $N = 30$), encerrando com cargas balanceadas e aleatorizadas de

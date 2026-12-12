@@ -1,13 +1,10 @@
-## 10. Experimento complementar sem otimização (`-O0`)
+## 10. Disponibilidade da otimização `-O0` (escopo não executado)
 
-Com `-O0`, três das seis combinações algoritmo × implementação não compilam:
-o Kyber-512 e o CTRU-Light `ref` passam dos 48 KB de Flash, e o *assembly*
-embutido do micro-ecc (ECDH `asm`) exige o registrador `Y`, que em `-O0` fica
-reservado como *frame pointer*. Por isso `-O0` não entra no fatorial das
-seções 7 e 8. Ele é medido numa campanha à parte
-(`snakemake -j1 experiment_O0`), com as configurações que compilam em `-O0` e
-`-O3` sorteadas em blocos na mesma sessão. A razão `-O0`/`-O3` usa o mesmo
-teste de Welch sobre $\log T$ da seção 7.
+Embora o *harness* preveja a regra auxiliar `experiment_O0`, **nenhuma coleta
+com `-O0` foi executada nas campanhas arquivadas** em `data/experiments/`,
+permanecendo a avaliação experimental restrita às flags de implantação
+`-O3` e `-Os` (Seções 4–9 e 11). O bloco abaixo apenas registra a tabela
+`O0_viabilidade.csv` vazia/nula esperada pelos alvos do `analysis/Snakefile`.
 
 ```{r O0-viabilidade}
 bf_o0 <- read_csv(file.path(DIRS$out, "build_failures.csv"),
@@ -27,9 +24,9 @@ viab_o0 <- viab_o0 |>
     algoritmo = LABEL[algorithm], variante = variant,
     situacao_O0 = case_when(!is.na(`flash_b-O0`) ~ "compila",
                             !is.na(reason) ~ reason,
-                            TRUE ~ "sem campanha -O0"),
-    flash_kb_O0 = round(`flash_b-O0` / 1024, 1),
-    flash_kb_O3 = round(`flash_b-O3` / 1024, 1)
+                            TRUE ~ "não coletada"),
+    flash_kb_O0 = round(`flash_b-O0` / 1024, 2),
+    flash_kb_O3 = round(`flash_b-O3` / 1024, 2)
   )
 write_csv(viab_o0, file.path(DIRS$out, "O0_viabilidade.csv"), na = "")
 viab_o0
@@ -39,7 +36,7 @@ viab_o0
 o0 <- ler("bench_O0_tidy.csv")
 tem_o0 <- nrow(o0) > 0 && all(c("-O0", "-O3") %in% o0$optimization)
 if (!tem_o0) {
-  cat("Ainda não há campanha -O0 com controles -O3 em data/experiments/.\n")
+  cat("Escopo experimental limitado a -O3 e -Os (sem campanha -O0 em data/experiments/).\n")
 } else {
   razao_o0 <- o0 |>
     filter(operation != "msgcrypt") |>

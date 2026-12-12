@@ -8,10 +8,10 @@ calibrado para *offset* diferencial $\Delta V_{\text{off}}$):
 
 | Campanha | Fase | Blocos | Configs | Obs. medidas | Obs. com `energy_uj` | Papel na análise |
 | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
-| `exp_20261204_083155_..._1287` | `final` | 1 / 36 | 1 / 12 | 60 | 33 | Descartada (interrompida no bloco 1) |
 | `exp_20261204_085810_..._8871` | `final` | 33 / 36 | 12 / 12 | 1.980 | 1.930 | **Campanha principal de energia** |
-| `exp_20261204_122739_..._7994` | `final` | 12 / 36 | 10 / 12 | 720 | 700 | Parcial (faltam 2 configs) |
-| `exp_20261204_142208_..._1170` | `pilot` | 25 / 36 | 12 / 12 | 1.500 | 1.432 | **Verificação de reprodutibilidade** |
+| `exp_20261204_142208_..._1170` | `pilot` | 25 / 36 | 12 / 12 | 1.500 | 1.432 | **Validação cruzada / reprodutibilidade** |
+
+*(Observação: outras duas coletas iniciadas no mesmo dia — `1287` [1/36 blocos] e `7994` [12/36 blocos, 10/12 configs] — foram interrompidas antes de completar a matriz de 12 configurações e ficam fora das estimativas.)*
 
 ```{r energia-prep}
 # Seleciona a campanha principal de energia (df atual se já tiver energy_uj, senão 8871)
@@ -364,7 +364,9 @@ if (TEM_ENERGIA && nrow(bsizes) > 0 && exists("handshake_tab")) {
 
   pareto_df <- handshake_tab |>
     filter(ops_medidas == 3L) |>
-    left_join(bsizes |> select(algorithm, variant, optimization, flash_kb, static_sram_b),
+    left_join(bsizes |> select(algorithm, variant, optimization, static_sram_b),
+              by = c("algorithm", "variant", "optimization")) |>
+    left_join(flash |> select(algorithm, variant, optimization, flash_kb),
               by = c("algorithm", "variant", "optimization")) |>
     left_join(stk_cfg, by = c("algorithm", "variant", "optimization")) |>
     mutate(

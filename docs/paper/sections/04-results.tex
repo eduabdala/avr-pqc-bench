@@ -162,9 +162,9 @@ stack, total occupancy hits \textbf{94.3--97.1\% of the 6~KB SRAM}, leaving just
 ($2,346$--$3,182$~B) with half the static footprint ($2,227$--$2,483$~B),
 peaking at \textbf{87.4--90.1\%} (leaving 607--775~B free; 735--775~B in
 \texttt{asm}), while ECDH stays under 20\%. In Flash (Table~\ref{tab:res}),
-reference C builds under \texttt{$-$O3} crowd the 48~KB roof ($44.3$--$44.7$~KB,
-overflowing under \texttt{$-$O0}), whereas \texttt{asm $-$Os} compresses
-binaries to $13.98$~KB (Kyber-512), $19.20$~KB (CTRU-Light), and $8.76$~KB
+reference C builds under \texttt{$-$O3} crowd the 48~KB roof ($44.57$--$45.18$~KB
+flashed, leaving only $6$--$7\%$ free), whereas \texttt{asm $-$Os} compresses
+binaries to $14.30$~KB (Kyber-512), $19.31$~KB (CTRU-Light), and $9.00$~KB
 (ECDH).
 
 \begin{figure}[t]
