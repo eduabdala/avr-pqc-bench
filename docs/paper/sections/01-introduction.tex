@@ -1,32 +1,32 @@
 \section{Introduction}
 \label{sec:intro}
-The standardization of ML-KEM in NIST FIPS~203~\citep{fips203} accelerates the
-shift toward post-quantum cryptography (PQC), yet long-lived telemetry, smart
-metering, and industrial nodes still rely heavily on 8-bit microcontrollers that
-are costly to replace in the field. With only a few kilobytes of SRAM, no
-hardware divider, and strict energy budgets, deploying lattice-based key
-exchange on these legacy targets raises an empirical question: where do runtime,
-battery, and memory limits actually break?
 
-We answer this question on physical hardware using a Microchip ATmega4809
-(Arduino Nano Every: 20~MHz, 6~KB SRAM, 48~KB Flash). We benchmark two
-128-bit-security KEMs---Kyber-512~\citep{fips203} and
-CTRU-Light~\citep{ctrulight2026}, an NTRU-style scheme designed for 8-bit
-AVR---against a classical ECDH (secp256r1) baseline~\citep{microecc}. Unlike
-cycle-simulator estimates or host-side UART timers that conflate serial byte
-transfers with computation, our testbed captures bare-metal GPIO execution
-windows and high-side shunt current simultaneously on a three-channel Keysight
-MSO-X~3014T oscilloscope powered from an isolated battery rail.
+NIST FIPS~203~\citep{fips203} standardized ML-KEM and accelerated the Web's
+migration to post-quantum cryptography (PQC), yet engineers and benchmarks
+target 32- and 64-bit CPUs. Industrial telemetry networks, smart meters, and
+field sensors still rely on legacy 8-bit microcontrollers that are costly to
+replace. With a few kilobytes of SRAM, no hardware divider, and strict battery
+budgets, these nodes pose a direct empirical question: where do runtime,
+energy, and memory limits break when an 8-bit core runs post-quantum key
+exchange?
 
-Through a randomized-block factorial experiment~\citep{jain1991} spanning
-algorithm, C reference vs.\ AVR assembly, \texttt{$-$O3} vs.\ \texttt{$-$Os}
-flags, and protocol phase, we uncover three practical results. First, lattice
-PQC is 10--133$\times$ faster and up to 111$\times$ more energy-efficient than
-classical ECDH P-256 on 8-bit hardware, even outpacing published AVR Curve25519
-assembly cycle counts. Second, because full-board power varies little across
-algorithms ($\approx 186$~mW), race-to-sleep holds strictly: AVR assembly
-roughly halves both latency and energy, while \texttt{$-$Os} trades under 7\%
-in speed to save up to 16.2~KB of Flash. Third, combining static \texttt{.bss}
-allocations with dynamic stack peaks reveals that Kyber-512 leaves as little as
-176~B of SRAM free, shifting the true deployment bottleneck from CPU cycles to
-RAM headroom.
+We answer that question by measuring physical hardware on a Microchip
+ATmega4809 (Arduino Nano Every, running at 20~MHz with 6~KB SRAM and 48~KB
+Flash). We evaluate two 128-bit-security KEMs---NIST-standardized
+Kyber-512~\citep{fips203} and AVR-oriented CTRU-Light~\citep{ctrulight2026}---against
+a classical ECDH P-256 baseline~\citep{microecc}. Cycle simulators and
+host-side serial timers blend communication overhead into cryptographic cost;
+our testbed isolates each primitive on a dedicated GPIO pin while a Keysight
+MSO-X~3014T oscilloscope records voltage and shunt current from an isolated
+battery rail.
+
+A randomized-block full factorial experiment~\citep{jain1991} spanning
+algorithm, C versus AVR assembly, compiler flag, and protocol phase yields
+three findings. First, lattice KEMs beat classical ECDH by one to two orders
+of magnitude in speed and energy, outpacing even published cycle counts for AVR
+Curve25519 assembly. Second, because active board power remains nearly flat
+across primitives, race-to-sleep holds: hand-tuned assembly halves both latency
+and battery draw, and \texttt{$-$Os} reclaims tens of kilobytes of Flash for a
+minor speed cost. Third, summing static buffers and dynamic stack watermarks
+shifts the bottleneck from CPU cycles to RAM headroom, with Kyber-512 filling
+nearly all 6~KB of ATmega4809 SRAM.

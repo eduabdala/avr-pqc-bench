@@ -119,6 +119,21 @@ fmt_num <- function(x, nd = 1, lang = "pt") {
 rotulo_lang <- function(nd = 0, sufixo = "", lang = "pt") {
   if (identical(lang, "en")) rotulo_en(nd, sufixo) else rotulo_br(nd, sufixo)
 }
+rotulo_auto <- function(sufixo = "", lang = "pt", min_nd = 0, max_nd = 4) {
+  function(x) {
+    ok <- x[is.finite(x)]
+    if (length(ok) >= 2 && length(unique(ok)) >= 2) {
+      d <- min(diff(sort(unique(ok))))
+      nd <- if (d > 0) max(min_nd, min(max_nd, ceiling(-log10(d) + 1e-9))) else min_nd
+      while (nd < max_nd && length(unique(fmt_num(ok, nd, lang))) < length(unique(ok))) {
+        nd <- nd + 1
+      }
+    } else {
+      nd <- max(min_nd, 2)
+    }
+    ifelse(is.na(x), NA, paste0(fmt_num(x, nd, lang), sufixo))
+  }
+}
 
 # ---- Tema ----------------------------------------------------------------------
 theme_artigo <- function(base_size = 8, base_family = "") {
@@ -146,26 +161,45 @@ theme_artigo <- function(base_size = 8, base_family = "") {
     )
 }
 
+theme_slide <- function(base_size = 15, base_family = "") {
+  theme_artigo(base_size = base_size, base_family = base_family) +
+    theme(
+      panel.grid.major = element_line(linewidth = 0.45, colour = "grey90"),
+      panel.border = element_rect(linewidth = 0.85, colour = "grey25"),
+      axis.ticks = element_line(linewidth = 0.75, colour = "grey25"),
+      axis.title = element_text(face = "bold", colour = "grey10"),
+      axis.text = element_text(colour = "grey10"),
+      strip.text = element_text(face = "bold", size = rel(1.0), hjust = 0,
+                                margin = margin(2, 0, 4, 0)),
+      legend.text = element_text(size = rel(0.95)),
+      legend.key.size = unit(base_size * 1.15, "pt"),
+      plot.title = element_text(face = "bold", size = rel(1.08)),
+      plot.margin = margin(4, 8, 4, 4)
+    )
+}
+
 .aplicar <- function(p, t) if (inherits(p, "patchwork")) p & t else p + t
 
 # Escreve a figura em todos os destinos.
-#   fazer        função sem argumentos que devolve o ggplot/patchwork
+#   fazer        função sem argumentos que devolve o ggplot/patchwork do artigo
 #   nome         nome base dos arquivos (sem extensão)
 #   larg, alt    tamanho no artigo, em polegadas
 #   ajuste       theme() aplicado depois do tema base (posição de legenda etc.)
 #   slide        nome do PNG em data/results/figures/slides/ (NULL = sem versão de slide)
+#   slide_fazer  função específica para o slide (opcional; se NULL, reutiliza fazer)
+#   slide_ajuste theme() específico para o slide (opcional; se NULL, reutiliza ajuste)
 #   slide_larg, slide_alt, slide_corpo   tamanho e corpo da versão de slide
 #   tikz         FALSE para figuras sem versão LaTeX (só PNG/PDF via ragg/cairo)
 salvar <- function(fazer, nome, larg = TEXTW_IN, alt = 2.5, ajuste = theme(),
-                   slide = NULL, slide_larg = 10, slide_alt = 5, slide_corpo = 15,
+                   slide = NULL, slide_fazer = NULL, slide_ajuste = NULL,
+                   slide_larg = 6.8, slide_alt = 4.4, slide_corpo = 15,
                    tikz = TRUE, dirs = DIRS) {
   fonte_texto <- getOption("cmp223.fonte_texto", "serif")
   fonte_slide <- getOption("cmp223.fonte_slide", "sans")
   base <- file.path(dirs$fig, nome)
 
-  # Monta e desenha no dispositivo já aberto. O modo fica ligado durante o
-  # print() porque os rótulos de escala só são calculados na hora de desenhar.
-  desenhar <- function(tikz_mode, corpo, familia) {
+  desenhar <- function(tikz_mode, corpo, familia, fn_plot = fazer,
+                       tema_fn = theme_artigo, extra = ajuste) {
     .modo$tikz <- tikz_mode
     .modo$corpo <- corpo
     ggplot2::update_geom_defaults("text", list(family = familia))
@@ -175,7 +209,7 @@ salvar <- function(fazer, nome, larg = TEXTW_IN, alt = 2.5, ajuste = theme(),
       .modo$tikz <- FALSE
       .modo$corpo <- 8
     })
-    print(.aplicar(fazer(), theme_artigo(corpo, familia) + ajuste))
+    print(.aplicar(fn_plot(), tema_fn(corpo, familia) + extra))
   }
 
   if (tikz) {
@@ -193,9 +227,12 @@ salvar <- function(fazer, nome, larg = TEXTW_IN, alt = 2.5, ajuste = theme(),
   desenhar(FALSE, 8, fonte_texto)
 
   if (!is.null(slide)) {
+    fn_s <- if (is.null(slide_fazer)) fazer else slide_fazer
+    aj_s <- if (is.null(slide_ajuste)) ajuste else slide_ajuste
     ragg::agg_png(file.path(dirs$slide, slide), width = slide_larg, height = slide_alt,
-                  units = "in", res = 200)
-    desenhar(FALSE, slide_corpo, fonte_slide)
+                  units = "in", res = 220)
+    desenhar(FALSE, slide_corpo, fonte_slide, fn_plot = fn_s,
+             tema_fn = theme_slide, extra = aj_s)
   }
   invisible(paste0(base, ".png"))
 }
@@ -209,7 +246,7 @@ versao_slide <- function(fazer, corpo = 15, ajuste = theme()) {
     ggplot2::update_geom_defaults("text", list(family = ""))
     .modo$corpo <- 8
   })
-  .aplicar(fazer(), theme_artigo(corpo, familia) + ajuste)
+  .aplicar(fazer(), theme_slide(corpo, familia) + ajuste)
 }
 
 # Compila a versão avulsa (standAlone) do mesmo gráfico em PDF.

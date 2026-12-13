@@ -1,9 +1,9 @@
 \section{Reprodutibilidade}
 \label{app:repro}
-Todo o código, formas de onda/CSVs brutos, cadernos e manuscritos (EN/PT) estão
-em \url{https://github.com/eduabdala/avr-pqc-bench} e no pacote submetido. No
-ambiente \texttt{nix develop ./src --extra-experimental-features "nix-command
-flakes"}, execute \texttt{snakemake -j1} (firmwares, DoE, análise),
-\texttt{snakemake -j1 paper paper\_pt} e \texttt{snakemake -j1 slides}; os
-conjuntos arquivados trazem \texttt{SHA256SUMS} e
-\texttt{code/src\_snapshot.tar.gz}.
+
+Arquivamos fontes, dados brutos, formas de onda, cadernos de análise e
+manuscritos em \url{https://github.com/eduabdala/avr-pqc-bench} e no pacote
+submetido. O ambiente exato reproduz-se via container
+(\texttt{./docker/run.sh ci}) ou Nix (\texttt{nix develop ./src}) executando
+\texttt{snakemake -j1} para regerar estatísticas, tabelas, figuras, artigos e
+slides, conferidos pelos respectivos resumos \texttt{SHA256SUMS}.

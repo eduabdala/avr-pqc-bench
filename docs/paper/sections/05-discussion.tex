@@ -1,40 +1,53 @@
 \section{Discussion}
 \label{sec:disc}
-Lattice-based KEMs outperform classical ECC on the 8-bit ATmega4809 for a clear
-architectural reason: with only an $8\times 8$-bit hardware multiplier, 256-bit
-prime-field multiplication expands into hundreds of bytewise
-multiply-accumulates, whereas NTT polynomial arithmetic works on compact
-12--16-bit coefficients. Because total board power barely changes across
-primitives ($\approx 186$~mW vs.\ $182$~mW polling), reducing cycle count cuts
-energy linearly ($R^2 > 0.99999$). Writing critical routines in AVR assembly
-halves both latency and energy ($1.82$--$2.66\times$, aided by Ascon-Hash in
-CTRU-Light), and compiling with \texttt{$-$Os} saves $5.3$--$16.2$~KB of Flash
-for under 7\% speed loss.
 
-The cost of PQC migration moves cleanly into memory and packet size. Auditing
-static \texttt{.bss} together with stack peak reveals that Kyber-512 leaves as
-little as 176~B of RAM---leaving no space for an RTOS or full TLS stack without
-explicit buffer reuse. CTRU-Light leaves 735--775~B free in \texttt{asm} and
-completes handshakes $3.5\times$ faster with $3.5\times$ less energy and
-smaller keys (640~B vs.\ 800~B $pk$), though Kyber-512 retains FIPS~203
-standardization, a 256-bit secret, and smaller \texttt{asm $-$Os} Flash
-($14.30$~KB vs.\ $19.31$~KB). Furthermore, because Kyber-512's SHAKE-128
-rejection loop operates strictly on public seed $\rho$, its rare $+6.7$--$12$~ms
-outliers do not leak secret keys, while the $\approx 38.9$~mA UART TX surge
-after \textsf{KeyGen} underscores that radio packet energy for 512--800~B
-payloads matters alongside computation.
+Lattice KEMs dominate classical elliptic curves on the ATmega4809 because
+polynomial arithmetic matches an 8-bit datapath. With only an $8\times 8$-bit
+multiplier and no hardware divider, the AVRxt core expands 256-bit prime-field
+operations into long chains of bytewise multiply-accumulates and carries. By
+contrast, ring arithmetic with 12- to 16-bit coefficients fits narrow registers
+and exploits compact modular reductions such as K-RED in CTRU-Light.
+
+Flat active board power confirms that 8-bit battery optimization obeys
+race-to-sleep: cutting cycle counts cuts energy draw in lockstep. Hand-tuned
+AVR assembly halves both latency and energy, and production firmware should
+compile with \texttt{$-$Os} to reclaim 5 to 16~KB of Flash for less than a
+7\% runtime cost. Raw oscilloscope traces also show that UART transmission of
+640- to 800-byte public keys draws slightly higher instantaneous current than
+cryptography itself; low-power radio designs must therefore budget transmission
+alongside CPU work.
+
+Between the two lattice schemes, engineering trade-offs split cleanly across
+headroom and standardization. In assembly, CTRU-Light finishes a handshake 3.5
+times faster with 3.5 times less energy than Kyber-512, sends smaller keys and
+ciphertexts, and leaves over 700~bytes of SRAM free for application code.
+Kyber-512 offers NIST FIPS~203 interoperability, a 256-bit shared secret, and a
+smaller \texttt{$-$Os} Flash footprint, provided firmware reuses its static
+buffers within 6~KB of SRAM. Kyber-512's occasional longer runs stem solely
+from deterministic SHAKE-128 sampling of the public seed and leave secret keys
+unexposed.
 
 \subsection{Limitations and Threats to Validity}
-Five practical limits bound our findings: (1) three builds reached $N = 20$
-instead of $N = 30$ due to a late USBTMC timeout, handled cleanly by Type-II
-ANOVA ($n_{\text{req}} \le 4.44$) and confirmed across missing blocks in the
-follow-up campaign; (2) \textsf{ECDH ref Encaps} ($\approx 14$~s) hit the
-driver's fixed scope timeout, using UART latency ($<0.2\%$ overhead) and linear
-$E \sim T$ handshake estimates ($\approx 5.2$--$5.4$~J); (3) full-board 5~V
-measurement includes the SAMD11 bridge and active polling ($\approx 181.6$~mW),
-compressing $\Delta P$ without affecting race-to-sleep ordering, and showing
-two brief DC baseline bursts in Blocks~7 and~18; (4) a $1\%$ boost-rail droop in
-the follow-up session shifted energy by $-1.3\%$--$-2.0\%$, motivating dual
-$V_{S^+}/V_{S^-}$ sensing; and (5) hardware baselines used P-256 (supplemented
-by \citet{duell2015} X25519 cycles), XOR \textsf{MsgCrypt} rather than AEAD,
-and 20~MHz clocking (10/5~MHz prescalers await future campaigns).
+Five limits bound the scope of our measurements:
+\begin{enumerate}
+  \item \emph{Early termination of three blocks:} a USBTMC timeout stopped the
+        main campaign before block 34 of 36, leaving three builds with 20
+        repetitions instead of 30. Type-II ANOVA, our fourfold sampling margin,
+        and confirmation of the missing blocks in the follow-up session kept
+        all estimates unbiased.
+  \item \emph{Partial scope capture for reference ECDH:} reference C
+        encapsulation exceeded the fixed oscilloscope window, requiring host
+        serial timing (under 0.2\% overhead) and linear energy projection from
+        mean board power.
+  \item \emph{Full-board supply boundary:} 5~V rail sensing includes the
+        SAMD11 bridge and active serial loop, raising quiescent power while
+        preserving race-to-sleep rankings and multiplicative ratios; a robust
+        filter cleanly isolated two brief DC-rail baseline shifts.
+  \item \emph{Confounded hash replacement in CTRU-Light:} in the upstream
+        artifact, switching from C reference to assembly simultaneously changes
+        instruction tuning and replaces SHA-3 with Ascon-Hash.
+  \item \emph{Clock frequency and symmetric cipher scope:} all oscilloscope
+        runs executed at 20~MHz with a synthetic verification cipher; 10 and
+        5~MHz clock scaling and full authenticated encryption remain open for
+        future work.
+\end{enumerate}

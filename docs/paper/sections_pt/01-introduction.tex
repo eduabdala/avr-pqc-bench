@@ -1,31 +1,34 @@
 \section{Introdução}
 \label{sec:intro}
-A publicação do padrão ML-KEM no FIPS~203 do NIST~\citep{fips203} acelerou a
-migração para a criptografia pós-quântica (PQC), mas redes industriais,
-medidores inteligentes e sensores ambientais ainda dependem amplamente de
-microcontroladores de 8~bits difíceis de substituir em campo. Com poucos
-kilobytes de SRAM, sem divisor em hardware e alimentados por bateria, esses
-dispositivos impõem uma questão empírica direta: onde ficam os limites reais de
-tempo, energia e memória da PQC em hardware de 8~bits?
 
-Respondemos a essa questão em bancada usando um Microchip ATmega4809 (Arduino
-Nano Every: 20~MHz, 6~KB de SRAM, 48~KB de Flash). Comparamos dois KEMs de
-segurança equivalente a 128~bits---Kyber-512~\citep{fips203} e
-CTRU-Light~\citep{ctrulight2026}, projetado para nós sensores AVR---contra o ECDH
-clássico (secp256r1)~\citep{microecc}. Em vez de simuladores de ciclos ou
-relógios seriais que misturam atraso UART ao processamento, nossa bancada
-registra simultaneamente janelas GPIO e corrente no \emph{shunt} em um
-osciloscópio Keysight MSO-X~3014T de três canais alimentado por bateria isolada.
+O padrão FIPS~203 do NIST~\citep{fips203} consolidou o ML-KEM como base da
+criptografia pós-quântica (PQC) na Internet, mas quase toda a engenharia e
+avaliação concentrou-se em CPUs de 32 e 64~bits. Redes de telemetria
+industrial, medidores inteligentes e nós sensores de longa duração ainda dependem
+de microcontroladores de 8~bits difíceis de substituir em campo. Com poucos
+kilobytes de SRAM, nenhum divisor em hardware e baterias limitadas, esses
+dispositivos impõem uma questão empírica direta: onde rompem os limites de
+tempo, energia e memória quando um núcleo de 8~bits executa troca de chaves
+pós-quântica?
 
-Por meio de um projeto fatorial em blocos aleatorizados~\citep{jain1991} sobre
-algoritmo, C de referência vs.\ assembly AVR, flags \texttt{$-$O3} vs.\
-\texttt{$-$Os} e fase do protocolo, estabelecemos três resultados centrais.
-Primeiro, a PQC em reticulados é 10--133$\times$ mais rápida e até 111$\times$
-mais econômica em energia que o ECDH P-256 em 8~bits, batendo inclusive os
-ciclos publicados para Curve25519 em assembly AVR. Segundo, como a potência
-ativa da placa varia pouco ($\approx 186$~mW), vale o princípio
-\emph{race-to-sleep}: assembly reduz latência e energia pela metade, enquanto
-\texttt{$-$Os} economiza até 16{,}2~KB de Flash perdendo menos de 7\% em
-velocidade. Terceiro, somar a seção estática \texttt{.bss} ao pico dinâmico de
-pilha mostra o Kyber-512 deixando apenas 176~B de SRAM livres, deslocando o
-gargalo de implantação da CPU para a RAM.
+Respondemos a essa pergunta por medições diretas em hardware em um Microchip
+ATmega4809 (Arduino Nano Every a 20~MHz, 6~KB de SRAM e 48~KB de Flash).
+Avaliamos dois KEMs de segurança equivalente a 128~bits --- o padrão
+Kyber-512~\citep{fips203} e o esquema leve CTRU-Light~\citep{ctrulight2026} ---
+contra a linha de base clássica ECDH P-256~\citep{microecc}. Simuladores de
+ciclos e cronômetros seriais no hospedeiro misturam comunicação ao custo
+criptográfico; nossa bancada isola cada primitiva em um pino digital dedicado
+enquanto um osciloscópio Keysight MSO-X~3014T registra tempo, corrente e tensão
+sobre bateria isolada.
+
+Um projeto fatorial completo em blocos aleatorizados~\citep{jain1991}
+combinando algoritmo, implementação em C ou assembly AVR, flag de compilação e
+fase do protocolo revela três achados. Primeiro, os KEMs em reticulados superam o
+ECDH clássico por uma a duas ordens de grandeza em velocidade e energia,
+batendo inclusive contagens de ciclos publicadas para Curve25519 em assembly
+AVR. Segundo, como a potência ativa da placa pouco varia entre primitivas,
+vale o princípio \emph{race-to-sleep}: rotinas em assembly cortam latência e
+energia pela metade, e \texttt{$-$Os} recupera dezenas de kilobytes de Flash a
+custo marginal de velocidade. Terceiro, somar buffers estáticos e pico de pilha
+desloca o gargalo da CPU para a memória RAM, com o Kyber-512 ocupando quase
+todos os 6~KB do ATmega4809.

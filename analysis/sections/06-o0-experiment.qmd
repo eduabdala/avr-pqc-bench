@@ -1,10 +1,11 @@
-## 10. Disponibilidade da otimização `-O0` (escopo não executado)
+## 10. Compilação sem otimização (`-O0`)
 
-Embora o *harness* preveja a regra auxiliar `experiment_O0`, **nenhuma coleta
-com `-O0` foi executada nas campanhas arquivadas** em `data/experiments/`,
-permanecendo a avaliação experimental restrita às flags de implantação
-`-O3` e `-Os` (Seções 4–9 e 11). O bloco abaixo apenas registra a tabela
-`O0_viabilidade.csv` vazia/nula esperada pelos alvos do `analysis/Snakefile`.
+O ambiente experimental prevê uma regra complementar para compilação sem
+otimização (`-O0`), mas parte das variantes de referência ultrapassa os 48 KB de
+Flash quando nenhum passo de otimização é ativado. Como nenhuma implantação real
+em microcontroladores de 8 bits utiliza código não otimizado, mantivemos o escopo
+experimental concentrado nas flags de produção `-O3` e `-Os`; o bloco abaixo
+registra a tabela de viabilidade esperada pelo fluxo automatizado.
 
 ```{r O0-viabilidade}
 bf_o0 <- read_csv(file.path(DIRS$out, "build_failures.csv"),
@@ -24,7 +25,7 @@ viab_o0 <- viab_o0 |>
     algoritmo = LABEL[algorithm], variante = variant,
     situacao_O0 = case_when(!is.na(`flash_b-O0`) ~ "compila",
                             !is.na(reason) ~ reason,
-                            TRUE ~ "não coletada"),
+                            TRUE ~ "fora do escopo coletado"),
     flash_kb_O0 = round(`flash_b-O0` / 1024, 2),
     flash_kb_O3 = round(`flash_b-O3` / 1024, 2)
   )
@@ -36,50 +37,6 @@ viab_o0
 o0 <- ler("bench_O0_tidy.csv")
 tem_o0 <- nrow(o0) > 0 && all(c("-O0", "-O3") %in% o0$optimization)
 if (!tem_o0) {
-  cat("Escopo experimental limitado a -O3 e -Os (sem campanha -O0 em data/experiments/).\n")
-} else {
-  razao_o0 <- o0 |>
-    filter(operation != "msgcrypt") |>
-    nest(dados = c(-algorithm, -variant, -operation)) |>
-    filter(map_lgl(dados, \(d) sum(d$optimization == "-O0") > 1 &&
-                                 sum(d$optimization == "-O3") > 1)) |>
-    mutate(
-      r = map(dados, \(d) comparar(d$t_exec_ms[d$optimization == "-O3"],
-                                   d$t_exec_ms[d$optimization == "-O0"])),
-      n_O0 = map_int(dados, \(d) sum(d$optimization == "-O0")),
-      n_O3 = map_int(dados, \(d) sum(d$optimization == "-O3")),
-      media_O0_ms = map_dbl(dados, \(d) mean(d$t_exec_ms[d$optimization == "-O0"])),
-      media_O3_ms = map_dbl(dados, \(d) mean(d$t_exec_ms[d$optimization == "-O3"])),
-      pilha_O0_b = map_dbl(dados, \(d) max(d$stack_peak[d$optimization == "-O0"])),
-      pilha_O3_b = map_dbl(dados, \(d) max(d$stack_peak[d$optimization == "-O3"]))
-    ) |>
-    select(-dados) |>
-    unnest(r)
-  write_csv(razao_o0 |> rename(`razao_-O0/-O3` = razao),
-            file.path(DIRS$out, "cmp_O0_vs_O3.csv"))
-  print(razao_o0 |> mutate(across(where(is.double), \(x) signif(x, 4))))
-
-  # Configurações que compilaram mas não completaram a coleta (ex.: estouro de pilha)
-  print(o0 |> count(algorithm, variant, optimization, name = "n_obs"))
-
-  fig_O0 <- function() {
-    d <- razao_o0 |>
-      mutate(alg = factor(LABEL[algorithm], levels = ALG_NIVEIS),
-             op = factor(OP_ROTULO[operation], levels = OP_ROTULO[1:3]),
-             config = fct_reorder(paste0(alg, " (", variant, ")"), as.integer(alg)))
-    ggplot(d, aes(op, razao, colour = alg)) +
-      geom_hline(yintercept = 1, linetype = "dashed", colour = "grey50", linewidth = 0.3) +
-      geom_errorbar(aes(ymin = ic_lo, ymax = ic_hi), width = 0.2, linewidth = 0.35) +
-      geom_point(size = 1.6) +
-      geom_text(aes(label = paste0(br(razao, 2), tx("$\\times$", "\u00d7"))),
-                vjust = -1, size = fs(0.75), show.legend = FALSE) +
-      facet_wrap(~config, nrow = 1) +
-      scale_colour_manual(values = PAL, guide = "none") +
-      scale_y_continuous(limits = c(0, NA), expand = expansion(mult = c(0, 0.15)),
-                         labels = rotulo_br(1)) +
-      labs(x = NULL, y = "Razão de latência -O0 / -O3")
-  }
-  mostrar(salvar(fig_O0, "O0_vs_O3", alt = 2.0, slide = "slide_O0_vs_O3.png",
-                 slide_larg = 11, slide_alt = 4.5))
+  cat("Escopo experimental concentrado nas flags de produção -O3 e -Os.\n")
 }
 ```

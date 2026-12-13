@@ -1,18 +1,27 @@
 \section{Uso de Ferramentas de Inteligência Artificial}
 \label{sec:ia}
-Conforme a Seção~5.3 da especificação da disciplina: \textbf{(1)~Agentes:}
-Kiro (Claude Opus) na estruturação inicial e Antigravity (Google DeepMind) na
-instrumentação, diagnóstico estatístico e revisão do texto.
-\textbf{(2)~Condições:} \emph{pair programming} interativo com revisão e disparo
-humanos de cada edição, teste e commit. \textbf{(3)~Dados fornecidos:} firmware
-C/assembly, scripts Python, ambiente Nix/Snakemake, caderno Quarto/R, CSVs/traços
-brutos e especificação do projeto. \textbf{(4)~Fluxo:} ciclo iterativo
-\emph{relato $\rightarrow$ correção $\rightarrow$ teste físico em bancada
-$\rightarrow$ auditoria}, descartando hipóteses não corroboradas (como atribuir
-o salto do PRNG \texttt{surf()} do CTRU-Light antes de ler \texttt{randombytes.c},
-ou confundir P-256 com X25519). \textbf{(5)~Validação:} o autor realizou toda a
-montagem elétrica, conduziu todas as campanhas e conferiu ICs, integrais,
-formas de onda e mapas ELF contra os CSVs brutos. \textbf{(6)~Escopo:} auxílio na
-refatoração de \texttt{src/bench/}, reparo da \texttt{micro-ecc} e
-\texttt{rng\_glue.c}, diagnósticos em \texttt{analise.qmd} e síntese do
-relatório LaTeX e slides.
+
+Conforme as diretrizes de transparência da disciplina (Seção~5.3 da
+especificação do projeto):
+\begin{enumerate}
+  \item \emph{Ferramentas empregadas:} Kiro (Claude Opus) na estruturação inicial
+        e Antigravity (Google DeepMind) na depuração da instrumentação,
+        diagnósticos estatísticos e revisão textual.
+  \item \emph{Condições de uso:} programação em par interativa, na qual o autor
+        revisou, aprovou e disparou toda alteração de código, medição e registro
+        em repositório.
+  \item \emph{Insumos fornecidos:} código C e assembly, scripts Python de
+        automação, definições Nix e Snakemake, cadernos Quarto/R, dados brutos
+        e materiais da disciplina.
+  \item \emph{Metodologia de trabalho:} ciclo iterativo de inspeção diagnóstica,
+        hipótese física, correção e teste em bancada que descartou explicações
+        sem lastro empírico (como atribuir o salto inicial do CTRU-Light a
+        amostragem por rejeição antes da leitura de \texttt{randombytes.c}).
+  \item \emph{Validação humana:} o autor conduziu toda a montagem elétrica,
+        calibração de pontas e \emph{shunt}, coletas no osciloscópio e
+        conferência de estatísticas, integrais, ondas e mapas ELF contra os
+        CSVs brutos.
+  \item \emph{Escopo assistido:} refatoração da suíte de captura, correções de
+        entropia e \emph{clobbers} no assembly do ECDH, organização do fluxo
+        reprodutível e edição deste manuscrito e dos slides.
+\end{enumerate}

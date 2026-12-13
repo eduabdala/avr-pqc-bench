@@ -1,40 +1,53 @@
 \section{Discussão}
 \label{sec:disc}
-KEMs em reticulados superam o ECDH clássico no ATmega4809 por uma razão direta
-de arquitetura: contando apenas com um multiplicador $8\times 8$~bits, o núcleo
-AVRxt converte a aritmética de 256~bits em centenas de multiplicações byte a
-byte, enquanto a NTT opera sobre coeficientes compactos de 12 a 16~bits. Como a
-potência total da placa varia muito pouco ($\approx 186$~mW vs.\ $182$~mW em
-\emph{polling}), encurtar ciclos reduz a energia na mesma proporção
-($R^2 > 0{,}99999$). Escrever rotinas críticas em assembly AVR corta latência e
-energia pela metade ($1{,}82$--$2{,}66\times$, com ajuda do Ascon-Hash no
-CTRU-Light), e compilar com \texttt{$-$Os} libera $5{,}3$--$16{,}2$~KB de Flash
-por menos de 7\% de perda de velocidade.
 
-O custo da migração concentra-se em memória e tamanho de mensagens. Auditar
-\texttt{.bss} mais pilha revela o Kyber-512 deixando apenas 176~B livres---insuficiente
-para um RTOS ou pilha TLS sem reuso explícito de buffers. O CTRU-Light preserva
-735--775~B livres em \texttt{asm}, conclui o handshake $3{,}5\times$ mais rápido
-com $3{,}5\times$ menos energia e reduz chaves públicas (640~B vs.\ 800~B), mas
-o Kyber-512 mantém padronização FIPS~203, segredo de 256~bits e menor Flash em
-\texttt{asm $-$Os} ($14{,}30$~KB vs.\ $19{,}31$~KB). Além disso, como a rejeição
-SHAKE-128 do Kyber-512 depende estritamente da semente pública $\rho$, os raros
-atrasos de $+6{,}7$--$12$~ms não vazam segredos, ao passo que o surto de
-$\approx 38{,}9$~mA na UART pós-\textsf{KeyGen} reforça que o custo de rádio
-para payloads de 512--800~B rivaliza com a computação.
+Os esquemas baseados em reticulados dominam as curvas elípticas clássicas no
+ATmega4809 porque sua aritmética polinomial casa com o caminho de dados de
+8~bits. Com apenas um multiplicador de $8\times 8$~bits e nenhum divisor em
+hardware, o núcleo AVRxt expande operações de corpo finito de 256~bits em
+longas cadeias de multiplicações e acarretos byte a byte. Já anéis com
+coeficientes de 12 a 16~bits cabem em registradores curtos e exploram reduções
+compactas como a K-RED do CTRU-Light.
+
+A potência ativa estável confirma que a economia de bateria em 8~bits obedece ao
+princípio \emph{race-to-sleep}: reduzir ciclos reduz energia na mesma razão.
+Rotinas em assembly cortam latência e consumo pela metade, e aplicações em
+produção devem compilar com \texttt{$-$Os} para economizar de 5 a 16~KB de Flash
+por menos de 7\% de penalidade temporal. Os oscilogramas mostram ainda que a
+transmissão serial das chaves públicas de 640 a 800~bytes consome corrente
+instantânea ligeiramente maior que a computação criptográfica, exigindo orçamento
+conjunto de rádio e CPU em redes de baixo consumo.
+
+Entre os dois KEMs pós-quânticos, a escolha divide-se entre folga de recursos e
+padronização. Em assembly, o CTRU-Light completa uma troca 3{,}5 vezes mais
+rápido e com 3{,}5 vezes menos energia que o Kyber-512, troca chaves menores e
+preserva mais de 700~bytes de SRAM para a aplicação. O Kyber-512 entrega
+padronização NIST FIPS~203, segredo de 256~bits e binário menor sob
+\texttt{$-$Os}, exigindo apenas reuso explícito de seus buffers estáticos dentro
+dos 6~KB de RAM. Suas eventuais execuções mais longas decorrem apenas da
+expansão determinística de SHAKE-128 sobre a semente pública e mantêm as chaves
+privadas protegidas.
 
 \subsection{Limitações e Ameaças à Validade}
-Cinco limites delimitam os resultados: (1) três configurações atingiram $N = 20$
-em vez de $N = 30$ após um \emph{timeout} USBTMC tardio, tratadas sem viés pela
-ANOVA tipo~II ($n_{\text{req}} \le 4{,}44$) e confirmadas nos blocos faltantes da
-campanha complementar; (2) \textsf{ECDH ref Encaps} ($\approx 14$~s) atingiu o
-\emph{timeout} fixo de captura no host, usando latência UART (overhead
-$<0{,}2\%$) e estimativa $E \sim T$ para o handshake ($\approx 5{,}2$--$5{,}4$~J);
-(3) a fronteira de 5~V inclui a ponte SAMD11 e \emph{polling} ativo ($\approx
-181{,}6$~mW), comprimindo $\Delta P$ sem afetar o ranking \emph{race-to-sleep},
-e exibiu dois breves surtos DC nos Blocos~7 e~18; (4) uma queda de $1\%$ na
-alimentação da campanha complementar deslocou a energia em $-1{,}3\%$--$-2{,}0\%$,
-mostrando a importância de medir $V_{S^+}$ e $V_{S^-}$ juntos; e (5) a linha de
-base física usou P-256 (complementada por ciclos X25519 de~\citet{duell2015}),
-\textsf{MsgCrypt} via XOR em vez de AEAD e clock de 20~MHz (prescalers de
-10/5~MHz aguardam coletas futuras).
+Cinco limites delimitam o alcance do estudo:
+\begin{enumerate}
+  \item \emph{Interrupção nos últimos três blocos:} um \emph{timeout} de USBTMC
+        encerrou a campanha principal antes do bloco 34 de 36, deixando três
+        configurações com 20 repetições em vez de 30. A ANOVA tipo~II, nossa
+        folga amostral quádrupla e a sessão complementar mantiveram todas as
+        estimativas livres de viés.
+  \item \emph{Captura parcial do ECDH de referência:} o encapsulamento em C do
+        ECDH superou a janela fixa do osciloscópio, exigindo medição serial no
+        host (sobrecarga abaixo de 0{,}2\%) e projeção linear de energia pela
+        potência média medida.
+  \item \emph{Fronteira de alimentação da placa:} a leitura em 5~V engloba a
+        ponte SAMD11 e o laço serial ativo, elevando a potência de repouso e
+        preservando ordenamento e razões multiplicativas; o filtro robusto
+        isolou dois desvios breves na linha DC.
+  \item \emph{Fator composto no CTRU-Light:} no artefato original, a passagem de
+        referência para assembly altera simultaneamente o código de máquina e
+        substitui SHA-3 por Ascon-Hash.
+  \item \emph{Escopo de clock e cifra de sessão:} toda a coleta ocorreu a 20~MHz
+        com cifra simétrica sintética; frequências de 10 e 5~MHz e cifras
+        autenticadas completas permanecem como extensões naturais.
+\end{enumerate}

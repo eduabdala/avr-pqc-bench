@@ -1,88 +1,96 @@
 \section{Methodology}
 \label{sec:met}
 
-\subsection{Target Hardware and Power Boundary}
-We evaluate an Arduino Nano Every (Microchip ATmega4809: 8-bit AVRxt core,
-48~KB Flash, 6~KB SRAM, $8\times 8$-bit hardware multiplier, no divider or FPU)
-running bare-metal firmware at 20~MHz on its internal RC oscillator
-(\texttt{FUSE.OSCCFG = 0x02}). To avoid USB current leakage and ground loops,
-the board is powered from an isolated 18650 Li-Ion battery (3.6~V, 2,600~mAh)
-via an MT3608 boost regulator ($S^+ \approx 5.28$~V) and a precision high-side
-shunt of ten $1\,\Omega$ (1\%, 1/4~W) metal-film resistors in series
-($R_s = 10.0\,\Omega$, delivering $S^- \approx 4.90$~V to pin \texttt{+5V}).
-The USB-serial cable retains only \texttt{D+}, \texttt{D-}, and \texttt{GND}, so
-100\% of full-board current (MCU, SAMD11 USB-UART bridge, and onboard
-LED/regulators) traverses $R_s$.
+\subsection{Target Hardware and Power Isolation}
+Our testbed uses an Arduino Nano Every carrying a Microchip ATmega4809 (8-bit
+AVRxt core, 48~KB Flash, 6~KB SRAM, an $8\times 8$-bit hardware multiplier, and
+neither a hardware divider nor an FPU) running bare-metal firmware at 20~MHz on
+its internal RC oscillator. To block USB power leakage and host ground loops, an
+isolated 18650 Li-Ion cell (3.6~V, 2,600~mAh) feeds an MT3608 boost converter
+set to 5.28~V followed by a precision $10.0\,\Omega$ high-side shunt (ten
+$1\,\Omega$, 1\% metal-film resistors in series), delivering 4.90~V to the board
+supply pin. The USB cable carries only data and ground lines, routing 100\% of
+board current (MCU, SAMD11 USB-UART bridge, and auxiliary regulator/LED) across
+the shunt.
 
-All cryptographic code executes with global interrupts disabled (\texttt{cli})
-between single-cycle toggles on GPIO pin \texttt{PA0}. Preceding each window,
-$k \in \{1,2,3,4\}$ fixed-cycle identifier pulses distinguish \textsf{KeyGen},
-\textsf{Encaps}, \textsf{Decaps}, and \textsf{MsgCrypt}, enabling clock-drift
-monitoring (\texttt{id\_ref\_ms}). Entropy injection, UART I/O, and
-die-temperature reads happen strictly outside the \texttt{PA0} window.
+Every cryptographic primitive runs with global interrupts disabled between
+single-cycle edges on GPIO pin \texttt{PA0}. Before each window, the firmware
+emits one to four fixed-cycle identifier pulses that tag the active protocol
+step and track internal-oscillator drift. Temperature reads, entropy injection,
+and UART telemetry occur outside the \texttt{PA0} window.
 
-\subsection{Instrumentation and Metrics}
-Waveforms are acquired with a 4-channel Keysight MSO-X~3014T oscilloscope over
-Linux USBTMC in 16-bit High-Resolution single-shot mode (20,000 points/channel).
-All $10\times$ probe grounds connect to common \texttt{GND}: \texttt{CH3}
-records $V_{S^+}(t)$, \texttt{CH1} records $V_{S^-}(t)$, and \texttt{CH2} tracks
-\texttt{PA0} (\texttt{shunt\_offset\_v = 0.0}). Earlier pilot validation used a
-24~MHz logic analyzer (\texttt{sigrok-cli}) to debug protocol timing before the
-oscilloscope runs.
+\subsection{Instrumentation and Service Classification}
+A four-channel Keysight MSO-X~3014T oscilloscope captures waveforms over USBTMC
+in 16-bit High-Resolution single-shot mode (20,000 samples per channel) with
+common probe ground: channel~3 senses the pre-shunt rail ($V_{S^+}$),
+channel~1 senses the post-shunt board voltage ($V_{S^-}$), and channel~2
+monitors \texttt{PA0}. A 24~MHz logic analyzer validated protocol framing in
+pilot campaigns before energy instrumentation.
 
-Latency $T = t_1 - t_0$ is extracted from \texttt{CH2} edges via sub-sample
-linear interpolation; only \textsf{ECDH ref Encaps} ($\approx 14$~s) exceeded
-the driver's fixed host timeout on a 20.6~s span and fell back to host UART
-timing ($<0.2\%$ serial overhead). Across $[t_0, t_1]$, trapezoidal integration
-yields energy:
+The setup acts as a hybrid event-driven batch monitor~\citep{jain1991}. Sub-sample
+linear interpolation of \texttt{PA0} edges yields execution time
+$T = t_1 - t_0$, and trapezoidal integration over the same span yields
+per-operation energy:
 \begin{equation}
-  I(t) = \frac{V_{\text{CH3}}(t) - V_{\text{CH1}}(t)}{R_s},
-  \quad
-  P(t) = V_{\text{CH1}}(t)\,I(t),
-  \quad
+  I(t) = \frac{V_{S^+}(t) - V_{S^-}(t)}{R_s},
+  \qquad
+  P(t) = V_{S^-}(t)\,I(t),
+  \qquad
   E_{\text{op}} = \int_{t_0}^{t_1} P(t)\,dt .
   \label{eq:energy}
 \end{equation}
-Captures audit ADC clipping, while an untriggered \texttt{baseline\_idle.csv}
-trace records active 20~MHz \texttt{uart\_rx()} polling ($181.64$~mW,
-$36.92$~mA) to isolate incremental switching power $\Delta P = \bar{P}_{\text{op}}
-- P_{\text{poll}}$.
+Only reference-C ECDH encapsulation ($\approx 14$~s) exceeded the scope
+driver's fixed timeout over a 20.6~s capture and fell back to host serial
+timing (under 0.2\% overhead). Untriggered captures measure active 20~MHz serial
+polling power ($\approx 181.6$~mW), separating incremental switching power from
+quiescent board draw.
 
-Memory usage combines static \texttt{.data+.bss} RAM ($S_{\text{static}}$ from
-\texttt{avr-size}) with dynamic stack depth measured by painting free SRAM with
-\texttt{0xAA} before each operation (\emph{stack watermarking}):
+Memory accounting adds static \texttt{.data+.bss} allocations (from
+\texttt{avr-size}) to dynamic stack depth measured by pre-filling free SRAM
+with \texttt{0xAA} before each primitive (\emph{stack watermarking}):
 \begin{equation}
   S_{\text{total}} = S_{\text{static}} + (\texttt{RAMEND} - a_{\min}),
   \qquad
   \text{SRAM}_{\text{free}} = \frac{6144 - S_{\text{total}}}{6144}.
   \label{eq:stack}
 \end{equation}
-Flash occupancy (\texttt{.text+.data}) is verified from \texttt{avr-size} and
-compiled Intel \texttt{.hex} images against the 48~KB limit.
+Following \citet{jain1991}, each round logs one of three outcomes: valid
+execution (matching shared secrets plus host verification for ECDH),
+cryptographic failure, or truncated serial telemetry.
 
-\subsection{Experimental Design and Control Diagnostics}
-Following Raj Jain's methodology~\citep{jain1991} and parsimonious time-energy
-DoE~\citep{millani2017}, we use a randomized-block full factorial design
-generated with \texttt{pyDOE3}~\citep{pydoe3}: 3 algorithms (Kyber-512,
+\subsection{Experimental Design, Bug Fixes, and Data Treatment}
+Using \texttt{pyDOE3}~\citep{pydoe3}, we generate a randomized-block full
+factorial design~\citep{jain1991,millani2017}: 3 algorithms (Kyber-512,
 CTRU-Light, ECDH P-256) $\times$ 2 implementations (\texttt{ref}, \texttt{asm})
-$\times$ 2 compiler flags (\texttt{$-$O3}, \texttt{$-$Os}) $\times$ 3 KEM phases, with $B = 3$ randomized
-Flash blocks per build (36 blocks total). Each block logs 2 warm-up rounds
-(retained raw, excluded in analysis) and 10 measured rounds ($N = 30$ target),
-followed by balanced shuffled \textsf{MsgCrypt} payloads ($\{16, 32, 64\}$~B of
-random ASCII) and 100\% on-board validation.
+$\times$ 2 compiler flags (\texttt{$-$O3}, \texttt{$-$Os}) $\times$ 3 KEM
+phases, divided into three independently randomized Flash blocks per build
+(36 blocks total). Each block runs two discarded warm-up rounds followed by ten
+measured rounds with fresh host entropy and randomized 16-, 32-, and 64-byte
+\textsf{MsgCrypt} payloads.
 
-Iterative pilot diagnostics caught and fixed three serious benchmark bugs prior
-to final acquisition: (1) CTRU-Light's vendored \texttt{randombytes.c} ran a
-64-byte \texttt{surf()} PRNG inside the \texttt{PA0} window, injecting an
-artificial $+10.1$~ms second mode into 50\% of \textsf{KeyGen} and 25\% of
-\textsf{Encaps} runs until moved to host-seeded pool injection outside
-\texttt{PA0} (\texttt{rng\_glue.c}); (2) \texttt{micro-ecc} AVR inline
-assembly omitted \texttt{"memory"} clobbers and corrupted \texttt{r1} under
-modern \texttt{avr-gcc}, causing 0\% silent key validation until patched in
-\texttt{asm\_avr.inc}; and (3) unpaced 528--800~B UART bursts overflowed the
-SAMD11 bridge's 64-byte USB-CDC buffer until 1~ms pacing per 64~B outside
-\texttt{PA0} eliminated frame loss.
+Visual audits on pilot runs uncovered and eliminated three experimental defects
+before final collection:
+\begin{enumerate}
+  \item \emph{Vendored PRNG inside CTRU-Light's window:} the upstream
+        \texttt{surf()} PRNG ran inside \texttt{PA0} whenever its 64-byte pool
+        emptied and used a fixed seed, injecting a spurious $+10.1$~ms second
+        mode into half of \textsf{KeyGen} and a quarter of \textsf{Encaps} runs
+        until replaced with a host-seeded pool outside \texttt{PA0}.
+  \item \emph{Silent assembly corruption in ECDH:} \texttt{micro-ecc} inline
+        assembly lacked \texttt{"memory"} clobbers and overwrote the zero
+        register (\texttt{r1}) under modern \texttt{avr-gcc}, breaking key
+        agreement until patched.
+  \item \emph{USB-CDC overflow and fixed ordering:} continuous public-key bursts
+        overflowed the SAMD11 bridge's 64-byte buffer until 1~ms pacing every
+        64~bytes outside \texttt{PA0} and block randomization ended frame loss
+        and order confounding.
+\end{enumerate}
 
-All toolchains (\texttt{avr-gcc}, Python, R, Quarto, \TeX{} Live, Snakemake)
-are pinned in \texttt{src/flake.nix}~\citep{expascode} with raw data, ELF
-binaries, and \texttt{SHA256SUMS} archived per campaign (Appendix~\ref{app:repro}).
+Before parametric modeling, we apply three explicit data-treatment rules to the
+main campaign: we discard five frames truncated over serial after the timing
+window; we separate the six Kyber-512 rounds (18 operations) in which
+public-seed rejection sampling triggered an extra \texttt{KeccakF1600}
+permutation in SHAKE-128, plotting that regime on its own; and we apply a
+cell-wise Hampel filter to mean board power to isolate two brief DC-rail shifts
+that raised quiescent current by 1.2~mA while leaving runtime untouched. Nix and
+Snakemake automate the full workflow~\citep{expascode}.

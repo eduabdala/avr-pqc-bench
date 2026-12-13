@@ -1,8 +1,9 @@
 \section{Reproducibility}
 \label{app:repro}
-All code, raw waveforms/CSVs, notebooks, and English/Portuguese papers are
-archived at \url{https://github.com/eduabdala/avr-pqc-bench} and in the
-submitted bundle. Inside \texttt{nix develop ./src --extra-experimental-features
-"nix-command flakes"}, run \texttt{snakemake -j1} (builds, DoE, analysis),
-\texttt{snakemake -j1 paper paper\_pt}, and \texttt{snakemake -j1 slides}; raw
-bundles carry \texttt{SHA256SUMS} and \texttt{code/src\_snapshot.tar.gz}.
+
+We archive all firmware sources, raw CSV captures, oscilloscope traces, analysis
+notebooks, and manuscripts at \url{https://github.com/eduabdala/avr-pqc-bench}
+and in the submitted bundle. Readers can reproduce the exact environment via
+container (\texttt{./docker/run.sh ci}) or Nix (\texttt{nix develop ./src}) by
+running \texttt{snakemake -j1} to rebuild every statistic, table, figure, paper,
+and slide deck, checked against archived \texttt{SHA256SUMS}.

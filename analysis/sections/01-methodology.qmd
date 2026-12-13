@@ -1,48 +1,46 @@
-## Metodologia
+## Metodologia experimental
 
-### Classificação da pesquisa
+### Enquadramento e arquitetura de medição
 
-| Critério | Classificação | Por quê |
+O estudo avalia se esquemas pós-quânticos baseados em reticulados são viáveis em
+nós sensores legados de 8 bits sem unidade de ponto flutuante nem divisor em
+hardware. Em vez de estimar ciclos em simulador ou cronometrar pacotes pela porta
+serial do computador hospedeiro, instrumentamos o hardware físico com um monitor
+híbrido orientado a eventos e coleta em lote (Aula 11):
+
+- **Fronteira temporal sem interferência:** o firmware desabilita interrupções
+  globais e alterna o pino digital `PA0` em instrução única imediatamente antes e
+  depois de cada primitiva criptográfica. Toda leitura de temperatura, geração de
+  sementes aleatórias e comunicação serial ocorre fora dessa janela.
+- **Isolamento elétrico e integração de energia:** a placa recebe energia de uma
+  bateria Li-Ion 18650 isolada, regulada para cerca de 5,3 V antes de um resistor
+  *shunt* de 10 $\Omega$ (dez resistores metálicos de 1 $\Omega$, 1% em série). O
+  cabo USB conduz apenas dados e referência de terra. Um osciloscópio Keysight
+  MSO-X 3014T amostra simultaneamente a tensão antes do *shunt*, a tensão entregue
+  à placa e o pulso lógico em `PA0`, integrando potência e tempo na mesma captura.
+- **Três resultados possíveis do serviço (Aula 04):** cada rodada classifica
+  explicitamente o desfecho em execução correta (segredo compartilhado idêntico
+  entre encapsulamento e desencapsulamento, além de verificação independente da
+  curva elíptica no computador), falha criptográfica (nenhuma observada após as
+  correções de bancada) ou quadro de telemetria incompleto/truncado na porta
+  serial (registrado no histórico bruto e filtrado antes da modelagem).
+
+### Planejamento fatorial e carga de trabalho
+
+Seguindo o método experimental de Raj Jain e o planejamento fatorial completo em
+blocos casualizados (Aulas 09, 10 e 22), cruzamos quatro fatores:
+
+| Fator | Níveis avaliados | Papel experimental |
 | :--- | :--- | :--- |
-| Natureza | Aplicada | Busca uma resposta prática: qual KEM pós-quântico é viável num MCU de 8 bits. |
-| Abordagem | Quantitativa | Mede variáveis numéricas (latência, pilha, Flash) e as analisa com estatística. |
-| Objetivo | Explicativa, com parte descritiva | Descreve o desempenho de cada configuração e explica quanto cada fator contribui (η² da ANOVA). |
-| Procedimento técnico | Experimental | O pesquisador manipula os fatores (algoritmo, implementação, otimização), controla as condições e mede o efeito. |
-| Método científico | Hipotético-dedutivo | Parte de hipóteses (por exemplo, "o algoritmo domina a latência" ou "o assembly reduz o tempo") e as testa com Welch e ANOVA. |
-| Desenho | Fatorial completo 3 × 2 × 2 × 3 com repetições (Jain) | Combina todos os níveis de todos os fatores. |
-| Ambiente | Bancada, hardware real | É medição, não simulação nem modelagem analítica. |
-| Coleta | Instrumentação | Janela de execução no pino `PA0` e consumo energético em paralelo no osciloscópio Keysight InfiniiVision MSO-X 3014T em modo `three_channel` (`CH3` = $V_{S^+}$, `CH1` = $V_{S^-}$, `CH2` = `PA0` com interpolação sub-amostra; analisador lógico USB usado nas fases de validação); pilha por marcação (`0xAA`); Flash pelos `.hex`. |
-| Análise | Estatística descritiva e inferencial | Verificação de pressupostos (*4-plots*, QQ-plots e testes de controle), média, IC 95%, mediana/IQR, Welch sobre $\log T$, ANOVA tipo II e `emmeans`. |
-| Recorte temporal | Sequencial em múltiplas sessões | Caderno em programação literária organizado em ordem cronológica por data de coleta, documentando a evolução da bancada, os diagnósticos de controle experimental e as correções aplicadas entre baterias. |
+| Algoritmo | Kyber-512, CTRU-Light, ECDH (P-256) | Comparar padrão NIST, reticulado otimizado para AVR e referência clássica. |
+| Implementação | Referência em C (`ref`), Assembly AVR (`asm`) | Quantificar o ganho de rotinas manuais para registradores de 8 bits. |
+| Compilador | `-O3` (velocidade), `-Os` (tamanho de código) | Medir o compromisso entre espaço em Flash e tempo de CPU. |
+| Operação | `KeyGen`, `Encaps`, `Decaps` | Separar o custo de geração, encapsulamento e desencapsulamento. |
 
-Em resumo: é uma pesquisa aplicada, quantitativa e explicativa, de caráter experimental. Segue o método hipotético-dedutivo e um projeto fatorial completo em blocos randomizados, com medições em bancada num ATmega4809 e análise estatística inferencial.
-
-### Etapas da metodologia
-
-A metodologia segue a abordagem sistemática de avaliação de desempenho de Raj Jain (*The Art of Computer Systems Performance Analysis*, 1991): cap. 2 para as etapas, cap. 16 a 18 para o projeto fatorial e cap. 12 e 13 para a estatística.
-
-| Etapa | No projeto |
-| :--- | :--- |
-| 1. Objetivo e sistema | Avaliar se o Kyber-512 e o CTRU-Light são viáveis num MCU de 8 bits, comparando com o ECDH. O sistema medido é o ATmega4809 (Arduino Nano Every). |
-| 2. Serviços e resultados | KeyGen, Encaps, Decaps e MsgCrypt, cada um validado criptograficamente (código de retorno, igualdade de segredo `kem_validated`, conferência independente `ecdh_host_check` e integridade de quadro UART). |
-| 3. Métricas | Latência (`t_osc_ms` / `t_la_ms`), energia por operação (`energy_uj`), corrente/potência média, pico de pilha e Flash ocupada. |
-| 4. Parâmetros | Tudo o que afeta o desempenho: algoritmo, implementação, otimização, clock (oscilador RC interno), temperatura do chip (`mcu_temp_c`), tensão de alimentação e entrada (semente). |
-| 5. Fatores e níveis | Algoritmo (3), implementação `ref`/`asm` (2), otimização `-O3`/`-Os` (2), operação (3). Os demais parâmetros ficam fixos (20 MHz, 5 V) ou registrados como covariáveis. |
-| 6. Técnica de avaliação | Medição em hardware real. |
-| 7. Carga de trabalho | Rodadas K → E → D → M com semente aleatória injetada pelo host fora da janela, acrescidas de rodadas separadas de aquecimento (`warmup`, gravadas com `is_warmup = true` nos dados brutos e descartadas apenas no tratamento). |
-| 8. Planejamento | Fatorial completo em blocos randomizados (`experiment.csv` gerado por `src/bench/design.py`), com regravação de firmware a cada bloco (`--blocks 5`) e semente de sorteio nova a cada campanha. |
-| 9. Coleta | O firmware abre a janela em `PA0` com interrupções desabilitadas (`cli()`); o Keysight MSO-X 3014T (3 canais) captura em paralelo tensão pré-shunt (`CH3`), pós-shunt (`CH1`) e janela temporal (`CH2`), enquanto o host grava telemetria, validação e temperatura fora da janela. Tudo fica versionado em `data/experiments/`. |
-| 10. Análise e interpretação | Auditoria cronológica de controle experimental (*4-plots*, QQ-plots globais e do modo principal, validação, ordem e clock), descrição (média, IC 95%, mediana, IQR, CV), comparação (Welch sobre $\log T$ e $\log E$), modelo fatorial (ANOVA tipo II com $\eta^2$) e médias marginais (`emmeans`). |
-| 11. Apresentação | Figuras bilíngues (PT-BR/EN), tabelas LaTeX e artigo gerados pelo caderno Quarto, com fluxo centralizado no `Snakefile` e ambiente reprodutível (`src/flake.nix`). |
-
-O método de Jain é explicitamente cíclico: os gráficos diagnósticos de cada bateria revisam o controle experimental da bateria seguinte. Neste caderno, as campanhas são apresentadas em **ordem cronológica por data**, de modo que cada decisão de bancada (da UART inicial ao analisador lógico, e deste para o osciloscópio MSO-X 3014T de três canais com blocos randomizados e correções de firmware) decorre diretamente das evidências observadas nos gráficos da bateria anterior.
-
-### Seleção e caracterização do *workload* (Jain, Cap. 4–5)
-
-Seguindo os critérios de seleção de carga de trabalho de Raj Jain (*Cap. 4 — Types of Workloads* e *Cap. 5 — The Art of Workload Selection*), o *workload* do experimento é declarado em `src/config.yaml` (`workload:`) e registrado em `metadata.csv`:
-
-- **Tipo (Cap. 4):** *benchmark* sintético de protocolo criptográfico (*synthetic protocol benchmark*), mais completo que um *kernel* isolado (exercita todo o ciclo de estabelecimento e uso de chave com validação ponta a ponta), mas isolado de pilhas de rede/TLS completas (inviáveis em 6 KB de SRAM e fontes de ruído externo).
-- **Serviços exercitados (Cap. 5.1):** `KeyGen` (K), `Encaps` (E), `Decaps` (D) e `MsgCrypt` (M, *stream cipher* leve de validação de sessão com conteúdo ASCII aleatório fresco nos níveis balanceados e sorteados de `{16, 32, 64}` bytes, respeitando o teto de 64 B de `msg_buf` em SRAM). No ECDH `secp256r1`, o mapeamento `K = make_key`, `E = make_key + shared_secret`, `D = shared_secret` estabelece equivalência funcional de serviço de troca de chaves.
-- **Nível de detalhe (Cap. 5.2):** sequência fixa `K → E → D → M` (cuja ordem interna decorre da dependência criptográfica de dados entre `pk`, `ct` e `ss`), executando em cada rodada os três níveis `{16, 32, 64}` B de `M` em ordem aleatorizada e tratados como células homogêneas distintas (`payload_bytes`) nos diagnósticos. Como cada operação é medida isoladamente em `PA0`, os resultados permitem compor analiticamente outros perfis IoT (ex.: chave estática com múltiplas encapsulações/mensagens).
-- **Representatividade (Cap. 5.3):** cada operação `K`/`E`/`D` recebe entropia real independente (`os.urandom`) injetada fora da janela (`rng_glue.c`), exercitando a distribuição real de entradas (sem pseudorreplicação). Como o ATmega4809 é *single-core bare-metal* com `cli()` na janela, o intervalo fixo de 50 ms entre comandos não gera contenção de fila, mas define o ciclo de trabalho térmico (monitorado via `mcu_temp_c` e `id_ref_ms`).
-- **Atualidade e repetibilidade (Cap. 5.4):** compara ML-KEM-512/Kyber-512 (FIPS 203), CTRU-Light (CHES 2026) e ECDH P-256, registrando a semente exata `rng_seed` de cada rodada para reprodução bit a bit de qualquer execução.
+As doze imagens de firmware resultantes são gravadas em blocos sorteados de forma
+independente. Cada bloco inicia com duas rodadas de aquecimento descartadas na
+análise e executa dez rodadas medidas com entropia fresca vinda do computador
+hospedeiro. Ao final de cada troca de chaves, exercitamos também uma cifra
+simétrica leve de sessão (`MsgCrypt`) com mensagens aleatórias de 16, 32 e 64
+bytes em ordem sorteada, permitindo verificar o uso do segredo estabelecido e
+avaliar o escalonamento linear por byte transmitido.

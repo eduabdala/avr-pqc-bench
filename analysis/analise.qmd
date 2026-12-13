@@ -1,6 +1,6 @@
 ---
-title: "Caderno de análise — PQC no ATmega4809 (CMP223)"
-author: "Eduardo Silva Abdala (INF/UFRGS, 2026)"
+title: "Caderno de análise — Criptografia Pós-Quântica no ATmega4809"
+author: "Eduardo Silva Abdala (CMP223 — INF/UFRGS)"
 lang: pt-BR
 format:
   html:
@@ -20,25 +20,24 @@ knitr:
     fig.align: center
 ---
 
-Este caderno reúne a análise dos experimentos executados na bancada com o
-Arduino Nano Every (ATmega4809 @ 20 MHz, 6 KB de SRAM e 48 KB de Flash).
+Este caderno documenta a avaliação experimental de desempenho e consumo energético
+de mecanismos pós-quânticos de encapsulamento de chaves (Kyber-512 e CTRU-Light)
+frente à troca clássica por curvas elípticas (ECDH P-256) em um microcontrolador
+de 8 bits ATmega4809 operando a 20 MHz (Arduino Nano Every, 6 KB de SRAM e 48 KB
+de Flash).
 
-O fluxo tem duas etapas:
+Seguindo os princípios de programação literária e reprodutibilidade discutidos em
+aula, o processamento divide-se em duas etapas:
 
-1. `analysis/prepare.py` lê os arquivos brutos de `data/experiments/`
-   (`experiment.csv`, `raw/observations.csv`, `raw/telemetry_*.csv` / `.json`,
-   `raw/osc_*.csv`, `raw/la_*.csv` e `bin/*.hex`), preserva o histórico completo
-   (incluindo rodadas de *warm-up* marcadas com `is_warmup = true`) e grava as
-   bases *tidy* tratadas (já com *warm-up* filtrado) em `data/results/processed/`.
-2. Este caderno (em programação literária, organizado em ordem cronológica por
-   data das campanhas) lê essas bases, audita o controle experimental de cada
-   bateria e gera a estatística, as tabelas LaTeX (`data/results/tables/`), as
-   figuras do artigo (`data/results/figures/`, em `.tex`/TikZ, `.pdf` e `.png`)
-   e as figuras dos slides (`data/results/figures/slides/`).
-
-As figuras em `.tex` são compostas pelo próprio LaTeX do artigo, com a fonte do
-`acmart` (Linux Libertine). Para usar uma delas no `main.tex`:
-`\input{figures/latency.tex}` dentro do ambiente `figure`.
+1. O script `analysis/prepare.py` lê os arquivos brutos das campanhas arquivadas
+   em `data/experiments/`, preserva o histórico integral em
+   `bench_history_tidy.csv` e gera a base analítica da campanha principal
+   (`bench_tidy.csv`) após remover as rodadas de aquecimento e eventuais quadros
+   seriais incompletos.
+2. Este documento em Quarto audita o controle experimental, aplica e documenta o
+   tratamento estatístico dos regimes de execução e da linha de alimentação,
+   estima os modelos lineares fatoriais e exporta automaticamente todas as
+   tabelas LaTeX e figuras vetoriais utilizadas no artigo e na apresentação.
 
 {{< include sections/01-methodology.qmd >}}
 
@@ -70,9 +69,8 @@ df <- preparar_bench_df(ler("bench_tidy.csv"))
 LA_EXP <- unique(df$experiment)[[1]]
 flash <- preparar_flash_df(ler("flash_sizes.csv"))
 
-cat("Campanha principal:", LA_EXP, "\n")
-cat("Fontes:", getOption("cmp223.fonte_texto"), "(artigo) /",
-    getOption("cmp223.fonte_slide"), "(slides)\n")
+cat("Campanha principal selecionada:", LA_EXP, "\n")
+cat("Observações válidas na base tratada:", nrow(df), "\n")
 ```
 
 {{< include sections/02-history.qmd >}}

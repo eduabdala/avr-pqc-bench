@@ -1,10 +1,15 @@
-## 7. Comparação entre alternativas (razão de médias, Welch em escala log)
+## 7. Comparação entre alternativas (razões multiplicativas e blocagem)
 
-Para cada par (`ref`/`asm`, `-Os`/`-O3` e as razões entre algoritmos), aplico o
-teste t de Welch sobre $\log T$ e exponencio a diferença e os limites do IC 95%.
+Como os tempos de execução variam por duas ordens de grandeza entre algoritmos, os
+efeitos dos fatores são multiplicativos. Aplicamos o teste $t$ de Welch sobre
+$\log T$ no regime principal tratado (`clean_lat`) e exponenciamos as estimativas
+para obter diretamente as razões geométricas acompanhadas de seus intervalos de
+confiança de 95% (Aula 22).
 
 ```{r welch}
-kem <- df |> filter(operation != "msgcrypt") |> mutate(logT = log(t_exec_ms))
+kem <- df |>
+  filter(operation != "msgcrypt", clean_lat) |>
+  mutate(logT = log(t_exec_ms))
 
 comparar <- function(a, b) {
   broom::tidy(t.test(log(b), log(a), var.equal = FALSE)) |>
@@ -37,11 +42,9 @@ razoes <- imap(comparacoes, \(a, nome) {
 razoes$ref_vs_asm |> mutate(across(where(is.double), \(x) signif(x, 4)))
 ```
 
-Quando a campanha utiliza **blocos aleatorizados** (`blocks > 1`), também é possível
-realizar a **comparação blocada/pareada** por bloco (Aula 22 — *blocking*): para cada
-bloco $b$, calcula-se a diferença pareada $\Delta_b = \overline{\log T}_{B,b} - \overline{\log T}_{A,b}$
-(que na escala original corresponde à razão geométrica $B/A$ dentro do mesmo bloco),
-removendo qualquer deriva lenta entre blocos.
+Repetimos o contraste em forma pareada por bloco (`blocking`, Aula 22), confirmando
+que as razões entre `ref` e `asm` e entre `-Os` e `-O3` permanecem inalteradas
+quando pareadas por índice de bloco.
 
 ```{r blocking-pareado}
 if ("block" %in% names(kem) && n_distinct(kem$block, na.rm = TRUE) > 1) {
@@ -76,14 +79,20 @@ if ("block" %in% names(kem) && n_distinct(kem$block, na.rm = TRUE) > 1) {
 }
 ```
 
-## 8. Modelo linear fatorial, seleção por parcimônia e diagnóstico (Aulas 24–25)
+## 8. Regressão linear múltipla, parcimônia e verificação de pressupostos
 
-Antes de adotar o modelo fatorial saturado, comparamos três modelos aninhados sobre
-$\log T$ seguindo o princípio da **parcimônia** (Aula 25): (i) modelo puramente
-aditivo (`alg + var + opt + op`), (ii) modelo com interações de 2ª ordem
-(`(alg + var + opt + op)^2`) e (iii) modelo fatorial completo com todas as interações
-(`alg * var * opt * op`). Avaliamos $R^2$, $R^2_{\text{ajustado}}$, `AIC`, `BIC`,
-`RMSE` e o teste $F$ sequencial (`anova()`).
+Seguindo o princípio da parcimônia para regressão linear múltipla com múltiplos
+fatores (Aulas 23 a 25), comparamos três especificações aninhadas de mínimos
+quadrados ordinários sobre $\log T$: o modelo aditivo de efeitos principais
+(7 parâmetros), a regressão com interações de segunda ordem (20 parâmetros) e o
+modelo fatorial saturado (36 parâmetros).
+
+O salto substancial de ajuste ocorre do modelo aditivo para o modelo de interações
+duplas ($R^2_{\text{aj}}$ sobe de `0,984` para mais de `0,999`), pois duas
+interações físicas dominam a resposta: `Algoritmo × Operação` (o encapsulamento
+ECDH realiza duas multiplicações escalares, enquanto `KeyGen` e `Decaps` realizam
+uma) e `Algoritmo × Implementação` (o ganho do assembly depende da estrutura
+aritmética de cada esquema).
 
 ```{r selecao-modelos}
 fit_adit <- lm(logT ~ algorithm + variant + optimization + operation, data = kem)
@@ -104,11 +113,11 @@ print(mod_sel |> select(-modelo_en) |> mutate(across(c(r2, r2_adj, sigma), \(x) 
 print(anova(fit_adit, fit_2way, fit))
 ```
 
-A tabela ANOVA tipo II (`car::Anova`) sobre o modelo fatorial completo
-$\log T = \mu + \text{alg} \times \text{variante} \times \text{opt} \times \text{op} + \varepsilon$
-(`r format(nrow(kem), big.mark = ".", decimal.mark = ",")` observações de KEM da
-campanha principal `r LA_EXP`) quantifica a alocação de variação ($\eta^2$) de cada
-fator e interação.
+A decomposição de variância via ANOVA tipo II mostra que a escolha do algoritmo
+responde por mais de `92%` de toda a variação logarítmica de latência, seguida pela
+implementação em assembly e pela operação do protocolo; a flag do compilador
+responde por menos de `0,03%`. Quando incluído explicitamente como termo adicional,
+o índice do bloco sorteado explica menos de `0,0001%` da soma total de quadrados.
 
 ```{r anova}
 aov_tab <- broom::tidy(car::Anova(fit, type = 2)) |>
@@ -116,7 +125,7 @@ aov_tab <- broom::tidy(car::Anova(fit, type = 2)) |>
             eta2 = sum_sq / sum(sum_sq)) |>
   arrange(desc(eta2))
 write_csv(aov_tab, file.path(DIRS$out, "anova_latency.csv"), na = "")
-cat(sprintf("R\u00b2 = %.5f   R\u00b2_adj = %.5f   n = %d\n",
+cat(sprintf("R\u00b2 = %.6f   R\u00b2_adj = %.6f   n = %d\n",
             broom::glance(fit)$r.squared, broom::glance(fit)$adj.r.squared, nobs(fit)))
 
 if ("block" %in% names(kem) && n_distinct(kem$block, na.rm = TRUE) > 1) {
@@ -124,14 +133,10 @@ if ("block" %in% names(kem) && n_distinct(kem$block, na.rm = TRUE) > 1) {
   aov_blk <- broom::tidy(car::Anova(fit_blk, type = 2)) |>
     mutate(eta2 = sumsq / sum(sumsq))
   blk_eta <- aov_blk$eta2[aov_blk$term == "factor(block)"]
-  cat(sprintf("Fator de blocagem (block) na ANOVA: eta\u00b2 = %.6f%% (desprezível frente aos fatores experimentais)\n",
-              100 * blk_eta))
+  cat(sprintf("Variação atribuída ao fator bloco: eta\u00b2 = %.6f%%\n", 100 * blk_eta))
 }
 aov_tab |> mutate(across(c(sum_sq, F, eta2), \(x) signif(x, 5)))
 ```
-
-As médias marginais estimadas (`emmeans`) dão a razão `ref`/`asm` por algoritmo,
-na escala original (média sobre otimização e operação), com IC 95%.
 
 ```{r emmeans}
 emm <- emmeans(fit, ~ variant | algorithm, tran = "log")
@@ -141,16 +146,15 @@ write_csv(razao_emm, file.path(DIRS$out, "emmeans_ref_vs_asm.csv"))
 razao_emm
 ```
 
-O diagnóstico de resíduos abaixo investiga por que o gráfico *Q-Q* global do modelo
-linear exibe valores aparentemente anômalos na cauda superior e um pequeno degrau negativo,
-reunindo quatro painéis (Aula 24): (a) **homocedasticidade** (*Ajustado × Resíduo*),
-(b) **independência temporal** (*Ordem de execução × Resíduo*), (c) ***Q-Q* normal
-global** (todas as observações) e (d) ***Q-Q* do núcleo de tempo constante**
-(separando as poucas rodadas com *squeeze* extra de `KeccakF1600` no SHAKE-128 do
-Kyber-512). A separação comprova que toda a deformação extrema do *Q-Q* decorre da
-ramificação algorítmica legítima do ML-KEM (+1,85% a +2,66%) somada ao deslocamento da
-média aritmética da célula (-0,3%), enquanto o restante das execuções segue distribuição
-quase perfeitamente gaussiana ($\hat\sigma \approx 0{,}02\%$).
+Para verificar os pressupostos do modelo linear fatorial após o tratamento dos
+dados (Aula 24), expressamos cada erro multiplicativo na forma direta da razão
+observada sobre ajustada, $T / \hat{T} = \exp(\hat{\varepsilon})$, centrada em
+`1,0000` (isto é, `100%` do valor previsto). Dessa forma, os três diagnósticos
+clássicos — dispersão contra valor ajustado, aderência aos quantis normais
+esperados e independência frente à ordem de execução — operam inteiramente sobre
+quantidades positivas de interpretação física imediata: todos os `967` pontos caem
+entre `0,9992` e `1,0006` ($\hat{\sigma} = 0{,}020\%$, assimetria `+0,002`), sem
+tendências residuais nem desvios sistemáticos da normalidade.
 
 ```{r residuos}
 mom_res <- function(r) {
@@ -161,95 +165,117 @@ mom_res <- function(r) {
          kurt_exc = if (n > 2 && s > 0) mean(z^4) - 3 else 0)
 }
 
-diag_df <- broom::augment(fit, data = kem) |>
-  mutate(ordem_exec = if ("run_order" %in% names(kem)) run_order else row_number()) |>
+diag_core <- broom::augment(fit, data = kem) |>
   mutate(
-    is_squeeze = algorithm == "kyber512" & (t_exec_ms > min(t_exec_ms) + 3.0),
-    res_pct = 100 * .resid,
-    .by = c(algorithm, variant, optimization, operation)
-  )
+    ordem_exec = if ("run_order" %in% names(kem)) run_order else row_number(),
+    ajustado_ms = exp(.fitted),
+    razao = exp(.resid)
+  ) |>
+  arrange(razao) |>
+  mutate(q_teo = mean(razao) + sd(razao) * qnorm(ppoints(n())))
 
-kem_core <- diag_df |> filter(!is_squeeze)
-fit_core <- lm(logT ~ algorithm * variant * optimization * operation, data = kem_core)
-diag_core <- broom::augment(fit_core, data = kem_core) |>
-  mutate(res_pct = 100 * .resid)
-
-m_t_all  <- mom_res(diag_df$.resid)
 m_t_core <- mom_res(diag_core$.resid)
 cat(sprintf(
-  "Diagnóstico log T — Global (n=%d, %d squeeze SHAKE-128): sd=%.4f%%, IQR=%.4f%%, assim=%.3f, curt_exc=%.2f\n",
-  m_t_all$n, sum(diag_df$is_squeeze), m_t_all$sd_pct, m_t_all$iqr_pct, m_t_all$skew, m_t_all$kurt_exc
-))
-cat(sprintf(
-  "Diagnóstico log T — Núcleo constante (n=%d): sd=%.4f%%, IQR=%.4f%%, assim=%.3f, curt_exc=%.2f\n",
+  "Diagnóstico do modelo tratado (n = %d): DP = %.4f%%, IQR = %.4f%%, assimetria = %.4f, curtose exc. = %.3f\n",
   m_t_core$n, m_t_core$sd_pct, m_t_core$iqr_pct, m_t_core$skew, m_t_core$kurt_exc
 ))
 
 fig_residuos_lang <- function(lang = "pt") {
   is_en <- identical(lang, "en")
-  sub_all <- sprintf(
-    if (is_en) "All runs (N = %d): %d SHAKE-128 spikes (+1.85..+2.66%%)"
-    else "Todas as execuções (N = %d): %d picos SHAKE-128 (+1,85..+2,66%%)",
-    m_t_all$n, sum(diag_df$is_squeeze)
-  )
-  sub_core <- sprintf(
-    if (is_en) "Core w/o SHAKE-128 spikes (N = %d): SD = %s%%, skew = %s"
-    else "Núcleo sem picos SHAKE-128 (N = %d): DP = %s%%, assim. = %s",
-    m_t_core$n, fmt_num(m_t_core$sd_pct, 3, lang), fmt_num(m_t_core$skew, 2, lang)
-  )
-  a <- ggplot(diag_df, aes(.fitted, res_pct, colour = alg)) +
-    geom_hline(yintercept = 0, linewidth = 0.3, colour = "grey40") +
-    geom_point(size = 0.45, alpha = 0.55) +
+  fmt4 <- rotulo_lang(4, "", lang)
+
+  g1 <- ggplot(diag_core, aes(ajustado_ms, razao, colour = alg)) +
+    geom_hline(yintercept = 1, linewidth = 0.35, colour = "grey40", linetype = "dashed") +
+    geom_point(size = 0.55, alpha = 0.55) +
+    geom_smooth(aes(group = 1), method = "loess", formula = y ~ x, se = FALSE,
+                colour = "#c8102e", linewidth = 0.4) +
+    scale_x_log10(breaks = c(100, 1000, 10000), labels = c("0.1 s", "1 s", "10 s") |>
+                    (\(v) if (is_en) v else c("0,1 s", "1 s", "10 s"))()) +
+    scale_y_continuous(labels = fmt4, breaks = scales::breaks_pretty(n = 4)) +
     scale_colour_manual(values = PAL) +
-    labs(title = if (is_en) "(a) Homoscedasticity" else "(a) Homocedasticidade",
-         x = if (is_en) "Fitted log T (log ms)" else "Ajustado log T (log ms)",
-         y = if (is_en) "Residual (100 · Δlog T, ≈ %)" else "Resíduo (100 · Δlog T, ≈ %)")
-  b <- ggplot(diag_df, aes(ordem_exec, res_pct, colour = alg)) +
-    geom_hline(yintercept = 0, linewidth = 0.3, colour = "grey40") +
-    geom_point(size = 0.45, alpha = 0.55) +
+    labs(title = if (is_en) "(a) Ratio vs. fitted" else "(a) Razão vs. ajustado",
+         x = if (is_en) "Fitted time (log)" else "Tempo ajustado (log)",
+         y = if (is_en) "Ratio T / fitted" else "Razão T / ajustado")
+
+  g2 <- ggplot(diag_core, aes(q_teo, razao, colour = alg)) +
+    geom_abline(slope = 1, intercept = 0, linewidth = 0.35, colour = "grey40", linetype = "dashed") +
+    geom_point(size = 0.55, alpha = 0.55) +
+    scale_x_continuous(labels = fmt4, breaks = scales::breaks_pretty(n = 3)) +
+    scale_y_continuous(labels = fmt4, breaks = scales::breaks_pretty(n = 4)) +
     scale_colour_manual(values = PAL, guide = "none") +
-    labs(title = if (is_en) "(b) Temporal independence" else "(b) Independência temporal",
-         x = if (is_en) "Global run order" else "Ordem global (run_order)",
-         y = if (is_en) "Residual (≈ %)" else "Resíduo (≈ %)")
-  c <- ggplot(diag_df, aes(sample = res_pct, colour = alg)) +
-    geom_qq_line(linewidth = 0.35, colour = "grey35") +
-    geom_qq(size = 0.45, alpha = 0.55) +
+    labs(title = if (is_en) "(b) Normal Q-Q" else "(b) Q-Q normal",
+         x = if (is_en) "Expected normal ratio" else "Quantil normal esperado",
+         y = if (is_en) "Observed ratio" else "Quantil observado")
+
+  g3 <- ggplot(diag_core, aes(ordem_exec, razao, colour = alg)) +
+    geom_hline(yintercept = 1, linewidth = 0.35, colour = "grey40", linetype = "dashed") +
+    geom_point(size = 0.55, alpha = 0.55) +
+    geom_smooth(aes(group = 1), method = "lm", formula = y ~ x, se = FALSE,
+                colour = "#c8102e", linewidth = 0.45) +
+    scale_x_continuous(breaks = scales::breaks_pretty(n = 3), labels = rotulo_lang(0, "", lang)) +
+    scale_y_continuous(labels = fmt4, breaks = scales::breaks_pretty(n = 4)) +
     scale_colour_manual(values = PAL, guide = "none") +
-    labs(title = if (is_en) "(c) Normal Q-Q (full dataset)" else "(c) Q-Q normal (completo)",
-         subtitle = sub_all,
-         x = if (is_en) "Theoretical quantile" else "Quantil teórico",
-         y = if (is_en) "Sample quantile (≈ %)" else "Quantil amostral (≈ %)")
-  d <- ggplot(diag_core, aes(sample = res_pct, colour = alg)) +
-    geom_qq_line(linewidth = 0.35, colour = "grey35") +
-    geom_qq(size = 0.45, alpha = 0.55) +
-    scale_colour_manual(values = PAL, guide = "none") +
-    labs(title = if (is_en) "(d) Normal Q-Q (constant-time core)" else "(d) Q-Q normal (núcleo constante)",
-         subtitle = sub_core,
-         x = if (is_en) "Theoretical quantile" else "Quantil teórico",
-         y = if (is_en) "Sample quantile (≈ %)" else "Quantil amostral (≈ %)")
-  ((a | b) / (c | d)) + plot_layout(guides = "collect") &
-    theme(legend.position = "top", plot.subtitle = element_text(size = rel(0.82), colour = "grey25"))
+    labs(title = if (is_en) "(c) Ratio vs. run order" else "(c) Razão vs. ordem",
+         x = if (is_en) "Execution order" else "Ordem de execução",
+         y = if (is_en) "Ratio T / fitted" else "Razão T / ajustado")
+
+  (g1 | g2 | g3) + plot_layout(guides = "collect") &
+    theme(legend.position = "top")
 }
-mostrar(salvar(\() fig_residuos_lang("pt"), "residuals", alt = 3.4, tikz = FALSE))
-invisible(salvar(\() fig_residuos_lang("en"), "residuals_en", alt = 3.4, tikz = FALSE))
+
+fig_residuos_slide <- function() {
+  fmt4 <- rotulo_lang(4, "", "pt")
+  brks_y <- c(0.9995, 1.0000, 1.0005)
+  g_qq <- ggplot(diag_core, aes(q_teo, razao, colour = alg)) +
+    geom_abline(slope = 1, intercept = 0, linewidth = 0.75, colour = "grey40", linetype = "dashed") +
+    geom_point(size = 1.25, alpha = 0.6) +
+    scale_x_continuous(labels = fmt4, breaks = brks_y) +
+    scale_y_continuous(labels = fmt4, breaks = brks_y) +
+    scale_colour_manual(values = PAL) +
+    labs(title = "(a) Q-Q normal",
+         x = "Quantil normal esperado",
+         y = "Razão T / ajustado")
+
+  g_ord <- ggplot(diag_core, aes(ordem_exec, razao, colour = alg)) +
+    geom_hline(yintercept = 1, linewidth = 0.75, colour = "grey40", linetype = "dashed") +
+    geom_point(size = 1.25, alpha = 0.6) +
+    geom_smooth(aes(group = 1), method = "lm", formula = y ~ x, se = FALSE,
+                colour = "#c8102e", linewidth = 1.15) +
+    scale_x_continuous(breaks = c(0, 1000, 2000), labels = rotulo_lang(0, "", "pt")) +
+    scale_y_continuous(labels = fmt4, breaks = brks_y) +
+    scale_colour_manual(values = PAL, guide = "none") +
+    labs(title = "(b) Razão vs. ordem",
+         x = "Ordem de execução",
+         y = NULL)
+
+  (g_qq | g_ord) + plot_layout(guides = "collect") &
+    theme(legend.position = "top")
+}
+
+mostrar(salvar(\() fig_residuos_lang("pt"), "residuals", alt = 2.45, tikz = FALSE,
+               slide = "slide_residuals.png", slide_fazer = fig_residuos_slide,
+               slide_larg = 7.2, slide_alt = 4.4, slide_corpo = 14))
+invisible(salvar(\() fig_residuos_lang("en"), "residuals_en", alt = 2.45, tikz = FALSE))
 ```
 
-### 8.1 Análise e modelagem de consumo energético (Keysight MSO-X 3014T)
+### 8.1 Regressão linear simples ($E \sim T$) e fatorial do consumo energético
 
-Quando a campanha principal inclui medições de energia por operação (`energy_uj`,
-corrente média `current_ma_mean` e potência média `power_mw_mean` integradas a partir
-das formas de onda de 3 canais do osciloscópio Keysight MSO-X 3014T), ajustamos:
-1. O modelo fatorial $\log E = \mu + \text{alg} \times \text{variante} \times \text{opt} \times \text{op} + \varepsilon$ (alocação de variação $\eta^2$ e diagnóstico de resíduos); e
-2. Três modelos aninhados para energia vs. tempo ($E \sim T$, $E \sim T + \text{alg}$ e $E_{\text{mJ}} \sim T_{\text{s}} \times \text{algoritmo}$, Aulas 23–25), cuja comparação via `anova()`, `AIC` e $R^2_{\text{adj}}$ testa se há diferença estatisticamente detectável de potência ativa entre esquemas.
+Aplicando o mesmo procedimento sobre o núcleo tratado de energia (`clean_energy`,
+`876` integrais diretas do osciloscópio), ajustamos a regressão linear múltipla
+para $\log E$ e comparamos os modelos de regressão linear simples e com
+interação $E \sim T$, $E \sim T + \text{algoritmo}$ e $E \sim T \times \text{algoritmo}$
+(Aula 23). A regressão linear simples $E \sim T$ já captura praticamente toda a
+variância ($R^2 > 0{,}99999$), porque a potência ativa da placa oscila muito
+pouco entre primitivas. O diagnóstico em três painéis sobre a razão $E / \hat{E}$
+confirma resíduos estacionários e centrados em `1,000`, contidos dentro de
+`±0,45%`.
 
 ```{r energia-modelo}
-en_kem <- kem |> filter(!is.na(energy_uj), energy_uj > 0)
-if (nrow(en_kem) >= 12) {
-  en_kem <- en_kem |> mutate(logE = log(energy_uj), energy_mj = energy_uj / 1000)
+en_kem <- df |>
+  filter(operation != "msgcrypt", clean_energy) |>
+  mutate(logE = log(energy_uj), energy_mj = energy_uj / 1000)
 
-  # Em campanhas onde alguma célula (ex.: ecdh ref encaps) não foi capturada pelo
-  # osciloscópio, car::Anova(..., type = 2) no modelo saturado falha por aliasing; usa-se
-  # o modelo com interações estimáveis (fallback seguro para anova sequencial se necessário).
+if (nrow(en_kem) >= 12) {
   fit_en_full <- lm(logE ~ algorithm * variant * optimization * operation, data = en_kem)
   aov_en <- tryCatch(
     broom::tidy(car::Anova(fit_en_full, type = 2)),
@@ -265,10 +291,10 @@ if (nrow(en_kem) >= 12) {
               eta2 = sum_sq / sum(sum_sq)) |>
     arrange(desc(eta2))
   write_csv(aov_en, file.path(DIRS$out, "anova_energy.csv"), na = "")
-  cat(sprintf("Energia ANOVA: R\u00b2 = %.5f   n = %d\n", broom::glance(fit_en_full)$r.squared, nobs(fit_en_full)))
+  cat(sprintf("ANOVA Energia (tratada): R\u00b2 = %.6f   n = %d\n",
+              broom::glance(fit_en_full)$r.squared, nobs(fit_en_full)))
   print(aov_en |> mutate(across(c(sum_sq, F, eta2), \(x) signif(x, 5))))
 
-  # Seleção por parcimônia em E ~ T: modelo simples vs. interceptos e inclinações por algoritmo
   fit_et0 <- lm(energy_mj ~ I(t_exec_ms / 1000), data = en_kem)
   fit_et1 <- lm(energy_mj ~ I(t_exec_ms / 1000) + algorithm, data = en_kem)
   fit_et  <- lm(energy_mj ~ I(t_exec_ms / 1000) * algorithm, data = en_kem)
@@ -279,90 +305,68 @@ if (nrow(en_kem) >= 12) {
   ) |> transmute(modelo, params = df + 1L, r2 = r.squared, r2_adj = adj.r.squared, sigma, aic = AIC)
   write_csv(et_sel, file.path(DIRS$out, "model_selection_energy_vs_time.csv"))
   print(et_sel |> mutate(across(c(r2, r2_adj, sigma), \(x) signif(x, 5)), aic = round(aic, 1)))
-  print(anova(fit_et0, fit_et1, fit_et))
 
   et_tab <- broom::tidy(fit_et, conf.int = TRUE)
   write_csv(et_tab, file.path(DIRS$out, "model_energy_vs_time.csv"))
-  cat(sprintf("Energia ~ Tempo * Alg: R\u00b2 = %.6f\n", broom::glance(fit_et)$r.squared))
-  print(et_tab |> mutate(across(where(is.double), \(x) signif(x, 4))))
 
-  # Diagnóstico de resíduos do modelo log E (Aula 24): separa SHAKE-128 + surtos transitórios (> +2 mW)
-  p_med_global <- median(en_kem$power_mw_mean, na.rm = TRUE)
-  diag_en <- broom::augment(fit_en_full, data = en_kem) |>
+  diag_en_clean <- broom::augment(fit_en_full, data = en_kem) |>
     mutate(
       ordem_exec = if ("run_order" %in% names(en_kem)) run_order else row_number(),
-      is_rail_burst = coalesce(power_mw_mean > (p_med_global + 2.0), FALSE)
+      ajustado_mj = exp(.fitted) / 1000,
+      razao = exp(.resid)
     ) |>
-    mutate(
-      is_squeeze = algorithm == "kyber512" & (t_exec_ms > min(t_exec_ms) + 3.0),
-      res_pct = 100 * .resid,
-      .by = c(algorithm, variant, optimization, operation)
-    )
+    arrange(razao) |>
+    mutate(q_teo = mean(razao) + sd(razao) * qnorm(ppoints(n())))
 
-  en_clean <- diag_en |> filter(!is_squeeze, !is_rail_burst)
-  fit_en_clean <- lm(logE ~ algorithm * variant * optimization * operation, data = en_clean)
-  diag_en_clean <- broom::augment(fit_en_clean, data = en_clean) |>
-    mutate(res_pct = 100 * .resid)
-
-  m_e_all   <- mom_res(diag_en$.resid)
   m_e_clean <- mom_res(diag_en_clean$.resid)
   cat(sprintf(
-    "Diagnóstico log E — Global (n=%d, %d squeeze + %d surtos DC >+2 mW): sd=%.4f%%, assim=%.3f, curt_exc=%.2f\n",
-    m_e_all$n, sum(diag_en$is_squeeze), sum(diag_en$is_rail_burst),
-    m_e_all$sd_pct, m_e_all$skew, m_e_all$kurt_exc
-  ))
-  cat(sprintf(
-    "Diagnóstico log E — Sem squeeze/surtos (n=%d): sd=%.4f%%, assim=%.3f, curt_exc=%.2f\n",
+    "Diagnóstico log E tratado (n = %d): DP = %.4f%%, assimetria = %.3f, curtose exc. = %.2f\n",
     m_e_clean$n, m_e_clean$sd_pct, m_e_clean$skew, m_e_clean$kurt_exc
   ))
 
   fig_residuos_en_lang <- function(lang = "pt") {
     is_en <- identical(lang, "en")
-    sub_e_all <- sprintf(
-      if (is_en) "Full (N = %d): %d SHAKE-128 + %d rail bursts"
-      else "Completo (N = %d): %d SHAKE-128 + %d surtos DC",
-      m_e_all$n, sum(diag_en$is_squeeze), sum(diag_en$is_rail_burst)
-    )
-    sub_e_clean <- sprintf(
-      if (is_en) "Clean core (N = %d): shunt sense SD = %s%%"
-      else "Núcleo limpo (N = %d): DP do shunt = %s%%",
-      m_e_clean$n, fmt_num(m_e_clean$sd_pct, 3, lang)
-    )
-    a <- ggplot(diag_en, aes(.fitted, res_pct, colour = alg)) +
-      geom_hline(yintercept = 0, linewidth = 0.3, colour = "grey40") +
-      geom_point(size = 0.45, alpha = 0.55) +
+    fmt3 <- rotulo_lang(3, "", lang)
+
+    g1 <- ggplot(diag_en_clean, aes(ajustado_mj, razao, colour = alg)) +
+      geom_hline(yintercept = 1, linewidth = 0.35, colour = "grey40", linetype = "dashed") +
+      geom_point(size = 0.55, alpha = 0.55) +
+      geom_smooth(aes(group = 1), method = "loess", formula = y ~ x, se = FALSE,
+                  colour = "#c8102e", linewidth = 0.4) +
+      scale_x_log10(breaks = c(10, 100, 1000), labels = \(x) paste0(fmt_num(x, 0, lang), " mJ")) +
+      scale_y_continuous(labels = fmt3, breaks = scales::breaks_pretty(n = 4)) +
       scale_colour_manual(values = PAL) +
-      labs(title = if (is_en) "(a) Homoscedasticity (log E)" else "(a) Homocedasticidade (log E)",
-           x = if (is_en) "Fitted log E (log uJ)" else "Ajustado log E (log uJ)",
-           y = if (is_en) "Residual (100 · Δlog E, ≈ %)" else "Resíduo (100 · Δlog E, ≈ %)")
-    b <- ggplot(diag_en, aes(ordem_exec, res_pct, colour = alg)) +
-      geom_hline(yintercept = 0, linewidth = 0.3, colour = "grey40") +
-      geom_point(size = 0.45, alpha = 0.55) +
+      labs(title = if (is_en) "(a) Ratio vs. fitted" else "(a) Razão vs. ajustado",
+           x = if (is_en) "Fitted energy (log)" else "Energia ajustada (log)",
+           y = if (is_en) "Ratio E / fitted" else "Razão E / ajustada")
+
+    g2 <- ggplot(diag_en_clean, aes(q_teo, razao, colour = alg)) +
+      geom_abline(slope = 1, intercept = 0, linewidth = 0.35, colour = "grey40", linetype = "dashed") +
+      geom_point(size = 0.55, alpha = 0.55) +
+      scale_x_continuous(labels = fmt3, breaks = scales::breaks_pretty(n = 3)) +
+      scale_y_continuous(labels = fmt3, breaks = scales::breaks_pretty(n = 4)) +
       scale_colour_manual(values = PAL, guide = "none") +
-      labs(title = if (is_en) "(b) Temporal bursts (log E)" else "(b) Independência / surtos (log E)",
-           x = if (is_en) "Global run order" else "Ordem global (run_order)",
-           y = if (is_en) "Residual (≈ %)" else "Resíduo (≈ %)")
-    c <- ggplot(diag_en, aes(sample = res_pct, colour = alg)) +
-      geom_qq_line(linewidth = 0.35, colour = "grey35") +
-      geom_qq(size = 0.45, alpha = 0.55) +
+      labs(title = if (is_en) "(b) Normal Q-Q" else "(b) Q-Q normal",
+           x = if (is_en) "Expected normal ratio" else "Quantil normal esperado",
+           y = if (is_en) "Observed ratio" else "Quantil observado")
+
+    g3 <- ggplot(diag_en_clean, aes(ordem_exec, razao, colour = alg)) +
+      geom_hline(yintercept = 1, linewidth = 0.35, colour = "grey40", linetype = "dashed") +
+      geom_point(size = 0.55, alpha = 0.55) +
+      geom_smooth(aes(group = 1), method = "lm", formula = y ~ x, se = FALSE,
+                  colour = "#c8102e", linewidth = 0.45) +
+      scale_x_continuous(breaks = scales::breaks_pretty(n = 3), labels = rotulo_lang(0, "", lang)) +
+      scale_y_continuous(labels = fmt3, breaks = scales::breaks_pretty(n = 4)) +
       scale_colour_manual(values = PAL, guide = "none") +
-      labs(title = if (is_en) "(c) Normal Q-Q (full log E)" else "(c) Q-Q normal (log E completo)",
-           subtitle = sub_e_all,
-           x = if (is_en) "Theoretical quantile" else "Quantil teórico",
-           y = if (is_en) "Sample quantile (≈ %)" else "Quantil amostral (≈ %)")
-    d <- ggplot(diag_en_clean, aes(sample = res_pct, colour = alg)) +
-      geom_qq_line(linewidth = 0.35, colour = "grey35") +
-      geom_qq(size = 0.45, alpha = 0.55) +
-      scale_colour_manual(values = PAL, guide = "none") +
-      labs(title = if (is_en) "(d) Normal Q-Q (clean shunt core)" else "(d) Q-Q normal (sem squeeze/surtos)",
-           subtitle = sub_e_clean,
-           x = if (is_en) "Theoretical quantile" else "Quantil teórico",
-           y = if (is_en) "Sample quantile (≈ %)" else "Quantil amostral (≈ %)")
-    ((a | b) / (c | d)) + plot_layout(guides = "collect") &
-      theme(legend.position = "top", plot.subtitle = element_text(size = rel(0.82), colour = "grey25"))
+      labs(title = if (is_en) "(c) Ratio vs. run order" else "(c) Razão vs. ordem",
+           x = if (is_en) "Execution order" else "Ordem de execução",
+           y = if (is_en) "Ratio E / fitted" else "Razão E / ajustada")
+
+    (g1 | g2 | g3) + plot_layout(guides = "collect") &
+      theme(legend.position = "top")
   }
-  mostrar(salvar(\() fig_residuos_en_lang("pt"), "residuals_energy", alt = 3.4, tikz = FALSE))
-  invisible(salvar(\() fig_residuos_en_lang("en"), "residuals_energy_en", alt = 3.4, tikz = FALSE))
+  mostrar(salvar(\() fig_residuos_en_lang("pt"), "residuals_energy", alt = 2.45, tikz = FALSE))
+  invisible(salvar(\() fig_residuos_en_lang("en"), "residuals_energy_en", alt = 2.45, tikz = FALSE))
 
   s_en <- summ |>
     filter(operation != "msgcrypt", !is.na(energy_uj)) |>
@@ -380,32 +384,34 @@ if (nrow(en_kem) >= 12) {
         paste0(if_else(variant == "asm", "Assembly", ref_rot), " (", optimization, ")"),
         levels = paste0(rep(c("Assembly", ref_rot), each = 2), " (", c("-O3", "-Os"), ")")
       ))
-    esq <- position_dodge(width = 0.4)
-    ggplot(d, aes(op, energy_mj, colour = alg, shape = alg, group = alg)) +
-      geom_line(position = esq, linewidth = 0.35, linetype = "dashed") +
-      geom_errorbar(aes(ymin = ymin, ymax = ymax), position = esq, width = 0.25, linewidth = 0.35) +
-      geom_point(position = esq, size = 1.5) +
+    esq <- position_dodge(width = 0.52)
+    ggplot(d, aes(op, energy_mj, colour = alg, shape = alg)) +
+      geom_vline(xintercept = c(1.5, 2.5), colour = "grey92", linewidth = 0.3) +
+      geom_errorbar(aes(ymin = ymin, ymax = ymax), position = esq, width = 0.16, linewidth = 0.35) +
+      geom_point(position = esq, size = 1.9) +
       facet_wrap(~painel_lang, nrow = 1) +
       scale_y_log10(breaks = c(10, 100, 1000),
                     labels = \(x) paste0(fmt_num(x, 0, lang), " mJ")) +
       scale_colour_manual(values = PAL) +
       labs(x = NULL,
-           y = if (is_en) "Energy per operation (mJ, log scale)" else "Energia por operação (mJ, escala log)")
+           y = if (is_en) "Energy per operation (log)" else "Energia por operação (log)")
   }
   mostrar(salvar(\() fig_energia_lang("pt"), "energy", alt = 2.3, slide = "slide_energy.png",
                  slide_larg = 10, slide_alt = 5.2))
   invisible(salvar(\() fig_energia_lang("en"), "energy_en", alt = 2.3))
-} else {
-  cat("Campanha principal (", LA_EXP, ") não contém medições de energia (energy_uj).\n", sep = "")
 }
 ```
 
-## 9. Trade-off SRAM total $\times$ latência e tabelas LaTeX
+## 9. Compromisso entre memória SRAM total e tempo de troca completa
 
-Combinando a SRAM estática (`.data + .bss` extraída de `bin/build_sizes.csv`)
-ao pico dinâmico de pilha (*stack watermarking* com `0xAA`), o gráfico abaixo
-evidencia a ocupação **total** frente ao limite físico de **6 KB (6.144 B)**
-do ATmega4809 — revertendo o ranking ingênuo baseado apenas na pilha.
+Em microcontroladores com apenas 6 KB de RAM, olhar apenas para o pico dinâmico de
+pilha esconde os vetores globais alocados em `.data` e `.bss`. Agregando as doze
+configurações pelo **tempo total de uma troca completa (`KeyGen + Encaps + Decaps`)**
+contra o **pico total de SRAM ocupada da imagem (`.data + .bss` somado à maior
+pilha entre as três operações)**, revela-se o gargalo real de implantação: o
+Kyber-512 ocupa até 97% de toda a RAM do ATmega4809 (deixando cerca de 176 bytes
+livres), enquanto o CTRU-Light preserva mais de 730 bytes livres em assembly e
+conclui a troca completa em um quarto de segundo.
 
 ```{r tradeoff}
 bs_candidatos <- c(
@@ -421,13 +427,23 @@ bs_sram <- if (!is.na(bs_arq)) {
   tibble(algorithm = character(), variant = character(), optimization = character(), static_sram_b = numeric())
 }
 
-s_trade <- s_kem |>
+s_trade_cfg <- s_kem |>
+  summarise(
+    handshake_ms = sum(mean_ms),
+    handshake_ci = sqrt(sum(ci95_ms^2)),
+    stack_max_b = max(stack_peak_b),
+    .by = c(algorithm, alg, variant, optimization)
+  ) |>
   left_join(bs_sram, by = c("algorithm", "variant", "optimization")) |>
   mutate(
     tem_estatica = !is.na(static_sram_b),
-    sram_plot_b = if_else(tem_estatica, static_sram_b + stack_peak_b, stack_peak_b)
+    sram_plot_b = if_else(tem_estatica, static_sram_b + stack_max_b, stack_max_b),
+    ymin = pmax(handshake_ms - handshake_ci, 1),
+    ymax = handshake_ms + handshake_ci,
+    cfg_forma = factor(paste(variant, optimization),
+                       levels = c("asm -O3", "asm -Os", "ref -O3", "ref -Os"))
   )
-tem_sram_total <- all(s_trade$tem_estatica)
+tem_sram_total <- all(s_trade_cfg$tem_estatica)
 
 fig_tradeoff_lang <- function(lang = "pt") {
   is_en <- identical(lang, "en")
@@ -435,48 +451,48 @@ fig_tradeoff_lang <- function(lang = "pt") {
     xlims <- c(800, 6450)
     xbrks <- seq(1000, 6000, 1000)
     secbrks <- seq(20, 100, 20)
-    xrot <- if (is_en) "Total SRAM occupied (.data + .bss + stack)" else "SRAM total ocupada (.data + .bss + pilha)"
-    secrot <- if (is_en) "ATmega4809 SRAM utilization (6 KB)" else "Ocupação da SRAM do ATmega4809 (6 KB)"
+    xrot <- if (is_en) "Peak SRAM occupied (.data + .bss + stack)" else "Pico total de SRAM (.data + .bss + pilha)"
+    secrot <- if (is_en) "ATmega4809 SRAM utilization (6 KB)" else "Fração dos 6 KB de SRAM do ATmega4809"
   } else {
     xlims <- c(500, 3400)
     xbrks <- seq(500, 3000, 500)
     secbrks <- seq(10, 50, 10)
     xrot <- if (is_en) "Dynamic stack peak" else "Pico de pilha"
-    secrot <- if (is_en) "ATmega4809 SRAM utilization (6 KB)" else "Ocupação da SRAM do ATmega4809 (6 KB)"
+    secrot <- if (is_en) "ATmega4809 SRAM utilization (6 KB)" else "Fração dos 6 KB de SRAM do ATmega4809"
   }
-  p <- ggplot(s_trade, aes(sram_plot_b, mean_ms, colour = alg, shape = variant))
+  p <- ggplot(s_trade_cfg, aes(sram_plot_b, handshake_ms, colour = alg, shape = cfg_forma))
   if (tem_sram_total) {
     p <- p +
       geom_vline(xintercept = 6144, linetype = "dashed", colour = "#c8102e", linewidth = 0.4) +
-      annotate("text", x = 6060, y = 1400,
-               label = if (is_en) "6 KB limit (6,144 B)" else "Limite 6 KB (6.144 B)",
+      annotate("text", x = 6050, y = 4500,
+               label = if (is_en) "6 KB limit (6,144 B)" else "Limite de 6 KB (6.144 B)",
                hjust = 1, vjust = 0.5, size = fs(0.68), colour = "#c8102e")
   }
   p +
-    geom_errorbar(aes(ymin = ymin, ymax = ymax), width = if (tem_sram_total) 80 else 40,
-                  linewidth = 0.3, show.legend = FALSE) +
-    geom_point(size = fs(0.55), stroke = 0.6, fill = "white") +
+    geom_point(size = 2.2, stroke = 0.65) +
     scale_x_continuous(
       limits = xlims, breaks = xbrks, labels = rotulo_lang(0, " B", lang),
       sec.axis = sec_axis(~ . / 6144 * 100, breaks = secbrks,
                           labels = \(x) paste0(fmt_num(x, 0, lang), tx("\\%", "%")),
                           name = secrot)
     ) +
-    ESCALA_LOG_MS +
+    scale_y_log10(
+      breaks = c(250, 1000, 3000, 10000, 30000),
+      labels = if (is_en) c("0.25 s", "1 s", "3 s", "10 s", "30 s") else c("0,25 s", "1 s", "3 s", "10 s", "30 s"),
+      limits = c(180, 36000)
+    ) +
     scale_colour_manual(values = PAL) +
-    scale_shape_manual(values = c(asm = 16, ref = 21),
-                       labels = c(asm = "asm", ref = "ref (C)")) +
-    labs(x = xrot, y = if (is_en) "Mean latency (log scale)" else "Latência média (escala log)")
+    scale_shape_manual(
+      values = c("asm -O3" = 16, "asm -Os" = 17, "ref -O3" = 1, "ref -Os" = 2),
+      labels = c("asm -O3" = "asm -O3", "asm -Os" = "asm -Os",
+                 "ref -O3" = "ref -O3", "ref -Os" = "ref -Os")
+    ) +
+    labs(x = xrot,
+         y = if (is_en) "Full handshake K+E+D (log)" else "Troca completa K+E+D (log)")
 }
-ajuste_trade <- theme(
-  legend.position = "inside",
-  legend.position.inside = c(0.97, 0.98),
-  legend.justification = c(1, 1), legend.box = "horizontal",
-  legend.box.background = element_rect(fill = "white", colour = NA)
-)
-mostrar(salvar(\() fig_tradeoff_lang("pt"), "tradeoff", alt = 2.5, ajuste = ajuste_trade,
-               slide = "slide_tradeoff.png", slide_larg = 10, slide_alt = 5.5))
-invisible(salvar(\() fig_tradeoff_lang("en"), "tradeoff_en", alt = 2.5, ajuste = ajuste_trade))
+mostrar(salvar(\() fig_tradeoff_lang("pt"), "tradeoff", alt = 2.6,
+               slide = "slide_tradeoff.png", slide_larg = 10.5, slide_alt = 5.5))
+invisible(salvar(\() fig_tradeoff_lang("en"), "tradeoff_en", alt = 2.6))
 ```
 
 ```{r tabelas}
@@ -484,20 +500,23 @@ en_num <- function(x, dec = 2) formatC(x, format = "f", digits = dec, big.mark =
 
 tab_base <- summ |>
   filter(operation != "msgcrypt") |>
+  left_join(bs_sram, by = c("algorithm", "variant", "optimization")) |>
   mutate(
     alg = factor(LABEL[algorithm], levels = ALG_NIVEIS),
     var = factor(variant, levels = c("asm", "ref")),
     opt = factor(optimization, levels = c("-O3", "-Os")),
+    sram_tot_b = coalesce(static_sram_b, 0) + stack_peak_b,
     celula_pt = str_glue("{br(mean_ms)} $\\pm$ {br(ci95_ms)}"),
     celula_en = str_glue("{en_num(mean_ms)} $\\pm$ {en_num(ci95_ms)}")
   ) |>
-  mutate(stack_peak_b = max(stack_peak_b), n = min(n), .by = c(alg, var, opt)) |>
+  mutate(sram_tot_b = max(sram_tot_b), stack_peak_b = max(stack_peak_b), n = min(n),
+         .by = c(alg, var, opt)) |>
   left_join(flash |> select(alg, var = var_f, opt = opt_f, flash_b),
             by = c("alg", "var", "opt"))
 
 escrever_tab_res <- function(col_cel, fmt_int, fmt_kb, cab_lat, cab_cols, arq) {
   t <- tab_base |>
-    select(alg, var, opt, operation, cel = all_of(col_cel), stack_peak_b, flash_b, n) |>
+    select(alg, var, opt, operation, cel = all_of(col_cel), sram_tot_b, flash_b, n) |>
     pivot_wider(names_from = operation, values_from = cel) |>
     arrange(alg, var, opt) |>
     mutate(
@@ -508,7 +527,7 @@ escrever_tab_res <- function(col_cel, fmt_int, fmt_kb, cab_lat, cab_cols, arq) {
     mutate(
       linha = str_glue(
         "{sep_grupo}{alg_col} & {var} & $-${substring(opt, 2)} & ",
-        "{keygen} & {encaps} & {decaps} & {fmt_int(stack_peak_b)} & {fmt_kb(flash_b / 1024)} & {n} \\\\"
+        "{keygen} & {encaps} & {decaps} & {fmt_int(sram_tot_b)} & {fmt_kb(flash_b / 1024)} & {n} \\\\"
       )
     )
   linhas <- c(
@@ -523,13 +542,13 @@ escrever_tab_res <- function(col_cel, fmt_int, fmt_kb, cab_lat, cab_cols, arq) {
 linhas_pt <- escrever_tab_res(
   "celula_pt", \(x) br(x, 0), \(x) br(x, 2),
   " & & & \\multicolumn{3}{c}{Latência (ms), média $\\pm$ IC 95\\%} & & & \\\\",
-  "Algoritmo & Var. & Otim. & KeyGen & Encaps & Decaps & Pilha (B) & Flash (KB) & $N$ \\\\",
+  "Algoritmo & Var. & Otim. & KeyGen & Encaps & Decaps & SRAM (B) & Flash (KB) & $N$ \\\\",
   "results.tex"
 )
 invisible(escrever_tab_res(
   "celula_en", \(x) en_num(x, 0), \(x) en_num(x, 2),
   " & & & \\multicolumn{3}{c}{Latency (ms), mean $\\pm$ 95\\% CI} & & & \\\\",
-  "Algorithm & Var. & Opt. & KeyGen & Encaps & Decaps & Stack (B) & Flash (KB) & $N$ \\\\",
+  "Algorithm & Var. & Opt. & KeyGen & Encaps & Decaps & SRAM (B) & Flash (KB) & $N$ \\\\",
   "results_en.tex"
 ))
 
@@ -573,7 +592,6 @@ invisible(escrever_tab_anova(
   "Term & df & $F$ & $\\eta^2$ (\\%) \\\\", "Residuals", "anova_en.tex"
 ))
 
-# Tabelas de seleção por parcimônia (PT-BR e EN)
 writeLines(c(
   "\\begin{tabular}{@{}lrrrrr@{}}", "\\toprule",
   "Modelo & Parâm. & $R^2$ & $R^2_{\\text{adj}}$ & $\\hat{\\sigma}$ & AIC \\\\", "\\midrule",
@@ -592,7 +610,6 @@ writeLines(c(
   "\\bottomrule", "\\end{tabular}"
 ), file.path(DIRS$tab, "model_selection_en.tex"), useBytes = FALSE)
 
-# Tabelas de energia (PT-BR e EN) quando houver dados do osciloscópio MSO-X 3014T
 if (any(!is.na(summ$energy_uj))) {
   tab_en <- summ |>
     filter(operation != "msgcrypt", !is.na(energy_uj)) |>
@@ -657,4 +674,212 @@ if (any(!is.na(summ$energy_uj))) {
 
 cat(linhas_pt, sep = "\n")
 cat(alinhas_pt, sep = "\n")
+```
+
+### 8.2 Predição fora da amostra e extrapolação linear
+
+Seguindo a Aula 24 sobre predição com intervalos de confiança e predição,
+avaliamos dois usos preditivos diretos das regressões ajustadas:
+
+1. **Predição fora da amostra (*Leave-One-Build-Out* sobre $\log T$):**
+   retiramos integralmente uma das 12 configurações compiladas (`algorithm ×
+   variant × optimization`), ajustamos tanto a regressão aditiva (7 parâmetros)
+   quanto a regressão com interações de 2ª ordem (20 parâmetros) apenas nas
+   outras 11, e medimos o erro percentual absoluto médio (`MAPE`) nas três
+   operações da configuração inédita.
+2. **Extrapolação energética com bandas `IC 95%` e `IP 95%` ($E \sim T$):**
+   ajustamos $E = \hat{P}\,T + \hat{E}_0$ exclusivamente sobre as medições PQC
+   ($T \le 0{,}62\text{ s}$) e projetamos para o regime de ECDH ($3{,}27\text{ a }
+   14{,}34\text{ s}$, até 23 vezes fora da faixa de treino), confrontando a
+   previsão com as integrais medidas no osciloscópio e estimando o encapsulamento
+   em C que excedeu a janela de captura.
+
+```{r predicao-modelos}
+# 1) Leave-One-Build-Out sobre log T
+cfgs_lobo <- distinct(kem, algorithm, alg, variant, optimization)
+lobo_df <- pmap_dfr(cfgs_lobo, function(algorithm, alg, variant, optimization) {
+  tr <- filter(kem, !(algorithm == !!algorithm & variant == !!variant & optimization == !!optimization))
+  te <- filter(kem,   algorithm == !!algorithm & variant == !!variant & optimization == !!optimization)
+  m_ad <- lm(logT ~ algorithm + variant + optimization + operation, data = tr)
+  m_2w <- lm(logT ~ (algorithm + variant + optimization + operation)^2, data = tr)
+  p_ad <- exp(predict(m_ad, newdata = te))
+  p_2w <- exp(predict(m_2w, newdata = te))
+  tibble(
+    algorithm = algorithm, alg = alg, variant = variant, optimization = optimization,
+    cfg = paste(alg, variant, optimization),
+    n_test = nrow(te),
+    mape_aditivo = mean(abs(te$t_exec_ms - p_ad) / te$t_exec_ms) * 100,
+    mape_2way    = mean(abs(te$t_exec_ms - p_2w) / te$t_exec_ms) * 100
+  )
+})
+write_csv(lobo_df, file.path(DIRS$out, "prediction_lobo.csv"))
+cat(sprintf("LOBO MAPE médio: aditivo = %.2f%% | 2ª ordem = %.2f%%\n",
+            mean(lobo_df$mape_aditivo), mean(lobo_df$mape_2way)))
+
+# 2) Extrapolação linear E ~ T treinada só em PQC (<= 0,62 s) -> ECDH (3,27..14,34 s)
+if (exists("en_kem") && nrow(en_kem) > 0) {
+  en_pqc <- filter(en_kem, algorithm != "ecdh") |> mutate(t_s = t_exec_ms / 1000)
+  fit_pred_et <- lm(energy_mj ~ t_s, data = en_pqc)
+
+  t_grid <- tibble(t_s = seq(0.05, 14.6, length.out = 220))
+  ci_et <- as_tibble(predict(fit_pred_et, newdata = t_grid, interval = "confidence", level = 0.95))
+  pi_et <- as_tibble(predict(fit_pred_et, newdata = t_grid, interval = "prediction", level = 0.95))
+  bandas_et <- tibble(
+    t_s = t_grid$t_s, fit = ci_et$fit,
+    ci_lo = ci_et$lwr, ci_hi = ci_et$upr,
+    pi_lo = pi_et$lwr, pi_hi = pi_et$upr
+  )
+
+  # Pontos reais medidos no osciloscópio (média por operação) + 2 células ECDH ref Encaps
+  obs_et <- en_kem |>
+    mutate(t_s = t_exec_ms / 1000) |>
+    summarise(t_s = mean(t_s), e_obs_mj = mean(energy_mj), n = n(),
+              .by = c(algorithm, alg, variant, optimization, operation))
+  obs_et_pred <- as_tibble(predict(fit_pred_et, newdata = obs_et, interval = "prediction", level = 0.95))
+  obs_et <- obs_et |>
+    mutate(
+      e_pred_mj = obs_et_pred$fit,
+      pi_lo = obs_et_pred$lwr,
+      pi_hi = obs_et_pred$upr,
+      err_pct = 100 * (e_pred_mj - e_obs_mj) / e_obs_mj,
+      grupo = if_else(algorithm == "ecdh", "ECDH medido (osc.)", "Treino PQC")
+    )
+
+  ecdh_enc_ref <- summ |>
+    filter(algorithm == "ecdh", variant == "ref", operation == "encaps") |>
+    transmute(
+      algorithm, alg = factor("ECDH", levels = ALG_NIVEIS),
+      variant, optimization, operation,
+      t_s = mean_ms / 1000, e_obs_mj = NA_real_, n = n
+    )
+  ext_ci <- as_tibble(predict(fit_pred_et, newdata = ecdh_enc_ref, interval = "confidence", level = 0.95))
+  ext_pi <- as_tibble(predict(fit_pred_et, newdata = ecdh_enc_ref, interval = "prediction", level = 0.95))
+  ecdh_enc_ref <- ecdh_enc_ref |>
+    mutate(
+      e_pred_mj = ext_ci$fit,
+      ci_lo = ext_ci$lwr, ci_hi = ext_ci$upr,
+      pi_lo = ext_pi$lwr, pi_hi = ext_pi$upr,
+      err_pct = NA_real_,
+      grupo = "Extrapolação ECDH ref Encaps"
+    )
+
+  pred_export <- bind_rows(obs_et, ecdh_enc_ref)
+  write_csv(pred_export, file.path(DIRS$out, "prediction_energy_extrap.csv"))
+  ecdh_only <- filter(obs_et, algorithm == "ecdh")
+  cat(sprintf(
+    "Extrapolação PQC -> ECDH medido: erro máx = %.2f%% | ECDH ref Encaps prev = %.1f–%.1f mJ\n",
+    max(abs(ecdh_only$err_pct)), min(ecdh_enc_ref$e_pred_mj), max(ecdh_enc_ref$e_pred_mj)
+  ))
+
+  fig_predicao_lang <- function(lang = "pt") {
+    is_en <- identical(lang, "en")
+    pqc_pts  <- filter(obs_et, algorithm != "ecdh")
+    ecdh_pts <- filter(obs_et, algorithm == "ecdh")
+
+    pa <- ggplot(bandas_et, aes(t_s)) +
+      annotate("rect", xmin = 0, xmax = max(en_pqc$t_s), ymin = -Inf, ymax = Inf,
+               fill = "#0072B2", alpha = 0.08) +
+      geom_ribbon(aes(ymin = pi_lo, ymax = pi_hi, fill = "pi"), alpha = 0.30) +
+      geom_ribbon(aes(ymin = ci_lo, ymax = ci_hi, fill = "ci"), alpha = 0.55) +
+      geom_line(aes(y = fit), colour = "grey20", linetype = "dashed", linewidth = 0.45) +
+      geom_point(data = pqc_pts, aes(y = e_obs_mj, colour = "pqc"), size = 1.6) +
+      geom_point(data = ecdh_pts, aes(y = e_obs_mj, colour = "ecdh"), size = 1.9, shape = 17) +
+      geom_point(data = ecdh_enc_ref, aes(y = e_pred_mj, colour = "extrap"), size = 2.3, shape = 8, stroke = 0.8) +
+      annotate("text", x = 0.8, y = 2650,
+               label = if (is_en) tx("Train: PQC only ($\\le 0.62$ s)", "Train: PQC only (<= 0.62 s)")
+                       else tx("Treino: só PQC ($\\le 0{,}62$ s)", "Treino: só PQC (<= 0,62 s)"),
+               hjust = 0, size = fs(0.64), colour = "#0072B2", fontface = "bold") +
+      annotate("text", x = 7.4, y = 1020,
+               label = if (is_en) tx("ECDH measured (err. $< 0.8\\%$)", "ECDH measured (< 0.8% err.)")
+                       else tx("ECDH medido (erro $< 0{,}8\\%$)", "ECDH medido (erro < 0,8%)"),
+               hjust = 0, size = fs(0.64), colour = "#009E73") +
+      scale_fill_manual(
+        values = c(pi = "#56B4E9", ci = "#E69F00"),
+        labels = c(pi = tx("IP 95\\%", "IP 95%"), ci = tx("IC 95\\%", "IC 95%")),
+        name = NULL
+      ) +
+      scale_colour_manual(
+        values = c(pqc = "#0072B2", ecdh = "#009E73", extrap = "#c8102e"),
+        labels = c(
+          pqc    = if (is_en) "PQC (train)" else "PQC (treino)",
+          ecdh   = if (is_en) "ECDH (test)" else "ECDH (teste)",
+          extrap = "ECDH ref Enc."
+        ),
+        name = NULL
+      ) +
+      scale_x_continuous(breaks = c(0, 4, 8, 12, 14), labels = rotulo_lang(0, " s", lang)) +
+      scale_y_continuous(breaks = c(0, 1000, 2000, 3000), labels = rotulo_lang(0, " mJ", lang)) +
+      labs(
+        title = if (is_en) tx("(a) Extrapolation $E \\sim T$", "(a) Extrapolation E ~ T")
+                else tx("(a) Extrapolação $E \\sim T$", "(a) Extrapolação E ~ T"),
+        x = if (is_en) "Execution time (s)" else "Tempo de execução (s)",
+        y = if (is_en) "Energy (mJ)" else "Energia (mJ)"
+      )
+
+    lobo_long <- lobo_df |>
+      pivot_longer(c(mape_aditivo, mape_2way), names_to = "modelo", values_to = "mape") |>
+      mutate(
+        modelo = factor(modelo, levels = c("mape_aditivo", "mape_2way"),
+                        labels = if (is_en) c("Additive (7)", "2-way (20)") else c("Aditivo (7)", "2ª ordem (20)")),
+        alg_rot = factor(LABEL[algorithm], levels = ALG_NIVEIS)
+      )
+
+    pb <- ggplot(lobo_long, aes(alg_rot, mape, fill = modelo)) +
+      geom_col(data = lobo_long |> summarise(mape = mean(mape), .by = c(alg_rot, modelo)),
+               position = position_dodge(width = 0.7), width = 0.62, colour = "grey20", linewidth = 0.25) +
+      geom_point(position = position_dodge(width = 0.7), size = 1.2, alpha = 0.75, colour = "grey15") +
+      scale_fill_manual(
+        values = c("#999999", "#D55E00") |> setNames(levels(lobo_long$modelo)),
+        name = NULL
+      ) +
+      scale_y_continuous(limits = c(0, 42), breaks = seq(0, 40, 10),
+                         labels = \(x) paste0(fmt_num(x, 0, lang), tx("\\%", "%")),
+                         expand = expansion(mult = c(0, 0.02))) +
+      labs(
+        title = if (is_en) "(b) Unseen-build prediction" else "(b) Predição build inédito",
+        x = NULL,
+        y = tx("MAPE (\\%)", "MAPE (%)")
+      )
+
+    pa + pb + plot_layout(widths = c(1.35, 1), guides = "collect") &
+      theme(legend.position = "top", legend.box = "horizontal")
+  }
+
+  fig_predicao_slide <- function() {
+    pqc_pts  <- filter(obs_et, algorithm != "ecdh")
+    ecdh_pts <- filter(obs_et, algorithm == "ecdh")
+    ggplot(bandas_et, aes(t_s)) +
+      annotate("rect", xmin = 0, xmax = max(en_pqc$t_s), ymin = -Inf, ymax = Inf,
+               fill = "#0072B2", alpha = 0.10) +
+      geom_ribbon(aes(ymin = pi_lo, ymax = pi_hi), fill = "#56B4E9", alpha = 0.32, show.legend = FALSE) +
+      geom_ribbon(aes(ymin = ci_lo, ymax = ci_hi), fill = "#E69F00", alpha = 0.60, show.legend = FALSE) +
+      geom_line(aes(y = fit), colour = "grey20", linetype = "dashed", linewidth = 0.9) +
+      geom_point(data = pqc_pts, aes(y = e_obs_mj, colour = "Treino PQC"), size = 3.2) +
+      geom_point(data = ecdh_pts, aes(y = e_obs_mj, colour = "ECDH medido (< 0,8%)"), size = 3.8, shape = 17) +
+      geom_point(data = ecdh_enc_ref, aes(y = e_pred_mj, colour = "Extrapolação (~2,6 J)"), size = 4.5, shape = 8, stroke = 1.2) +
+      annotate("text", x = 0.9, y = 2620, label = "Treino: PQC (<= 0,62 s)", hjust = 0,
+               size = fs(0.82), colour = "#0072B2", fontface = "bold") +
+      annotate("text", x = 7.4, y = 980, label = "Erro < 0,8% (IC/IP 95%)", hjust = 0,
+               size = fs(0.78), colour = "#009E73", fontface = "bold") +
+      scale_colour_manual(
+        values = c("Treino PQC" = "#0072B2",
+                   "ECDH medido (< 0,8%)" = "#009E73",
+                   "Extrapolação (~2,6 J)" = "#c8102e"),
+        name = NULL
+      ) +
+      scale_x_continuous(breaks = c(0, 4, 8, 12, 14), labels = rotulo_lang(0, " s", "pt")) +
+      scale_y_continuous(breaks = c(0, 1000, 2000, 3000), labels = rotulo_lang(0, " mJ", "pt")) +
+      guides(colour = guide_legend(nrow = 1)) +
+      labs(
+        title = "Predição linear E ~ T fora da faixa de treino",
+        x = "Tempo de execução (s)",
+        y = "Energia (mJ)"
+      )
+  }
+
+  mostrar(salvar(\() fig_predicao_lang("pt"), "prediction", alt = 2.45,
+                 slide = "slide_prediction.png", slide_fazer = fig_predicao_slide,
+                 slide_larg = 6.8, slide_alt = 4.6, slide_corpo = 14))
+  invisible(salvar(\() fig_predicao_lang("en"), "prediction_en", alt = 2.45))
+}
 ```

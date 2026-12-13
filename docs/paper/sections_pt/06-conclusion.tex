@@ -1,15 +1,17 @@
 \section{Conclusão}
 \label{sec:concl}
-O estabelecimento de chaves pós-quântico executa 10--133$\times$ mais rápido e
-até 111$\times$ mais econômico que o ECDH clássico (secp256r1) no ATmega4809 a
-20~MHz. Como a potência da placa permanece quase invariante ($\approx 186$~mW),
-o princípio \emph{race-to-sleep} indica combinar sempre assembly AVR com
-\texttt{$-$Os}, cortando o gasto de bateria pela metade enquanto economiza até
-16{,}2~KB de Flash com perda $<7\%$ de desempenho. Entre os candidatos, o
-\textbf{CTRU-Light} destaca-se quando autonomia e folga de SRAM predominam
-(45~mJ/handshake, 735--775~B livres em \texttt{asm}), enquanto o
-\textbf{Kyber-512 (ML-KEM)} impõe-se quando conformidade FIPS~203 ou segredo de
-256~bits forem obrigatórios, desde que buffers estáticos sejam dimensionados com
-rigor dentro de seus 94--97\% de uso de SRAM. Trabalhos futuros incluem escala de
-frequência a 10/5~MHz, isolamento elétrico exclusivo do MCU sem a ponte SAMD11 e
-integração com cifras Ascon-AEAD.
+
+As medições em bancada demonstram que a troca de chaves pós-quântica no
+ATmega4809 a 20~MHz é viável e supera o ECDH clássico (P-256) por uma a duas
+ordens de grandeza em velocidade e consumo energético. Como a potência ativa da
+placa varia pouco entre primitivas, combinar assembly AVR com \texttt{$-$Os}
+maximiza a autonomia de bateria e preserva dezenas de kilobytes de Flash para a
+aplicação.
+
+Com a latência abaixo de um segundo, a memória SRAM torna-se o fator limitante.
+Para nós sensores com bateria e RAM críticas, o CTRU-Light oferece a maior
+eficiência global e margem operacional; quando o projeto exigir interoperabilidade
+FIPS~203 ou segredo de 256~bits, o Kyber-512 cabe nos 6~KB de SRAM desde que o
+firmware compartilhe seus buffers estáticos. Trabalhos futuros devem medir
+escalonamento em 10 e 5~MHz, isolar a corrente exclusiva do microcontrolador e
+integrar o estabelecimento de chaves a cifras autenticadas como Ascon-AEAD.

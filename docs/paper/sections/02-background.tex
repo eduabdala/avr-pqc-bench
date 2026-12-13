@@ -1,37 +1,42 @@
 \section{Background and Related Work}
 \label{sec:fund}
-A Key Encapsulation Mechanism (KEM) establishes a shared secret $ss$ via
-\textsf{KeyGen}()$\rightarrow(pk,sk)$, \textsf{Encaps}($pk$)$\rightarrow(ct,ss)$,
-and \textsf{Decaps}($sk,ct$)$\rightarrow ss$. To reflect a full sensor session,
-each round runs all three operations followed by lightweight symmetric session
-encryption (\textsf{MsgCrypt}) under $ss$.
 
-\paragraph{PQC Candidates}
-Kyber-512 (ML-KEM-512, NIST FIPS~203 Level~1~\citep{fips203}) operates over
-$\mathbb{Z}_{3329}[X]/(X^{256}+1)$ ($k=2$), accelerating polynomial algebra via
-NTT and expanding matrix $\mathbf{A}$ from a public seed $\rho$ using
-SHAKE-128 rejection sampling ($pk=800$~B, $sk=1,632$~B, $ct=768$~B, $ss=32$~B).
-CTRU-Light~\citep{ctrulight2026} targets 8-bit AVR sensor nodes using an NTRU
-ring with a smaller modulus ($q=769$), reducing sizes to $pk=640$~B,
-$sk=848$~B, $ct=512$~B, and $ss=16$~B at the cost of non-standard status and a
-128-bit shared secret. In the upstream artifact~\citep{ctruavr},
-\texttt{ctru-light/ref} uses C FIPS-202 SHA-3 whereas \texttt{ctru-light/asm}
-pairs AVR assembly and K-RED reduction with Ascon-Hash; consequently, CTRU-Light's
-\texttt{ref}$\rightarrow$\texttt{asm} contrast captures both assembly tuning and
-hash-primitive replacement.
+A Key Encapsulation Mechanism (KEM) establishes a shared symmetric secret in
+three steps: \textsf{KeyGen} creates a public-secret key pair, \textsf{Encaps}
+seals an ephemeral secret under the public key, and \textsf{Decaps} recovers
+that secret at the receiver. To model a complete sensor session, each round
+runs all three asymmetric steps followed by a lightweight symmetric verification
+cipher (\textsf{MsgCrypt}) under the derived key.
+
+\paragraph{Post-Quantum Candidates}
+Standardized as ML-KEM-512 in NIST FIPS~203~\citep{fips203} (Security Level~1),
+Kyber-512 rests on Module-LWE over $\mathbb{Z}_{3329}[X]/(X^{256}+1)$ ($k=2$).
+It accelerates polynomial multiplication via the Number Theoretic Transform
+(NTT) on 16-bit coefficients and expands the public matrix $\mathbf{A}$ on
+demand from a seed $\rho$ through SHAKE-128 rejection sampling, producing an
+800-byte public key, a 768-byte ciphertext, and a 256-bit secret.
+
+CTRU-Light~\citep{ctrulight2026} adapts NTRU to 8-bit AVR nodes with a small
+modulus ($q=769$), shrinking public keys to 640~bytes and ciphertexts to
+512~bytes by giving up formal standardization and yielding a 128-bit secret.
+One artifact detail~\citep{ctruavr} shapes the reference-to-assembly comparison:
+the reference C build calls FIPS-202 SHA-3, whereas the assembly build pairs
+AVR assembly and K-RED modular reduction with Ascon-Hash. That contrast
+therefore mixes instruction tuning with hash replacement.
 
 \paragraph{Classical Baseline and Prior AVR Benchmarks}
-We wrap NIST P-256 \texttt{micro-ecc}~\citep{microecc} inside the same KEM API
-for service equivalence~\citep{jain1991} (\textsf{KeyGen}: static key pair,
-$pk=64$~B; \textsf{Encaps}: two 256-bit scalar multiplications; \textsf{Decaps}:
-one). Whereas embedded PQC benchmarking largely targets 32-bit ARM
-Cortex-M4~\citep{kannwischer2019}, 8-bit AVR studies focused on Curve25519
-assembly~\citep{duell2015} (13.90~M cycles per scalar multiplication) and, more
-recently, cycle and stack profiling of Kyber-512~\citep{kim2025mqtt} and
-CTRU-Light~\citep{ctrulight2026}. Prior AVR evaluations rely on cycle simulators
-or internal timers without physical rail energy integration, static-plus-stack
-SRAM auditing, or factorial DoE diagnostics~\citep{jain1991,millani2017}.
-Comparing against \citet{duell2015} ($\approx 55.6$~M cycles for a
-four-multiplication X25519 handshake), our 20~MHz measurements confirm that
-CTRU-Light (4.80~M cycles) and Kyber-512 (16.86~M cycles) outperform even the
-fastest AVR elliptic-curve code.
+To preserve service equivalence~\citep{jain1991} against classical embedded
+key exchange, we wrap NIST P-256 \texttt{micro-ecc}~\citep{microecc} behind
+the same KEM interface: \textsf{KeyGen} produces an ephemeral key pair,
+\textsf{Encaps} executes two 256-bit scalar multiplications, and
+\textsf{Decaps} executes one.
+
+Most embedded PQC benchmarks target 32-bit ARM Cortex-M4
+cores~\citep{kannwischer2019}. On 8-bit AVR, prior studies mapped cycle and
+stack counts for Curve25519 assembly~\citep{duell2015}, Kyber-512~\citep{kim2025mqtt},
+and CTRU-Light~\citep{ctrulight2026}, yet relied on cycle simulators or internal
+timers lacking battery-rail energy integration, joint static-plus-stack RAM
+audits, and factorial DoE diagnostics~\citep{jain1991,millani2017}. Our 20~MHz
+benchtop measurements extend that body of work by showing that both lattice
+schemes complete a full handshake faster than the leanest published AVR
+Curve25519 assembly.

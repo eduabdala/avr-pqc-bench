@@ -1,88 +1,97 @@
 \section{Metodologia}
 \label{sec:met}
 
-\subsection{Hardware Alvo e Fronteira de Energia}
-Avaliamos um Arduino Nano Every (Microchip ATmega4809: núcleo AVRxt de 8~bits,
-48~KB de Flash, 6~KB de SRAM, multiplicador $8\times 8$~bits, sem divisor nem
-FPU) executando firmware \emph{bare-metal} a 20~MHz no oscilador RC interno
-(\texttt{FUSE.OSCCFG = 0x02}). Para eliminar fuga pelo USB do host e loops de
-terra, a alimentação provém de bateria Li-Ion 18650 isolada (3{,}6~V, 2.600~mAh)
-regulada via conversor boost MT3608 ($S^+ \approx 5{,}28$~V) através de um
-\emph{shunt} de precisão formado por dez resistores de filme metálico de
-$1\,\Omega$ (1\%, 1/4~W) em série ($R_s = 10{,}0\,\Omega$, entregando
-$S^- \approx 4{,}90$~V ao pino \texttt{+5V}). O cabo USB mantém apenas
-\texttt{D+}, \texttt{D-} e \texttt{GND}, fazendo 100\% da corrente da placa
-(MCU, ponte USB-UART SAMD11 e reguladores/LED) atravessar $R_s$.
+\subsection{Plataforma Alvo e Isolamento Elétrico}
+Nossa bancada usa um Arduino Nano Every com microcontrolador Microchip
+ATmega4809 (núcleo AVRxt de 8~bits, 48~KB de Flash, 6~KB de SRAM, multiplicador
+$8\times 8$~bits e nenhum divisor ou FPU em hardware), executando firmware
+\emph{bare-metal} a 20~MHz sobre seu oscilador RC interno. Para eliminar fugas de
+corrente e laços de terra com o computador, uma célula Li-Ion 18650 isolada
+(3{,}6~V, 2.600~mAh) alimenta um conversor MT3608 ajustado para 5{,}28~V e um
+resistor \emph{shunt} de $10{,}0\,\Omega$ (dez resistores de filme metálico de
+$1\,\Omega$ e 1\% em série), entregando 4{,}90~V ao pino de entrada da placa. O
+cabo USB conduz apenas dados e terra, forçando toda a corrente da placa
+(microcontrolador, ponte SAMD11 e regulador auxiliar) a passar pelo
+\emph{shunt}.
 
-Cada primitiva roda com interrupções globais desabilitadas (\texttt{cli})
-entre transições de 1 ciclo no pino \texttt{PA0}. Antes de cada janela,
-$k \in \{1,2,3,4\}$ pulsos de ciclos fixos identificam \textsf{KeyGen},
-\textsf{Encaps}, \textsf{Decaps} e \textsf{MsgCrypt}, permitindo auditar a
-deriva do clock (\texttt{id\_ref\_ms}). Entropia, comunicação serial e leitura
-térmica ocorrem estritamente fora da janela \texttt{PA0}.
+Cada operação criptográfica executa com interrupções globais desabilitadas entre
+bordas de ciclo único no pino digital \texttt{PA0}. Antes da janela principal, o
+firmware emite um a quatro pulsos curtos de ciclo fixo que identificam a
+operação e acompanham a deriva térmica do oscilador interno. Leituras de
+temperatura, injeção de entropia e envios pela UART ocorrem fora do pulso
+\texttt{PA0}.
 
-\subsection{Instrumentação e Métricas}
-As formas de onda são capturadas com um Keysight MSO-X~3014T via Linux USBTMC em
-modo \emph{High Resolution} de 16~bits (disparo único, 20.000 pontos/canal).
-Todas as pontas $10\times$ compartilham o \texttt{GND} comum: \texttt{CH3}
-mede $V_{S^+}(t)$, \texttt{CH1} mede $V_{S^-}(t)$ e \texttt{CH2} registra
-\texttt{PA0} (\texttt{shunt\_offset\_v = 0.0}). Nas campanhas piloto iniciais,
-utilizou-se um analisador lógico de 24~MHz (\texttt{sigrok-cli}) para depurar o
-protocolo antes da instrumentação energética.
+\subsection{Instrumentação e Classificação de Serviços}
+Um osciloscópio Keysight MSO-X~3014T coleta as formas de onda via USBTMC em modo
+de alta resolução de 16~bits (disparo único de 20.000 pontos por canal) com
+terra comum: o canal~3 lê a tensão pré-\emph{shunt} ($V_{S^+}$), o canal~1 lê a
+tensão na placa ($V_{S^-}$) e o canal~2 monitora \texttt{PA0}. Um analisador
+lógico de 24~MHz validou os quadros nos pilotos iniciais antes da coleta de
+energia.
 
-A latência $T = t_1 - t_0$ vem das bordas de \texttt{CH2} por interpolação
-linear sub-amostra; apenas \textsf{ECDH ref Encaps} ($\approx 14$~s) excedeu o
-\emph{timeout} fixo do driver em janela de 20{,}6~s e utilizou o tempo UART no
-host (sobrecarga $<0{,}2\%$). Em $[t_0, t_1]$, a integração trapezoidal calcula:
+O arranjo funciona como monitor híbrido orientado a eventos e em
+lote~\citep{jain1991}. Interpolação linear sub-amostra das bordas em \texttt{PA0}
+fornece a latência $T = t_1 - t_0$, e a integração trapezoidal sobre a mesma
+janela fornece a energia por operação:
 \begin{equation}
-  I(t) = \frac{V_{\text{CH3}}(t) - V_{\text{CH1}}(t)}{R_s},
-  \quad
-  P(t) = V_{\text{CH1}}(t)\,I(t),
-  \quad
+  I(t) = \frac{V_{S^+}(t) - V_{S^-}(t)}{R_s},
+  \qquad
+  P(t) = V_{S^-}(t)\,I(t),
+  \qquad
   E_{\text{op}} = \int_{t_0}^{t_1} P(t)\,dt .
   \label{eq:energy}
 \end{equation}
-Todas as capturas checam saturação de ADC, e um traço sem disparo
-(\texttt{baseline\_idle.csv}) mede o \emph{polling} ativo em \texttt{uart\_rx()}
-a 20~MHz ($181{,}64$~mW, $36{,}92$~mA) para isolar a potência incremental
-$\Delta P = \bar{P}_{\text{op}} - P_{\text{poll}}$.
+Apenas o encapsulamento em C do ECDH ($\approx 14$~s) superou o limite de
+20{,}6~s do driver e usou cronometragem serial no hospedeiro (sobrecarga abaixo
+de 0{,}2\%). Capturas em repouso medem a potência de espera ativa na serial a
+20~MHz ($\approx 181{,}6$~mW) para separar o custo dinâmico das rotinas
+criptográficas.
 
-O uso de memória soma a SRAM estática (\texttt{.data+.bss} via \texttt{avr-size})
-ao pico dinâmico de pilha obtido preenchendo a SRAM livre com \texttt{0xAA}
-antes de cada operação (\emph{stack watermarking}):
+A memória total soma os buffers estáticos (\texttt{.data+.bss} via
+\texttt{avr-size}) ao pico dinâmico de pilha medido pelo preenchimento da SRAM
+livre com \texttt{0xAA} (\emph{stack watermarking}):
 \begin{equation}
-  S_{\text{total}} = S_{\text{static}} + (\texttt{RAMEND} - a_{\min}),
+  S_{\text{total}} = S_{\text{estática}} + (\texttt{RAMEND} - a_{\min}),
   \qquad
   \text{SRAM}_{\text{livre}} = \frac{6144 - S_{\text{total}}}{6144}.
   \label{eq:stack}
 \end{equation}
-A Flash ocupada (\texttt{.text+.data}) vem do \texttt{avr-size} e dos binários
-Intel \texttt{.hex} gravados frente ao limite de 48~KB.
+Seguindo \citet{jain1991}, cada rodada registra um de três desfechos: execução
+válida (códigos corretos, igualdade de segredo e conferência externa do ECDH),
+falha criptográfica ou quadro serial truncado.
 
-\subsection{Projeto Experimental e Depuração de Controles}
-Seguindo a metodologia de Raj Jain~\citep{jain1991} e princípios parcimoniosos de
-tempo e energia~\citep{millani2017}, adotamos um projeto fatorial completo em
-blocos aleatorizados gerado em \texttt{pyDOE3}~\citep{pydoe3}: 3 algoritmos
-(Kyber-512, CTRU-Light, ECDH P-256) $\times$ 2 implementações (\texttt{ref},
-\texttt{asm}) $\times$ 2 flags (\texttt{$-$O3}, \texttt{$-$Os}) $\times$ 3 fases KEM, em $B = 3$ blocos de Flash
-sorteados (36 blocos no total). Cada bloco traz 2 rodadas de aquecimento
-(armazenadas nos dados brutos e excluídas da estatística) seguidas de 10 rodadas
-medidas (meta $N = 30$), encerrando com cargas balanceadas e aleatorizadas de
-\textsf{MsgCrypt} ($\{16, 32, 64\}$~B em ASCII) e validação criptográfica
-integral.
+\subsection{Projeto Experimental, Depuração e Tratamento de Dados}
+Com o pacote \texttt{pyDOE3}~\citep{pydoe3}, geramos um projeto fatorial completo
+em blocos aleatorizados~\citep{jain1991,millani2017}: 3 algoritmos (Kyber-512,
+CTRU-Light, ECDH P-256) $\times$ 2 implementações (\texttt{ref}, \texttt{asm})
+$\times$ 2 flags (\texttt{$-$O3}, \texttt{$-$Os}) $\times$ 3 fases KEM, em três
+blocos sorteados de gravação de Flash por configuração (36 blocos). Cada bloco
+executa duas rodadas descartadas de aquecimento, dez rodadas medidas com
+entropia fresca do hospedeiro e três cargas aleatórias de \textsf{MsgCrypt} (16,
+32 e 64~bytes) em ordem sorteada.
 
-Diagnósticos iterativos sobre baterias piloto revelaram e eliminaram três falhas
-críticas antes da campanha final: (1) o \texttt{randombytes.c} original do
-CTRU-Light rodava o PRNG \texttt{surf()} de 64~B dentro da janela \texttt{PA0},
-criando um segundo modo artificial de $+10{,}1$~ms em 50\% dos \textsf{KeyGen} e
-25\% dos \textsf{Encaps}, corrigido ao migrar a entropia para o pool injetado
-fora de \texttt{PA0} (\texttt{rng\_glue.c}); (2) rotinas inline-asm da
-\texttt{micro-ecc} omitiam \emph{clobbers} de memória e corrompiam \texttt{r1}
-sob \texttt{avr-gcc} recente (0\% de validação silenciosa), reparadas em
-\texttt{asm\_avr.inc}; e (3) rajadas de 528--800~B transbordavam o buffer
-USB-CDC de 64~B da ponte SAMD11 até a inserção de pausas de 1~ms a cada 64~B
-fora do \texttt{PA0}.
+Auditorias sobre os pilotos identificaram e corrigiram três defeitos graves antes
+da coleta final:
+\begin{enumerate}
+  \item \emph{PRNG interno na janela do CTRU-Light:} o gerador \texttt{surf()}
+        rodava dentro de \texttt{PA0} a cada 64~bytes com semente fixa,
+        criando um falso modo de $+10{,}1$~ms em metade dos \textsf{KeyGen} e
+        um quarto dos \textsf{Encaps} até o uso de entropia injetada fora da
+        janela.
+  \item \emph{Corrupção silenciosa em assembly no ECDH:} rotinas da
+        \texttt{micro-ecc} omitiam \emph{clobbers} de memória e sobrescreviam o
+        registrador zero (\texttt{r1}) no \texttt{avr-gcc} moderno, zerando a
+        concordância de chaves até o reparo.
+  \item \emph{Estouro serial e ordem fixa:} rajadas longas de chaves públicas
+        transbordavam o buffer USB-CDC de 64~bytes da ponte SAMD11 até a
+        inserção de pausas de 1~ms a cada 64~bytes fora de \texttt{PA0}, junto
+        com o sorteio dos blocos.
+\end{enumerate}
 
-Todo o ferramental (\texttt{avr-gcc}, Python, R, Quarto, \TeX{} Live, Snakemake)
-está fixado em \texttt{src/flake.nix}~\citep{expascode}, arquivando CSVs brutos,
-binários ELF e \texttt{SHA256SUMS} (Apêndice~\ref{app:repro}).
+Antes da modelagem paramétrica, aplicamos três regras explícitas de saneamento:
+descartamos os 5 quadros truncados após a janela; isolamos em análise própria as
+6 rodadas do Kyber-512 (18 operações) em que a semente pública disparou uma
+permutação extra de \texttt{KeccakF1600} no SHAKE-128; e aplicamos um filtro de
+Hampel por célula sobre a potência média para isolar dois surtos breves na linha
+DC (+1{,}2~mA) que mantiveram a latência inalterada. Nix e Snakemake automatizam
+todo o fluxo~\citep{expascode}.

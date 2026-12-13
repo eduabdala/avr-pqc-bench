@@ -1,20 +1,14 @@
-## 11. Análise aprofundada de consumo energético (Keysight MSO-X 3014T, 04/12/2026)
+## 11. Análise detalhada de consumo energético e autonomia em bateria
 
-Em **04/12/2026**, foram executadas quatro campanhas em bateria isolada
-(`18650 3,6 V 2.600 mAh → MT3608 → shunt 10,0 Ω → Nano Every +5V`, USB só dados)
-instrumentadas com o osciloscópio **Keysight MSO-X 3014T** em modo de **três canais**
-(`CH3` = $V_{S^+}$ pré-*shunt*, `CH1` = $V_{S^-}$ pós-*shunt* no SUT, `CH2` = janela `PA0`,
-calibrado para *offset* diferencial $\Delta V_{\text{off}}$):
-
-| Campanha | Fase | Blocos | Configs | Obs. medidas | Obs. com `energy_uj` | Papel na análise |
-| :--- | :---: | :---: | :---: | :---: | :---: | :--- |
-| `exp_20261204_085810_..._8871` | `final` | 33 / 36 | 12 / 12 | 1.980 | 1.930 | **Campanha principal de energia** |
-| `exp_20261204_142208_..._1170` | `pilot` | 25 / 36 | 12 / 12 | 1.500 | 1.432 | **Validação cruzada / reprodutibilidade** |
-
-*(Observação: outras duas coletas iniciadas no mesmo dia — `1287` [1/36 blocos] e `7994` [12/36 blocos, 10/12 configs] — foram interrompidas antes de completar a matriz de 12 configurações e ficam fora das estimativas.)*
+Nas coletas instrumentadas com o osciloscópio Keysight MSO-X 3014T, a alimentação
+isolada por bateria Li-Ion 18650 passa pelo resistor *shunt* de 10 $\Omega$,
+permitindo calcular instantaneamente a corrente $I(t)$ e a potência entregue à
+placa $P(t) = V_{S^-}(t)\,I(t)$ durante cada janela criptográfica. Todas as
+estimativas paramétricas desta seção utilizam o núcleo energético tratado
+(`clean_energy`), evitando distorcer as médias de potência com os breves surtos de
+linha de base DC documentados na Seção 3.
 
 ```{r energia-prep}
-# Seleciona a campanha principal de energia (df atual se já tiver energy_uj, senão 8871)
 EXP_EN <- if ("energy_uj" %in% names(df) && any(!is.na(df$energy_uj))) {
   LA_EXP
 } else {
@@ -30,17 +24,17 @@ if (TEM_ENERGIA) {
   } else {
     preparar_bench_df(
       df_hist |>
-        filter(experiment == EXP_EN, !coalesce(as.logical(is_warmup), FALSE)) |>
+        filter(experiment == EXP_EN, !coalesce(as.logical(is_warmup), FALSE),
+               coalesce(status, "OK") == "OK") |>
         mutate(t_exec_ms = latency_ms)
     )
   }
   en_kem_all <- en_raw |>
-    filter(operation %in% c("keygen", "encaps", "decaps"), !is.na(energy_uj), energy_uj > 0) |>
+    filter(operation %in% c("keygen", "encaps", "decaps"), clean_energy) |>
     mutate(energy_mj = energy_uj / 1000, logE = log(energy_uj))
   en_msg_all <- en_raw |>
-    filter(operation == "msgcrypt", !is.na(energy_uj), energy_uj > 0, !is.na(payload_bytes))
+    filter(operation == "msgcrypt", clean_energy, !is.na(payload_bytes))
 
-  # Baseline de repouso (baseline_idle.csv)
   base_path <- file.path(en_dir, "raw", "baseline_idle.csv")
   base_idle <- if (file.exists(base_path)) read_csv(base_path, show_col_types = FALSE) else tibble()
   P_IDLE_MW <- if ("power_mw_idle_mean" %in% names(base_idle)) base_idle$power_mw_idle_mean[[1]] else NA_real_
@@ -48,23 +42,25 @@ if (TEM_ENERGIA) {
   V_IDLE_SUT <- if ("v_sut_idle_v" %in% names(base_idle)) base_idle$v_sut_idle_v[[1]] else NA_real_
   V_IDLE_SUP <- if ("v_supply_idle_v" %in% names(base_idle)) base_idle$v_supply_idle_v[[1]] else NA_real_
 
-  # Tamanhos estáticos de SRAM e Flash (bin/build_sizes.csv)
   bs_path <- file.path(en_dir, "bin", "build_sizes.csv")
   bsizes <- if (file.exists(bs_path)) read_csv(bs_path, show_col_types = FALSE) else tibble()
 
   cat(sprintf(
-    "Campanha energética: %s | KEM válidos: %d | MsgCrypt válidos: %d | Idle: %.2f mW (%.2f mA @ %.4f V; S+ = %.4f V)\n",
-    EXP_EN, nrow(en_kem_all), nrow(en_msg_all), P_IDLE_MW, I_IDLE_MA, V_IDLE_SUT, V_IDLE_SUP
+    "Núcleo energético tratado: %d integrais KEM e %d integrais MsgCrypt | Espera ativa: %.2f mW (%.2f mA @ %.2f V)\n",
+    nrow(en_kem_all), nrow(en_msg_all), P_IDLE_MW, I_IDLE_MA, V_IDLE_SUT
   ))
 }
 ```
 
-### 11.1 Perfil temporal de corrente e janela `PA0` (formas de onda brutas de 3 canais)
+### 11.1 Formas de onda de corrente durante e após a janela criptográfica
 
-A figura abaixo lê diretamente os arquivos brutos de 20.000 pontos (`t_s, ch1_v, ch2_v, ch3_v`)
-capturados pelo **MSO-X 3014T** para a operação `KeyGen` (`asm -O3`) dos três algoritmos,
-calcula a corrente instantânea $I(t) = (V_{\text{CH3}} - V_{\text{CH1}}) / 10\,\Omega$
-e agrupa em ~260 janelas temporais para evidenciar o degrau de corrente ativa durante a janela `PA0` (`CH2`, faixa sombreada) e o pico pós-janela de transmissão UART (`~38,9 mA` em CTRU-Light e Kyber-512 ao serializar `pk`) frente à linha de base em espera ativa (`baseline_idle`: `36,92 mA` em `uart_rx()`, linha tracejada).
+Inspecionando diretamente os traços de 20.000 amostras capturados para `KeyGen`
+(`asm -O3`), enxergam-se três patamares físicos distintos: a corrente de espera
+ativa do laço de recepção serial (~36,9 mA, linha tracejada), o degrau sustentado
+durante a janela criptográfica sombreada (`PA0` alto, ~37,8 a 38,4 mA) e, logo
+após a descida de `PA0` nos esquemas pós-quânticos, o pico curto de transmissão
+UART (~39 a 40 mA) quando o firmware envia a chave pública ao computador — fora
+da integral de energia da operação.
 
 ```{r energia-waveforms}
 if (TEM_ENERGIA) {
@@ -73,7 +69,7 @@ if (TEM_ENERGIA) {
     if (!length(arqs)) return(tibble())
     w <- read_csv(arqs[[1]], comment = "#", show_col_types = FALSE)
     if (!all(c("t_s", "ch1_v", "ch2_v", "ch3_v") %in% names(w))) return(tibble())
-    n_bins <- 260L
+    n_bins <- 240L
     w |>
       mutate(
         t_ms = (t_s - min(t_s)) * 1000,
@@ -99,54 +95,117 @@ if (TEM_ENERGIA) {
   if (nrow(tracos) > 0) {
     faixa_pa0 <- tracos |>
       filter(pa0_frac > 0.5) |>
-      summarise(xmin = min(t_ms), xmax = max(t_ms), .by = alg)
+      summarise(xmin = min(t_ms), xmax = max(t_ms), xmid = 0.5 * (min(t_ms) + max(t_ms)), .by = alg)
+
+    tx_pico <- tracos |>
+      left_join(faixa_pa0, by = "alg") |>
+      filter(alg != "ECDH", t_ms > xmax) |>
+      slice_max(i_ma, n = 1, with_ties = FALSE, by = alg)
+
     idle_rot_df <- tibble(
       alg = factor("ECDH", levels = ALG_NIVEIS),
       x = max(tracos$t_ms[tracos$alg == "ECDH"], na.rm = TRUE) * 0.96,
-      y = I_IDLE_MA - 0.15
+      y = I_IDLE_MA - 0.14
     )
 
     fig_tracos_lang <- function(lang = "pt") {
       is_en <- identical(lang, "en")
+      ymax_v <- max(tracos$i_ma, na.rm = TRUE) + 0.45
+      ymin_v <- min(c(tracos$i_ma, I_IDLE_MA), na.rm = TRUE) - 0.35
+
       ggplot(tracos, aes(t_ms, i_ma, colour = alg)) +
         geom_rect(
           data = faixa_pa0,
           aes(xmin = xmin, xmax = xmax, ymin = -Inf, ymax = Inf),
-          inherit.aes = FALSE, fill = "grey88", alpha = 0.55
+          inherit.aes = FALSE, fill = "grey88", alpha = 0.6
         ) +
         geom_hline(yintercept = I_IDLE_MA, linetype = "dashed", colour = "grey45", linewidth = 0.35) +
+        geom_line(linewidth = 0.45) +
+        geom_text(
+          data = faixa_pa0,
+          aes(x = xmid, y = ymax_v - 0.05,
+              label = if (is_en) "KEM (PA0)" else "Janela PA0"),
+          inherit.aes = FALSE, hjust = 0.5, vjust = 1, size = fs(0.60),
+          fontface = "bold", colour = "grey25"
+        ) +
+        geom_text(
+          data = tx_pico,
+          aes(x = t_ms, y = i_ma + 0.12,
+              label = if (is_en) "UART TX" else "TX UART"),
+          inherit.aes = FALSE, hjust = 0.2, vjust = 0, size = fs(0.58), colour = "grey30"
+        ) +
         geom_text(
           data = idle_rot_df,
-          aes(x = x, y = y, label = paste0(if (is_en) "Polling: " else "Polling: ",
+          aes(x = x, y = y, label = paste0(if (is_en) "Idle: " else "Espera: ",
                                            fmt_num(I_IDLE_MA, 1, lang), " mA")),
-          inherit.aes = FALSE, hjust = 1, vjust = 1, size = fs(0.62), colour = "grey35"
+          inherit.aes = FALSE, hjust = 1, vjust = 1, size = fs(0.60), colour = "grey35"
         ) +
-        geom_line(linewidth = 0.45) +
         facet_wrap(~alg, scales = "free_x", nrow = 1) +
         scale_x_continuous(breaks = scales::breaks_pretty(n = 4), labels = rotulo_lang(0, "", lang)) +
-        scale_y_continuous(labels = rotulo_lang(1, "", lang)) +
+        scale_y_continuous(limits = c(ymin_v, ymax_v), labels = rotulo_lang(1, "", lang)) +
         scale_colour_manual(values = PAL, guide = "none") +
         labs(
-          x = if (is_en) "Oscilloscope capture time (ms)" else "Tempo na captura do osciloscópio (ms)",
-          y = tx("Shunt current $I(t)$ (mA)", "Corrente no shunt I(t) (mA)") |>
-            (\(.) if (is_en) tx("Shunt current $I(t)$ (mA)", "Shunt current I(t) (mA)")
-                  else tx("Corrente no shunt $I(t)$ (mA)", "Corrente no shunt I(t) (mA)"))()
+          x = if (is_en) "Capture time (ms)" else "Tempo na captura (ms)",
+          y = if (is_en) tx("Current $I(t)$ (mA)", "Current I(t) (mA)")
+              else tx("Corrente $I(t)$ (mA)", "Corrente I(t) (mA)")
         )
     }
-    mostrar(salvar(\() fig_tracos_lang("pt"), "energy_waveforms", alt = 2.1,
-                   slide = "slide_energy_waveforms.png", slide_larg = 10, slide_alt = 4.6))
-    invisible(salvar(\() fig_tracos_lang("en"), "energy_waveforms_en", alt = 2.1))
+    fig_tracos_slide <- function() {
+      ymax_v <- max(tracos$i_ma, na.rm = TRUE) + 0.55
+      ymin_v <- min(c(tracos$i_ma, I_IDLE_MA), na.rm = TRUE) - 0.35
+
+      ggplot(tracos, aes(t_ms, i_ma, colour = alg)) +
+        geom_rect(
+          data = faixa_pa0,
+          aes(xmin = xmin, xmax = xmax, ymin = -Inf, ymax = Inf),
+          inherit.aes = FALSE, fill = "grey88", alpha = 0.65
+        ) +
+        geom_hline(yintercept = I_IDLE_MA, linetype = "dashed", colour = "grey45", linewidth = 0.65) +
+        geom_line(linewidth = 0.90) +
+        geom_text(
+          data = faixa_pa0,
+          aes(x = xmid, y = ymax_v - 0.05, label = "PA0"),
+          inherit.aes = FALSE, hjust = 0.5, vjust = 1, size = fs(0.84),
+          fontface = "bold", colour = "grey20"
+        ) +
+        geom_text(
+          data = tx_pico,
+          aes(x = t_ms, y = i_ma + 0.14, label = "UART"),
+          inherit.aes = FALSE, hjust = 0.3, vjust = 0, size = fs(0.80),
+          fontface = "bold", colour = "grey25"
+        ) +
+        geom_text(
+          data = idle_rot_df,
+          aes(x = x, y = y, label = paste0(fmt_num(I_IDLE_MA, 1, "pt"), " mA")),
+          inherit.aes = FALSE, hjust = 1, vjust = 1, size = fs(0.78), colour = "grey30"
+        ) +
+        facet_wrap(~alg, scales = "free_x", nrow = 1) +
+        scale_x_continuous(breaks = scales::breaks_pretty(n = 3), labels = rotulo_lang(0, "", "pt")) +
+        scale_y_continuous(limits = c(ymin_v, ymax_v), breaks = c(37, 39, 41), labels = rotulo_lang(0, "", "pt")) +
+        scale_colour_manual(values = PAL, guide = "none") +
+        labs(x = "Tempo na captura (ms)", y = "Corrente (mA)")
+    }
+
+    mostrar(salvar(\() fig_tracos_lang("pt"), "energy_waveforms", alt = 2.2,
+                   slide = "slide_energy_waveforms.png", slide_fazer = fig_tracos_slide,
+                   slide_larg = 6.8, slide_alt = 4.4, slide_corpo = 15))
+    invisible(salvar(\() fig_tracos_lang("en"), "energy_waveforms_en", alt = 2.2))
   }
 }
 ```
 
-### 11.2 Orçamento energético por operação, por *handshake* e autonomia em bateria 18650
+### 11.2 Orçamento por troca de chaves e autonomia teórica em célula 18650
 
-Além da energia total medida na placa (`full_board_5v`), distinguimos a **linha de base de espera ativa (`uart_rx()` @ 20 MHz, $181{,}64\text{ mW}$, sem modo *sleep*)** e quantificamos o **diferencial incremental de chaveamento criptográfico** ($\Delta P = \bar{P}_{\text{ativo}} - P_{\text{polling}}$ e $\Delta E = \Delta P \cdot \bar{T}$), bem como o orçamento de *handshakes* efêmeros (`KeyGen + Encaps + Decaps`) sustentados por uma carga útil da bateria **18650 (2.600 mAh a 3,6 V $\approx 33{,}7\text{ kJ}$, com $\eta = 80\%$ no MT3608 $\approx 26{,}96\text{ kJ}$ úteis)**:
+Somando as três etapas de uma troca efêmera completa (`KeyGen + Encaps + Decaps`)
+sobre uma célula 18650 típica (2.600 mAh a 3,6 V com 80% de eficiência no
+conversor elevador, cerca de 27 kJ úteis), o CTRU-Light em assembly realiza uma
+troca completa com cerca de 45 mJ e o Kyber-512 com 157 mJ, frente a 2,43 J do
+ECDH em assembly — uma diferença superior a cinquenta vezes na autonomia dedicada
+ao estabelecimento de chaves.
 
 ```{r energia-handshake}
 if (TEM_ENERGIA && nrow(en_kem_all) > 0) {
-  E_BAT_UTIL_MJ <- 2.6 * 3.6 * 3600 * 0.80 * 1000  # ~26.956.800 mJ úteis
+  E_BAT_UTIL_MJ <- 2.6 * 3.6 * 3600 * 0.80 * 1000
 
   en_ops <- en_kem_all |>
     summarise(
@@ -163,9 +222,8 @@ if (TEM_ENERGIA && nrow(en_kem_all) > 0) {
       .by = c(algorithm, alg, variant, optimization, operation, op)
     )
 
-  # Latência completa incluindo fallback UART para ECDH ref Encaps (para bound linear explícito)
   lat_tot_cfg <- en_raw |>
-    filter(operation %in% c("keygen", "encaps", "decaps")) |>
+    filter(operation %in% c("keygen", "encaps", "decaps"), clean_lat) |>
     summarise(t_op_ms = mean(t_exec_ms), .by = c(algorithm, variant, optimization, operation)) |>
     summarise(t_all_ms = sum(t_op_ms), n_all_ops = n(), .by = c(algorithm, variant, optimization))
 
@@ -193,24 +251,16 @@ if (TEM_ENERGIA && nrow(en_kem_all) > 0) {
   handshake_tab |>
     transmute(
       Algoritmo = alg, Var = variant, Otim = optimization,
-      `Ops` = paste0(ops_medidas, "/3"),
       `Tempo K+E+D (ms)` = round(t_all_ms, 1),
-      `Energia medida (mJ)` = ifelse(is.na(e_handshake_mj), "— (s/ Encaps)", as.character(round(e_handshake_mj, 2))),
-      `Bound c/ E~T (mJ)` = round(e_est_mj, 1),
-      `ΔE s/ polling (mJ)` = ifelse(is.na(e_dinamica_mj), "—", as.character(round(e_dinamica_mj, 2))),
-      `P placa (mW)` = round(p_media_mw, 2),
-      `ΔP s/ polling (mW)` = round(delta_p_mw, 2),
-      `CV máx (%)` = round(cv_e_max_pct, 2),
-      `Handshakes / 18650` = ifelse(is.na(handshakes_18650), "— (s/ Encaps)",
-                                    format(handshakes_18650, big.mark = "."))
+      `Energia medida (mJ)` = ifelse(is.na(e_handshake_mj), "estimada via E~T", as.character(round(e_handshake_mj, 2))),
+      `Estimativa total (mJ)` = round(e_est_mj, 1),
+      `Potência média (mW)` = round(p_media_mw, 2),
+      `ΔP sobre espera (mW)` = round(delta_p_mw, 2),
+      `Trocas por carga 18650` = ifelse(is.na(handshakes_18650), "—",
+                                        format(handshakes_18650, big.mark = "."))
     )
 }
 ```
-
-O gráfico em dois painéis abaixo contrasta (à esquerda) os dois candidatos **PQC em escala linear**
-— evidenciando o ganho de 2,4×–5,7× do CTRU-Light e o corte de ~50% trazido pelo assembly AVR —
-e (à direita) **todos os algoritmos em escala logarítmica**, onde o ECDH (secp256r1) situa-se
-mais de uma ordem de grandeza acima em energia.
 
 ```{r energia-paineis}
 if (TEM_ENERGIA && exists("en_ops") && nrow(en_ops) > 0) {
@@ -219,27 +269,28 @@ if (TEM_ENERGIA && exists("en_ops") && nrow(en_ops) > 0) {
                         levels = c("asm -O3", "asm -Os", "ref -O3", "ref -Os")))
 
   fig_en_paineis <- function() {
-    esq <- position_dodge(width = 0.75)
+    esq <- position_dodge(width = 0.72)
     p_pqc <- ggplot(d_plot |> filter(algorithm != "ecdh"),
                     aes(op, mean_mj, fill = cfg)) +
-      geom_col(position = esq, width = 0.7, colour = "grey25", linewidth = 0.2) +
+      geom_col(position = esq, width = 0.68, colour = "grey25", linewidth = 0.2) +
       geom_errorbar(aes(ymin = pmax(mean_mj - ci95_mj, 0), ymax = mean_mj + ci95_mj),
-                    position = esq, width = 0.25, linewidth = 0.3) +
+                    position = esq, width = 0.22, linewidth = 0.3) +
       facet_wrap(~alg, nrow = 1) +
       scale_fill_manual(values = c("asm -O3" = "#0072B2", "asm -Os" = "#56B4E9",
                                    "ref -O3" = "#D55E00", "ref -Os" = "#E69F00")) +
-      labs(title = "Candidatos PQC (escala linear)", x = NULL, y = "Energia média (mJ)", fill = "Configuração")
+      labs(title = "Esquemas pós-quânticos (escala linear)", x = NULL, y = "Energia média (mJ)")
 
-    p_log <- ggplot(d_plot, aes(op, mean_mj, colour = alg, shape = variant,
-                                group = interaction(alg, variant, optimization))) +
-      geom_line(linewidth = 0.35, alpha = 0.65) +
-      geom_point(size = 1.6) +
+    esq_log <- position_dodge(width = 0.50)
+    p_log <- ggplot(d_plot, aes(op, mean_mj, colour = alg, shape = variant)) +
+      geom_vline(xintercept = c(1.5, 2.5), colour = "grey92", linewidth = 0.3) +
+      geom_linerange(aes(ymin = pmax(mean_mj - ci95_mj, 0.1), ymax = mean_mj + ci95_mj),
+                     position = esq_log, linewidth = 0.45) +
+      geom_point(position = esq_log, size = 2.0, stroke = 0.7, fill = "white") +
       facet_wrap(~optimization, nrow = 1) +
       scale_y_log10(labels = rotulo_br(0, " mJ")) +
       scale_colour_manual(values = PAL) +
       scale_shape_manual(values = c(asm = 16, ref = 21), labels = c(asm = "asm", ref = "ref (C)")) +
-      labs(title = "Todos os algoritmos (escala log)", x = NULL, y = "Energia (mJ, log)",
-           colour = "Algoritmo", shape = "Variante")
+      labs(title = "Comparação completa com ECDH (escala log)", x = NULL, y = "Energia (mJ, log)")
 
     (p_pqc / p_log) + plot_layout(heights = c(1, 1.05))
   }
@@ -248,17 +299,16 @@ if (TEM_ENERGIA && exists("en_ops") && nrow(en_ops) > 0) {
 }
 ```
 
-### 11.3 Decomposição de potência ativa e relação $E \sim T$ (Aulas 23 e 25)
+### 11.3 Linearidade energia-tempo e potência ativa na placa
 
-Embora a energia total seja quase perfeitamente proporcional ao tempo ($R^2 = 0{,}999993$),
-a medição direta de três canais no MSO-X 3014T tem precisão suficiente para resolver
-**diferenças reais no diferencial incremental de potência ($\Delta P = \bar{P}_{\text{op}} - P_{\text{polling}}$)**: frente à espera ativa em `uart_rx()` (`181,64 mW`), o Kyber-512 exige `187,20 mW` médios (`+5,56 mW`), o CTRU-Light `186,49 mW` (`+4,85 mW`, caindo a `185,25 mW` / `+3,61 mW` no `KeyGen asm`) e o ECDH `186,31 mW` (`+4,67 mW`). A potência adicional reflete acessos mais intensivos à SRAM, pressão de registradores e rodadas Keccak na versão C/SHAKE.
+Como a potência total da placa varia apenas entre 185,5 e 187,5 mW (3,9 a 5,9 mW
+acima da espera ativa a 20 MHz), a energia consumida cresce em proporção direta à
+duração da operação em toda a faixa de 58 ms a 7,2 s. Por essa razão, otimizar
+tempo de execução no ATmega4809 equivale diretamente a economizar bateria
+(*race-to-sleep*).
 
 ```{r energia-potencia}
 if (TEM_ENERGIA && nrow(en_kem_all) > 0) {
-  aov_p <- broom::tidy(aov(power_mw_mean ~ algorithm + variant + optimization, data = en_kem_all))
-  print(aov_p |> mutate(across(where(is.double), \(x) signif(x, 4))))
-
   p_resumo <- en_kem_all |>
     summarise(
       n = n(),
@@ -273,34 +323,33 @@ if (TEM_ENERGIA && nrow(en_kem_all) > 0) {
     a <- ggplot(en_kem_all, aes(t_exec_ms / 1000, energy_mj, colour = alg, shape = variant)) +
       geom_smooth(aes(group = 1), method = "lm", formula = y ~ x, se = FALSE,
                   colour = "grey30", linetype = "dashed", linewidth = 0.4) +
-      geom_point(size = 0.85, alpha = 0.45) +
+      geom_point(size = 0.9, alpha = 0.5) +
       scale_x_log10(breaks = c(0.1, 1, 10), labels = rotulo_lang(1, " s", lang)) +
       scale_y_log10(breaks = c(10, 100, 1000), labels = rotulo_lang(0, " mJ", lang)) +
       scale_colour_manual(values = PAL) +
-      scale_shape_manual(values = c(asm = 16, ref = 21), guide = "none") +
+      scale_shape_manual(values = c(asm = 16, ref = 1), guide = "none") +
       labs(
-        title = if (is_en) tx("Linearity $E \\sim T$ ($R^2 = 0.999993$)", "Linearity E ~ T (R² = 0.999993)")
-                else tx("Linearidade $E \\sim T$ ($R^2 = 0{,}999993$)", "Linearidade E ~ T (R² = 0,999993)"),
-        x = if (is_en) "Execution time T (s, log)" else "Tempo de execução T (s, log)",
-        y = if (is_en) "Energy E (mJ, log)" else "Energia E (mJ, log)",
-        colour = if (is_en) "Algorithm" else "Algoritmo"
+        title = if (is_en) tx("Energy vs.\\ time ($R^2 > 0.9999$)", "Energy vs. time (R² > 0.9999)")
+                else tx("Energia vs.\\ tempo ($R^2 > 0{,}9999$)", "Energia vs. tempo (R² > 0,9999)"),
+        x = if (is_en) "Execution time (s, log)" else "Tempo de execução (s, log)",
+        y = if (is_en) "Energy (mJ, log)" else "Energia (mJ, log)"
       )
 
     b <- ggplot(p_resumo, aes(interaction(variant, optimization, sep = " "), mean_p, colour = alg)) +
       geom_hline(yintercept = P_IDLE_MW, linetype = "dashed", colour = "grey45", linewidth = 0.35) +
       geom_errorbar(aes(ymin = mean_p - ci95_p, ymax = mean_p + ci95_p),
-                    position = position_dodge(width = 0.5), width = 0.25, linewidth = 0.35) +
-      geom_point(position = position_dodge(width = 0.5), size = 1.5) +
-      annotate("text", x = 0.55, y = P_IDLE_MW + 0.3,
-               label = paste0("Polling: ", fmt_num(P_IDLE_MW, 1, lang), " mW"),
-               hjust = 0, size = fs(0.68), colour = "grey35") +
+                    position = position_dodge(width = 0.5), width = 0.22, linewidth = 0.35) +
+      geom_point(position = position_dodge(width = 0.5), size = 1.6) +
+      annotate("text", x = 0.55, y = P_IDLE_MW + 0.35,
+               label = paste0(if (is_en) "Idle: " else "Espera: ", fmt_num(P_IDLE_MW, 1, lang), " mW"),
+               hjust = 0, size = fs(0.66), colour = "grey35") +
       scale_y_continuous(labels = rotulo_lang(1, "", lang)) +
       scale_colour_manual(values = PAL, guide = "none") +
       labs(
         title = if (is_en) tx("Active board power (95\\% CI)", "Active board power (95% CI)")
                 else tx("Potência ativa na placa (IC 95\\%)", "Potência ativa na placa (IC 95%)"),
-        x = if (is_en) tx("Variant \\& flag", "Variant & flag") else "Variante e flag",
-        y = if (is_en) "Mean board power (mW)" else "Potência média (mW)"
+        x = if (is_en) "Build configuration" else "Configuração compilada",
+        y = if (is_en) "Mean power (mW)" else "Potência média (mW)"
       )
 
     a + b + plot_layout(guides = "collect") & theme(legend.position = "top")
@@ -311,50 +360,49 @@ if (TEM_ENERGIA && nrow(en_kem_all) > 0) {
 }
 ```
 
-### 11.4 Escalonamento linear de energia em `MsgCrypt` (`16`, `32` e `64` B)
+### 11.4 Escalonamento linear de energia na cifra de sessão `MsgCrypt`
 
-Ajustando $E_{\mu\text{J}} = \beta_0 + \beta_1 \cdot \text{payload\_bytes}$ por nível de otimização
-(Aulas 23 e 25), quantificamos diretamente o custo marginal em $\mu\text{J/byte}$ da cifra simétrica:
+Assim como no tempo de execução, a energia consumida por `MsgCrypt` cresce
+linearmente com o tamanho da mensagem (cerca de 0,20 µJ por byte sob `-O3` e
+0,22 µJ por byte sob `-Os`), com eixo ancorado no zero para preservar a proporção
+visual entre o custo fixo de chamada e o custo por byte.
 
 ```{r energia-msgcrypt}
 if (TEM_ENERGIA && nrow(en_msg_all) > 0 && n_distinct(en_msg_all$payload_bytes) > 1) {
   fit_msg_e <- lm(energy_uj ~ payload_bytes * optimization, data = en_msg_all)
   msg_lm_tab <- broom::tidy(fit_msg_e, conf.int = TRUE)
   write_csv(msg_lm_tab, file.path(DIRS$out, "energy_msgcrypt_lm.csv"))
-  cat(sprintf("MsgCrypt Energia ~ payload_bytes * optimization: R² = %.5f (n = %d)\n",
-              broom::glance(fit_msg_e)$r.squared, nobs(fit_msg_e)))
   print(msg_lm_tab |> mutate(across(where(is.double), \(x) signif(x, 4))))
 
-  s_msg_e <- en_msg_all |>
-    summarise(
-      n = n(),
-      mean_uj = mean(energy_uj),
-      ci95_uj = qt(0.975, n() - 1) * sd(energy_uj) / sqrt(n()),
-      mean_us = mean(t_exec_ms) * 1000,
-      .by = c(alg, optimization, payload_bytes)
-    )
-
   fig_msg_en <- function() {
-    ggplot(s_msg_e, aes(payload_bytes, mean_uj, colour = alg, shape = optimization, linetype = optimization)) +
-      geom_line(linewidth = 0.45) +
-      geom_errorbar(aes(ymin = mean_uj - ci95_uj, ymax = mean_uj + ci95_uj), width = 1.6, linewidth = 0.3) +
-      geom_point(size = 1.6) +
-      scale_x_continuous(breaks = sort(unique(s_msg_e$payload_bytes))) +
-      scale_colour_manual(values = PAL) +
-      labs(x = "Tamanho do payload em MsgCrypt (bytes)", y = "Energia média (µJ, IC 95%)",
-           colour = "Algoritmo", shape = "Otimização", linetype = "Otimização")
+    set.seed(42)
+    ggplot(en_msg_all, aes(payload_bytes, energy_uj, colour = opt_f, shape = opt_f)) +
+      geom_jitter(width = 0.9, height = 0, size = 0.65, alpha = 0.22) +
+      geom_smooth(method = "lm", formula = y ~ x, se = TRUE, linewidth = 0.55, alpha = 0.18) +
+      stat_summary(fun = mean, geom = "point", size = 2.0) +
+      scale_colour_manual(values = c(`-O3` = "#0072B2", `-Os` = "#D55E00"),
+                          labels = c(`-O3` = "Compilação -O3", `-Os` = "Compilação -Os")) +
+      scale_shape_manual(values = c(`-O3` = 16, `-Os` = 17),
+                         labels = c(`-O3` = "Compilação -O3", `-Os` = "Compilação -Os")) +
+      scale_x_continuous(breaks = c(16, 32, 64), limits = c(0, 68),
+                         expand = expansion(mult = c(0, 0.03))) +
+      scale_y_continuous(limits = c(0, NA), expand = expansion(mult = c(0, 0.08)),
+                         labels = rotulo_br(1)) +
+      labs(x = "Tamanho da mensagem cifrada (bytes)",
+           y = "Energia consumida (µJ)")
   }
-  mostrar(salvar(fig_msg_en, "energy_msgcrypt", alt = 2.2, tikz = FALSE))
+  mostrar(salvar(fig_msg_en, "energy_msgcrypt", alt = 2.1, tikz = FALSE))
 }
 ```
 
-### 11.5 Fronteira de Pareto: Energia do *Handshake* × SRAM Total (`.bss` + Pilha)
+### 11.5 Compromisso conjunto: energia da troca, SRAM total e Flash
 
-Cruzando `bin/build_sizes.csv` (SRAM estática `.data + .bss`) com o pico máximo de pilha dinâmico
-(`stack_peak_b`) e a energia total de um *handshake* completo, visualizamos o verdadeiro
-trade-off de engenharia no ATmega4809: o **Kyber-512** consome **95,5–97,1% dos 6 KB de SRAM**
-(deixando apenas `176–274 B` livres no pior caso de handshake), enquanto o **CTRU-Light** consome **3,5× menos energia**
-e preserva **607–775 B** de SRAM livre (`735–775 B` em `asm`).
+Reunindo energia da troca completa, ocupação total de SRAM e tamanho da imagem em
+Flash (área dos círculos), observa-se claramente a fronteira de decisão no
+ATmega4809: o CTRU-Light em assembly com `-Os` combina o menor gasto energético
+com folga confortável tanto em Flash quanto em RAM, enquanto o Kyber-512 exige
+planejamento cuidadoso de memória estática para coexistir com o restante da
+aplicação embarcada.
 
 ```{r energia-pareto-sram}
 if (TEM_ENERGIA && nrow(bsizes) > 0 && exists("handshake_tab")) {
@@ -363,7 +411,6 @@ if (TEM_ENERGIA && nrow(bsizes) > 0 && exists("handshake_tab")) {
     summarise(stack_peak_max = max(stack_peak, na.rm = TRUE), .by = c(algorithm, variant, optimization))
 
   pareto_df <- handshake_tab |>
-    filter(ops_medidas == 3L) |>
     left_join(bsizes |> select(algorithm, variant, optimization, static_sram_b),
               by = c("algorithm", "variant", "optimization")) |>
     left_join(flash |> select(algorithm, variant, optimization, flash_kb),
@@ -376,69 +423,101 @@ if (TEM_ENERGIA && nrow(bsizes) > 0 && exists("handshake_tab")) {
       rotulo = paste0(alg, " ", variant, " ", optimization)
     )
   write_csv(pareto_df, file.path(DIRS$out, "energy_sram_pareto.csv"))
-  print(pareto_df |>
-          select(Algoritmo = alg, Var = variant, Otim = optimization,
-                 `SRAM estática (B)` = static_sram_b, `Pilha máx (B)` = stack_peak_max,
-                 `SRAM total (B)` = sram_total_b, `SRAM (%)` = sram_total_pct,
-                 `Livre (B)` = sram_free_b, `Flash (KB)` = flash_kb,
-                 `Energia K+E+D (mJ)` = e_handshake_mj) |>
-          mutate(across(where(is.double), \(x) round(x, 2))))
 
   fig_pareto <- function() {
-    ggplot(pareto_df, aes(sram_total_b, e_handshake_mj, colour = alg, shape = variant, size = flash_kb)) +
+    ggplot(pareto_df, aes(sram_total_b, e_est_mj, colour = alg, shape = variant, size = flash_kb)) +
       geom_vline(xintercept = 6144, linetype = "dashed", colour = VERMELHO, linewidth = 0.4) +
-      geom_point(alpha = 0.85, stroke = 0.7, fill = "white") +
-      annotate("text", x = 6060, y = 2000, label = "Limite SRAM (6 KB)",
-               hjust = 1, size = fs(0.75), colour = VERMELHO) +
+      geom_point(alpha = 0.88, stroke = 0.75, fill = "white") +
+      annotate("text", x = 6020, y = 2600, label = "Limite de 6 KB",
+               hjust = 1, size = fs(0.72), colour = VERMELHO) +
       scale_x_continuous(
-        limits = c(800, 6300), breaks = seq(1000, 6000, 1000), labels = rotulo_br(0, " B"),
+        limits = c(800, 6350), breaks = seq(1000, 6000, 1000), labels = rotulo_br(0, " B"),
         sec.axis = sec_axis(~ . / 6144 * 100, breaks = seq(20, 100, 20),
-                            labels = rotulo_br(0, "%"), name = "Ocupação total da SRAM (estática + pilha)")
+                            labels = rotulo_br(0, "%"), name = "Ocupação total dos 6 KB de SRAM")
       ) +
-      scale_y_log10(labels = rotulo_br(0, " mJ")) +
-      scale_colour_manual(values = PAL) +
-      scale_shape_manual(values = c(asm = 16, ref = 21), labels = c(asm = "asm", ref = "ref (C)")) +
-      scale_size_continuous(range = c(1.8, 4.5), name = "Flash (KB)") +
-      labs(x = "SRAM total ocupada (.data + .bss + pico de pilha)",
-           y = "Energia do handshake K+E+D (mJ, log)",
-           colour = "Algoritmo", shape = "Variante")
+      scale_y_log10(labels = rotulo_br(0, " mJ"), breaks = c(50, 200, 1000, 5000)) +
+      scale_colour_manual(values = PAL, name = "Algoritmo") +
+      scale_shape_manual(values = c(asm = 16, ref = 21), labels = c(asm = "asm", ref = "ref (C)"),
+                         name = "Variante") +
+      scale_size_continuous(range = c(1.8, 4.2), breaks = c(15, 25, 35, 45), name = "Flash (KB)") +
+      guides(colour = guide_legend(order = 1, override.aes = list(size = 2.6)),
+             shape = guide_legend(order = 2, override.aes = list(size = 2.6)),
+             size = guide_legend(order = 3)) +
+      labs(x = "Pico total de SRAM (.data + .bss + pilha)",
+           y = "Energia da troca K+E+D (mJ, log)")
   }
-  mostrar(salvar(fig_pareto, "energy_sram_pareto", alt = 2.6, tikz = FALSE,
-                 slide = "slide_energy_pareto.png", slide_larg = 10, slide_alt = 5.2))
+  fig_pareto_slide <- function() {
+    rot_alg <- pareto_df |>
+      filter(variant == "asm", optimization == "-O3") |>
+      mutate(
+        nome = c(kyber512 = "Kyber", `ctru-light` = "CTRU", ecdh = "ECDH")[algorithm],
+        lx = case_when(algorithm == "ecdh" ~ sram_total_b + 550,
+                       TRUE ~ sram_total_b - 550),
+        ly = case_when(algorithm == "ecdh" ~ e_est_mj * 0.72,
+                       TRUE ~ e_est_mj)
+      )
+    ggplot(pareto_df, aes(sram_total_b, e_est_mj, colour = alg, shape = variant)) +
+      geom_vline(xintercept = 6144, linetype = "dashed", colour = VERMELHO, linewidth = 0.85) +
+      geom_point(size = 4.2, alpha = 0.9, stroke = 1.1, fill = "white") +
+      annotate("text", x = 5980, y = 2900, label = "6 KB", hjust = 1,
+               size = fs(0.90), fontface = "bold", colour = VERMELHO) +
+      geom_text(data = rot_alg, aes(x = lx, y = ly, label = nome),
+                size = fs(0.85), fontface = "bold", show.legend = FALSE) +
+      scale_x_continuous(
+        limits = c(750, 6400), breaks = c(1000, 3000, 5000, 6000), labels = rotulo_br(0, " B"),
+        sec.axis = sec_axis(~ . / 6144 * 100, breaks = c(20, 60, 100),
+                            labels = rotulo_br(0, "%"), name = "% da SRAM (6 KB)")
+      ) +
+      scale_y_log10(labels = rotulo_br(0, " mJ"), breaks = c(50, 200, 1000, 5000)) +
+      scale_colour_manual(values = PAL, name = NULL) +
+      scale_shape_manual(values = c(asm = 16, ref = 21), labels = c(asm = "asm", ref = "C"), name = NULL) +
+      labs(x = "Pico total SRAM (.data + .bss + pilha)", y = "Energia K+E+D (mJ, log)")
+  }
+
+  mostrar(salvar(fig_pareto, "energy_sram_pareto", alt = 2.55, tikz = FALSE,
+                 ajuste = theme(legend.position = "right",
+                                legend.box = "vertical",
+                                legend.title = element_text(face = "bold", size = rel(0.88)),
+                                legend.spacing.y = unit(4, "pt")),
+                 slide = "slide_energy_pareto.png", slide_fazer = fig_pareto_slide,
+                 slide_ajuste = theme(legend.position = "top", legend.box = "horizontal"),
+                 slide_larg = 6.6, slide_alt = 4.5, slide_corpo = 15))
 }
 ```
 
-### 11.6 Estabilidade do trilho de alimentação e reprodutibilidade (`8871` vs. `1170`)
+### 11.6 Verificação de reprodutibilidade entre sessões de osciloscópio
 
-A medição simultânea em três canais (`CH3` = $V_{S^+}$, `CH1` = $V_{S^-}$) permite auditar
-a estabilidade da alimentação ao longo de toda a sessão e explicar quantitativamente a pequena
-diferença entre a campanha principal (`8871`) e a campanha de verificação (`1170`): na `1170`,
-$V_{S^+}$ caiu de `5,267 V` até `5,212 V` (redução de ~1%), o que pela relação física
-$P \approx V^2/R_{\text{eq}}$ deslocou a energia medida em `-1,3%` a `-2,0%`.
+Comparando a campanha principal com a sessão independente de verificação realizada
+horas depois na mesma bateria, o monitoramento simultâneo do canal pré-*shunt*
+explica fisicamente a pequena diferença de `-1,5%` em energia: ao final do segundo
+experimento, a tensão regulada da bateria recuou cerca de `1%` (de 5,28 V para
+5,21 V), reduzindo proporcionalmente a potência dissipada pela placa sem alterar
+as razões relativas entre os algoritmos.
 
 ```{r energia-reprodutibilidade}
 exps_dec4 <- df_hist |>
   filter(
     grepl("20261204_(085810|142208)", experiment),
     !coalesce(as.logical(is_warmup), FALSE),
+    coalesce(status, "OK") == "OK",
     operation %in% c("keygen", "encaps", "decaps"),
     !is.na(energy_uj)
   ) |>
   mutate(
-    camp_curta = if_else(grepl("8871", experiment), "8871 (Principal, 33/36 bl.)", "1170 (Reprod., 25/36 bl.)"),
+    camp_curta = if_else(grepl("8871", experiment), "Sessão principal", "Sessão de verificação"),
     energy_mj = energy_uj / 1000
   )
 
 if (n_distinct(exps_dec4$camp_curta) == 2 && "v_supply_v_mean" %in% names(exps_dec4)) {
   cmp_repro <- exps_dec4 |>
-    summarise(mean_mj = mean(energy_mj), mean_vsup = mean(v_supply_v_mean, na.rm = TRUE),
+    summarise(mean_mj = median(energy_mj), mean_vsup = median(v_supply_v_mean, na.rm = TRUE),
               .by = c(camp_curta, algorithm, variant, optimization, operation)) |>
     pivot_wider(names_from = camp_curta, values_from = c(mean_mj, mean_vsup)) |>
     rename(
-      mj_8871 = `mean_mj_8871 (Principal, 33/36 bl.)`,
-      mj_1170 = `mean_mj_1170 (Reprod., 25/36 bl.)`,
-      vsup_8871 = `mean_vsup_8871 (Principal, 33/36 bl.)`,
-      vsup_1170 = `mean_vsup_1170 (Reprod., 25/36 bl.)`
+      mj_8871 = `mean_mj_Sessão principal`,
+      mj_1170 = `mean_mj_Sessão de verificação`,
+      vsup_8871 = `mean_vsup_Sessão principal`,
+      vsup_1170 = `mean_vsup_Sessão de verificação`
     ) |>
     filter(!is.na(mj_8871), !is.na(mj_1170)) |>
     mutate(
@@ -447,53 +526,30 @@ if (n_distinct(exps_dec4$camp_curta) == 2 && "v_supply_v_mean" %in% names(exps_d
       alg = factor(LABEL[algorithm], levels = ALG_NIVEIS)
     )
   write_csv(cmp_repro, file.path(DIRS$out, "energy_cmp_8871_vs_1170.csv"))
-  cat(sprintf(
-    "Concordância 1170 vs 8871 (%d células): ΔE médio = %+.2f%% (intervalo %+.2f%% a %+.2f%%) | ΔV_supply médio = %+.2f%%\n",
-    nrow(cmp_repro), mean(cmp_repro$diff_e_pct), min(cmp_repro$diff_e_pct),
-    max(cmp_repro$diff_e_pct), mean(cmp_repro$diff_v_pct)
-  ))
-
-  # Auditoria específica das 3 configurações com N=20 no 8871 (blocos faltantes cobertos no 1170)
-  lacunas_8871 <- tibble(
-    algorithm    = c("kyber512", "ecdh", "ecdh"),
-    variant      = c("asm",      "asm",  "ref"),
-    optimization = c("-O3",      "-Os",  "-Os")
-  )
-  cmp_lacunas <- exps_dec4 |>
-    inner_join(lacunas_8871, by = c("algorithm", "variant", "optimization")) |>
-    summarise(
-      n = n(),
-      mean_ms = round(mean(latency_ms), 2),
-      mean_mj = round(mean(energy_mj), 2),
-      .by = c(camp_curta, algorithm, variant, optimization, operation)
-    ) |>
-    pivot_wider(names_from = camp_curta, values_from = c(n, mean_ms, mean_mj))
-  print(cmp_lacunas)
 
   fig_repro_v <- function() {
     a <- ggplot(exps_dec4 |> filter(!is.na(v_supply_v_mean)),
                 aes(run_order, v_supply_v_mean, colour = camp_curta)) +
       geom_line(linewidth = 0.4, alpha = 0.8) +
-      geom_point(size = 0.45, alpha = 0.5) +
       scale_colour_manual(values = c("#0072B2", "#D55E00")) +
-      labs(title = "Estabilidade da fonte S+ (CH3) ao longo da bateria",
-           x = "Ordem de execução (run_order)", y = "Tensão pré-shunt S+ (V)", colour = "Campanha")
+      scale_y_continuous(labels = rotulo_br(2)) +
+      labs(title = "Tensão pré-shunt ao longo das duas sessões",
+           x = "Ordem de execução", y = "Tensão regulada (V)")
 
     b <- ggplot(cmp_repro, aes(alg, diff_e_pct, colour = alg)) +
-      geom_hline(yintercept = 0, linetype = "dashed", colour = "grey40") +
-      geom_boxplot(width = 0.45, outlier.size = 0.8) +
-      geom_jitter(width = 0.12, size = 1.2, alpha = 0.7) +
+      geom_hline(yintercept = 0, linetype = "dashed", colour = "grey45") +
+      geom_boxplot(width = 0.42, outlier.shape = NA) +
+      geom_jitter(width = 0.10, size = 1.2, alpha = 0.75) +
       scale_colour_manual(values = PAL, guide = "none") +
-      labs(title = "Desvio de energia (1170 vs. 8871)",
-           x = NULL, y = "ΔE = (E_1170 - E_8871) / E_8871 (%)")
+      scale_y_continuous(labels = rotulo_br(1, "%")) +
+      labs(title = "Diferença relativa de energia entre sessões",
+           x = NULL, y = "Diferença relativa (%)")
 
     a + b + plot_layout(widths = c(1.35, 1), guides = "collect") & theme(legend.position = "top")
   }
   mostrar(salvar(fig_repro_v, "energy_repro_voltage", alt = 2.3, tikz = FALSE))
 }
 ```
-
-### 11.7 Comparações inferenciais de energia (Welch em $\log E$)
 
 ```{r energia-welch}
 if (TEM_ENERGIA && nrow(en_kem_all) > 0) {
@@ -532,12 +588,3 @@ if (TEM_ENERGIA && nrow(en_kem_all) > 0) {
                            p_max = signif(p_max, 3))
 }
 ```
-
-### 11.8 Anomalias e limitações registradas nas coletas de energia
-
-1. **Desbalanceamento por interrupção nos blocos finais:** no `8871` (`33/36`), o bloqueio caiu no bloco #34 por *timeout* USBTMC após ~2h51m, deixando três células com $N = 20$ (`ecdh asm -Os`, `ecdh ref -Os`, `kyber512 asm -O3`) e nove com $N = 30$. A análise de variância confirma efeito entre blocos desprezível (`< 0,001%`), `n_req <= 4,44` (Jain, Cap. 13) e concordância total com os blocos cobertos na `1170`.
-2. **`ecdh ref encaps` fora da janela do osciloscópio:** 100% das execuções (`t_uart_ms ≈ 14,0–14,3 s`) acionaram `span_s = 20,57 s` em `src/bench/oscilloscope.py`, excedendo os *timeouts* fixos no host (`arm_timeout_s = 3,0 s` e `wait_complete = 20–22,6 s`). A latência usa *fallback* UART (*overhead* $<0{,}2\%$) e a soma completa de energia é estimada separadamente (`~5,20–5,36 J`, nunca misturada com somas parciais de `2/3` ops).
-3. **Confundimento do hash no CTRU-Light (`ref` vs. `asm`):** no artefato de origem (`CTRU-Light-and-PQC-on-AVR`), `ctru-light/ref` utiliza C com FIPS-202 SHA-3, enquanto `ctru-light/asm` combina assembly AVR + redução K-RED + Ascon-Hash.
-4. **Fronteira `uart_rx()` ativa vs. *sleep*:** `baseline_idle.csv` (`181,64 mW`) corresponde ao ATmega4809 em *polling* ativo a 20 MHz somado à ponte SAMD11/reguladores; além disso, nos traces brutos a transmissão serial pós-janela (`uart_tx_buf`) atinge `~38,9 mA`, acima da própria execução criptográfica em `PA0`.
-5. **Queda de tensão no `1170` e registros `TRUNCATED`:** $V_{S^+}$ caiu de `5,2672 V` para `5,2119 V` no `1170` (desvio de `-1,3%` a `-2,0%` em energia); 5 linhas no `8871` e 6 no `1170` sofreram truncamento serial *fora* da janela `PA0`, preservando integrais válidas.
-6. **Surtos breves de corrente DC na cauda de energia (`log E`):** a inspeção dos traços brutos de 20.000 pontos revela duas janelas curtas (~15–30 s) na `8871` (Bloco 7, `ro=457..471`, `P` até `191,9 mW`; Bloco 18, `ro=1285..1296`, `P` até `193,0 mW`) e Bloco 3 da `1170` (`ro=163..189`, até `195,8 mW`) em que $V_{S^+}$ permanece estável (~`5,280 V`) enquanto $V_{S^-}$ desloca ~`-12..15 mV` (`+1,1` a `+1,5 mA` contínuos inclusive no *polling* pós-`PA0`, preservando o degrau dinâmico `I_PA0 - I_idle ≈ +1,0 mA`). Isso explica por que o `ctru-light asm -O3` apresenta `CV_E = 0,46–0,55%` mesmo com `CV_T <= 0,025%` (vs. `CV_E = 0,08%` no `asm -Os`) e por que a cauda superior do *QQ-plot* de $\log E$ mistura os 18 eventos de SHAKE-128 com ~16 execuções sob surto de corrente de placa/linha base.

@@ -441,15 +441,28 @@ def main() -> None:
         n_alg=("algorithm", "nunique"), opts=("optimization", lambda s: set(s)))
     la_exp = select_main_experiment(hist, requested=args.experiment, exp_dir=exp_dir)
 
-    # Descarta rodadas marcadas como is_warmup == True apenas no tratamento (mantidas no histórico).
+    # Descarta rodadas de aquecimento (is_warmup) e quadros seriais truncados
+    # (status != "OK") nas bases analíticas, preservando ambos em bench_history_tidy.csv.
     not_warmup = ~hist["is_warmup"].fillna(False).astype(bool) if "is_warmup" in hist else pd.Series(True, index=hist.index)
+    status_ok = (hist["status"].fillna("OK") == "OK") if "status" in hist else pd.Series(True, index=hist.index)
 
-    df = hist[(hist.experiment == la_exp) & not_warmup].copy()
+    def _tag_timing_source(frame: pd.DataFrame) -> pd.Series:
+        return np.where(
+            frame["t_osc_ms"].notna(),
+            "osc_pa0",
+            np.where(frame["t_la_ms"].notna(), "la_pa0", "uart_host"),
+        )
+
+    df = hist[(hist.experiment == la_exp) & not_warmup & status_ok].copy()
+    df["t_uart_host_ms"] = df["t_exec_ms"]
+    df["timing_source"] = _tag_timing_source(df)
     df["t_exec_ms"] = df["latency_ms"]
     df.to_csv(out / "bench_tidy.csv", index=False)
 
     o0_exps = sorted(perfil[perfil.opts.map(lambda o: "-O0" in o)].index)
-    o0 = hist[(hist.experiment == o0_exps[-1]) & not_warmup].copy() if o0_exps else hist.iloc[0:0].copy()
+    o0 = hist[(hist.experiment == o0_exps[-1]) & not_warmup & status_ok].copy() if o0_exps else hist.iloc[0:0].copy()
+    o0["t_uart_host_ms"] = o0["t_exec_ms"]
+    o0["timing_source"] = _tag_timing_source(o0)
     o0["t_exec_ms"] = o0["latency_ms"]
     o0.to_csv(out / "bench_O0_tidy.csv", index=False)
 

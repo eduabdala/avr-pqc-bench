@@ -1,17 +1,25 @@
 \section{Use of AI Tools}
 \label{sec:ia}
-Per course transparency rules (Section~5.3): \textbf{(1)~Agents:} Kiro (Claude
-Opus) during initial setup and Antigravity (Google DeepMind) during
-instrumentation, statistical diagnostics, and editing. \textbf{(2)~Conditions:}
-interactive pair programming where the author reviewed and approved every
-code edit, bench run, and Git commit. \textbf{(3)~Inputs:} C/AVR firmware,
-Python harness, Nix/Snakemake files, Quarto/R scripts, raw CSV/waveform data,
-and course specs. \textbf{(4)~Workflow:} iterative issue $\rightarrow$ patch
-$\rightarrow$ physical bench test $\rightarrow$ audit, explicitly rejecting
-unsupported hypotheses (such as misattributing CTRU-Light's \texttt{surf()}
-PRNG spike before reading \texttt{randombytes.c}, or conflating P-256 with
-X25519). \textbf{(5)~Validation:} the author wired all hardware, ran every
-campaign, and checked all CIs, integrals, waveforms, and ELF sizes against raw
-CSVs. \textbf{(6)~Scope:} AI assisted in refactoring \texttt{src/bench/},
-fixing \texttt{micro-ecc} clobbers and \texttt{rng\_glue.c}, structuring
-Snakemake/Quarto diagnostics, and condensing the LaTeX report and slides.
+
+Per course transparency rules (Section~5.3 of the project specification):
+\begin{enumerate}
+  \item \emph{Agents used:} Kiro (Claude Opus) for initial scaffolding and
+        Antigravity (Google DeepMind) for instrumentation debugging, statistical
+        diagnostics, and manuscript editing.
+  \item \emph{Usage conditions:} interactive pair programming in which the
+        author reviewed, approved, and executed every code change, bench run,
+        and repository commit.
+  \item \emph{Inputs supplied:} C and AVR assembly firmware, Python automation
+        scripts, Nix/Snakemake definitions, Quarto/R notebooks, raw CSV
+        captures, and course materials.
+  \item \emph{Workflow:} an iterative loop of diagnostic inspection, physical
+        hypothesis, patch, and benchtop verification that discarded unsupported
+        claims (such as attributing CTRU-Light's early PRNG delay to rejection
+        sampling before inspecting \texttt{randombytes.c}).
+  \item \emph{Human validation:} the author performed all hardware wiring,
+        shunt calibration, oscilloscope collection, and verification of
+        statistics, integrals, waveforms, and ELF memory maps against raw CSVs.
+  \item \emph{Assisted scope:} refactoring the capture harness, fixing entropy
+        injection and ECDH inline-assembly clobbers, structuring reproducible
+        diagnostics, and polishing the \LaTeX{} manuscripts and slides.
+\end{enumerate}

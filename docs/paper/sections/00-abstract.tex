@@ -1,18 +1,17 @@
 \begin{abstract}
-Standardizing post-quantum key encapsulation mechanisms (KEMs) focused on
-32- and 64-bit processors, leaving legacy 8-bit sensor nodes with minimal RAM
-and tight battery budgets underexplored. We evaluate Kyber-512 (ML-KEM) and
-CTRU-Light against classical ECDH (secp256r1) on a 20~MHz Microchip ATmega4809
-(48~KB Flash, 6~KB SRAM) using a randomized-block factorial design instrumented
-over an isolated battery rail and $10\,\Omega$ shunt with a three-channel
-oscilloscope (1,980 measured operations, 100\% on-board key validation). Both
-lattice schemes outperform ECDH by one to two orders of magnitude in latency and
-energy, finishing an \texttt{asm $-$O3} handshake in $\approx 0.24$~s (45~mJ)
-for CTRU-Light and $\approx 0.84$~s (158~mJ) for Kyber-512, versus 13.1~s
-(2.43~J) for ECDH. Because board active power stays nearly constant
-($\approx 186$~mW), battery consumption tracks execution time linearly ($R^2 >
-0.99999$), making AVR assembly with \texttt{$-$Os} strictly optimal. The
-decisive constraint shifts to memory: combining static \texttt{.bss} buffers
-with stack watermarking shows Kyber-512 consuming up to 97\% of the 6~KB
-SRAM, whereas CTRU-Light preserves 607--775~B free and ECDH uses under 20\%.
+Standardization bodies tailored post-quantum key encapsulation mechanisms
+(KEMs) for 32- and 64-bit processors, leaving 8-bit sensor nodes with tight
+memory and battery budgets underexplored. We evaluate NIST-standardized
+Kyber-512 (ML-KEM) and AVR-oriented CTRU-Light against classical ECDH (P-256)
+on a 20~MHz Microchip ATmega4809 (48~KB Flash, 6~KB SRAM) using a
+randomized-block factorial experiment powered by an isolated battery and
+monitored across a $10\,\Omega$ shunt with a three-channel oscilloscope. Both
+lattice schemes outperform ECDH by one to two orders of magnitude in speed and
+energy: an assembly \texttt{$-$O3} handshake finishes in 0.24~s (44.6~mJ) for
+CTRU-Light and 0.84~s (157.0~mJ) for Kyber-512, versus 13.06~s (2.43~J) for
+ECDH. Because active board power holds steady near 186~mW, energy tracks runtime
+linearly, making AVR assembly compiled with \texttt{$-$Os} optimal. The true
+constraint shifts to volatile memory: static allocations plus dynamic stack
+watermarking show Kyber-512 filling up to 97\% of the 6~KB SRAM, whereas
+CTRU-Light preserves 607--775~bytes free and ECDH uses under a fifth of RAM.
 \end{abstract}

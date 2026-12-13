@@ -1,19 +1,19 @@
 \begin{abstract}
-A padronização de mecanismos de encapsulamento de chaves pós-quânticos (KEMs)
-voltou-se a processadores de 32 e 64~bits, deixando nós sensores de 8~bits com
-pouca RAM e orçamento restrito de bateria pouco caracterizados. Avaliamos
-Kyber-512 (ML-KEM) e CTRU-Light contra a linha de base ECDH (secp256r1) em um
-Microchip ATmega4809 a 20~MHz (48~KB de Flash, 6~KB de SRAM) mediante um
-experimento fatorial em blocos aleatorizados sobre bateria isolada e
-\emph{shunt} de $10\,\Omega$ em osciloscópio de três canais (1.980 operações
-medidas, 100\% de validação criptográfica). Ambos os esquemas em reticulados
-superam o ECDH em uma a duas ordens de grandeza em tempo e energia, concluindo
-um \emph{handshake} em \texttt{asm $-$O3} em $\approx 0{,}24$~s (45~mJ) no
-CTRU-Light e $\approx 0{,}84$~s (158~mJ) no Kyber-512, contra 13{,}1~s (2{,}43~J)
-no ECDH. Como a potência ativa da placa pouco varia ($\approx 186$~mW), o
-consumo escala linearmente com o tempo ($R^2 > 0{,}99999$), tornando assembly
-AVR com \texttt{$-$Os} a escolha ótima. O gargalo decisivo desloca-se para a
-memória: somar buffers estáticos \texttt{.bss} ao pico de pilha revela que o
-Kyber-512 ocupa até 97\% dos 6~KB de SRAM, enquanto o CTRU-Light preserva
-607--775~B livres e o ECDH consome menos de 20\%.
+A padronização dos mecanismos pós-quânticos de encapsulamento de chaves (KEMs)
+mirou processadores de 32 e 64~bits, deixando microcontroladores de 8~bits com
+pouca memória e orçamento estrito de bateria pouco caracterizados. Avaliamos o
+padrão Kyber-512 (ML-KEM) e o esquema leve CTRU-Light frente ao ECDH clássico
+(curva P-256) em um Microchip ATmega4809 a 20~MHz (48~KB de Flash e 6~KB de
+SRAM) por meio de um experimento fatorial em blocos aleatorizados alimentado por
+bateria isolada e medido sobre resistor \emph{shunt} de $10\,\Omega$ em
+osciloscópio de três canais. Ambos os esquemas em reticulados superam o ECDH por
+uma a duas ordens de grandeza em velocidade e energia: uma troca completa em
+assembly com \texttt{$-$O3} leva 0{,}24~s (44{,}6~mJ) no CTRU-Light e 0{,}84~s
+(157{,}0~mJ) no Kyber-512, contra 13{,}06~s (2{,}43~J) no ECDH. Como a potência
+ativa da placa mantém-se próxima de 186~mW, a energia acompanha linearmente o
+tempo de execução, tornando ótimo o uso de assembly com \texttt{$-$Os}. O
+verdadeiro gargalo desloca-se para a memória volátil: ao somar buffers estáticos
+e pico de pilha, o Kyber-512 preenche até 97\% dos 6~KB de SRAM, enquanto o
+CTRU-Light preserva 607--775~bytes livres e o ECDH consome menos de um quinto da
+RAM.
 \end{abstract}

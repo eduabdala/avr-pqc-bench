@@ -1,49 +1,49 @@
-## 1. Campanhas experimentais: triagem entre testes exploratórios e coletas válidas
+## 1. Evolução da bancada e seleção das campanhas válidas
 
-O repositório preserva o histórico completo de **`r nrow(camp)` execuções de
-bancada** desde `r first(camp$data_hora)`, totalizando
-**`r format(sum(camp$observacoes), big.mark = ".", decimal.mark = ",")` registros**.
-Contudo, a maioria das coletas iniciais (`04/11` a `13/11`) corresponde a
-testes curtos de depuração ou baterias anteriores à correção de defeitos críticos
-do *harness* (surtos artificiais de PRNG no CTRU-Light, falha de validação no
-`ecdh asm` e ausência de blocos aleatorizados). Além disso, duas execuções de
-`04/12` (`1287` e `7994`) foram interrompidas antes de completar a matriz de
-12 configurações.
+O diretório de dados preserva todas as **`r nrow(camp)` sessões de bancada**
+executadas ao longo do projeto, somando
+**`r format(sum(camp$observacoes), big.mark = ".", decimal.mark = ",")` registros
+brutos**. Manter esse histórico completo é essencial para rastreabilidade, mas
+misturar ensaios preliminares de depuração com coletas controladas produziria
+conclusões falsas: as primeiras baterias mediam o tempo pela porta USB-serial,
+usavam ordem fixa de execução e ainda continham três defeitos de controle
+descobertos nos gráficos diagnósticos (um gerador pseudoaleatório rodando dentro
+da janela do CTRU-Light, ausência de *clobbers* de memória no assembly do ECDH e
+perda esporádica de bytes em rajadas longas na ponte serial).
 
-**A análise inferencial e os gráficos principais utilizam exclusivamente as
-campanhas com matriz completa (12/12 configurações), blocos aleatorizados e
-100% de validação criptográfica:**
+Por esse motivo, separamos rigorosamente as fases históricas:
 
-- **Testes exploratórios (`#01` a `#19`, `04/11` a `13/11`):** evolução do
-  *harness* (UART $\rightarrow$ LA 100 kHz) usada apenas como evidência histórica
-  de remoção do *overhead* serial e identificação de bugs de controle (Seção 3).
-- **`#20` (`5871`, `02/12` — Piloto validado, LA 1 MHz):** primeira campanha
-  limpa após todas as correções de firmware (`24` blocos sorteados, `480`
-  medidas, 100% válidas em bateria).
-- **`#22` (`8871`, `04/12` — Campanha principal, MSO-X 3014T):** `33/36` blocos
-  (`1.980` medidas, `1.930` integrais de energia, zero saturação de ADC).
-- **`#24` (`1170`, `04/12` — Validação cruzada, MSO-X 3014T):** `25/36` blocos
-  (`1.500` medidas, `1.432` com energia), cobrindo exatamente os 3 blocos faltantes
-  da `8871`.
+- **Ensaios exploratórios e de depuração (`#01` a `#19`):** documentam a transição
+  da cronometragem serial para o pino físico `PA0` com analisador lógico e servem
+  apenas para ilustrar como os erros de instrumentação foram identificados.
+- **Piloto validado em bateria (`#20`, analisador lógico a 1 MHz):** primeira
+  execução com as doze configurações em blocos sorteados, entropia externa e
+  validação criptográfica integral.
+- **Campanha principal no osciloscópio (`#22`, Keysight MSO-X 3014T):** base de
+  todas as tabelas, intervalos de confiança e modelos do artigo, cobrindo toda a
+  matriz fatorial com medição simultânea de latência e energia em bateria isolada.
+- **Sessão complementar de verificação (`#24`, Keysight MSO-X 3014T):** repetição
+  independente no mesmo dia para confirmar a reprodutibilidade das médias e cobrir
+  os três blocos finais interrompidos por *timeout* de comunicação USBTMC na
+  sessão principal.
 
 ```{r tabela-campanhas}
 camp |>
   mutate(papel = case_when(
-    str_detect(experiment, "085810_final.*8871") ~ "Principal (artigo / ANOVA / energia)",
-    str_detect(experiment, "142208_pilot.*1170") ~ "Reprodutibilidade (MSO-X 3014T)",
-    str_detect(experiment, "223115_pilot.*5871") ~ "Piloto limpo (LA 1 MHz)",
-    str_detect(experiment, "083155|122739") ~ "Parcial abortada (descartada)",
-    configs < 12 ~ "Teste parcial / smoke test",
-    TRUE ~ "Exploratória pré-correção"
+    str_detect(experiment, "085810_final.*8871") ~ "Campanha principal (artigo e modelos)",
+    str_detect(experiment, "142208_pilot.*1170") ~ "Verificação de reprodutibilidade (osciloscópio)",
+    str_detect(experiment, "223115_pilot.*5871") ~ "Piloto validado em bateria (analisador lógico)",
+    str_detect(experiment, "083155|122739") ~ "Coleta interrompida no início (descartada)",
+    configs < 12 ~ "Teste curto de bancada",
+    TRUE ~ "Exploratória anterior às correções"
   )) |>
   select(campanha, data_hora, configs, observacoes, instrumentacao, papel)
 ```
 
-Para não distorcer a leitura com testes curtos de depuração (`4` a `80`
-ensaios), o gráfico evolutivo abaixo restringe-se exclusivamente às
-**campanhas que executaram a matriz fatorial completa (12 configurações)**,
-contrastando a queda de latência ao isolar a UART no pino `PA0` e a estrita
-consistência da fase final validada (`#20`, `#22` e `#24`).
+A figura a seguir resume apenas as sessões que percorreram a matriz completa de
+doze configurações. Note a queda abrupta de latência aparente no CTRU-Light assim
+que a medição passa da porta serial para o pino `PA0`, seguida pela estabilidade
+das três campanhas finais validadas (`#20`, `#22` e `#24`).
 
 ```{r historico}
 camp_plot <- camp |>
@@ -51,12 +51,10 @@ camp_plot <- camp |>
   mutate(idx = row_number(),
          dia = str_sub(data_hora, 1, 5),
          estado = case_when(
-           str_detect(experiment, "5871|8871|1170") ~ "Validada (blocos sorteados + 100% cripto OK)",
-           str_detect(instrumentacao, "LA") ~ "Exploratória PA0 (pré-correções)",
-           TRUE ~ "Exploratória UART (pré-PA0)"
-         ) |> factor(levels = c("Exploratória UART (pré-PA0)",
-                                "Exploratória PA0 (pré-correções)",
-                                "Validada (blocos sorteados + 100% cripto OK)")))
+           str_detect(experiment, "5871|8871|1170") ~ "validada",
+           str_detect(instrumentacao, "LA") ~ "pa0",
+           TRUE ~ "uart"
+         ) |> factor(levels = c("uart", "pa0", "validada")))
 
 encaps_camp <- df_hist |>
   semi_join(camp_plot |> select(experiment, idx), by = "experiment") |>
@@ -64,8 +62,9 @@ encaps_camp <- df_hist |>
          variant == "asm", optimization == "-O3", operation == "encaps") |>
   left_join(camp_plot |> select(experiment, idx), by = "experiment") |>
   group_by(idx, algorithm) |>
-  summarise(mediana = median(latency_ms), q25 = quantile(latency_ms, 0.25),
-            q75 = quantile(latency_ms, 0.75), .groups = "drop") |>
+  summarise(mediana = median(latency_ms, na.rm = TRUE),
+            q25 = quantile(latency_ms, 0.25, na.rm = TRUE),
+            q75 = quantile(latency_ms, 0.75, na.rm = TRUE), .groups = "drop") |>
   mutate(alg = factor(LABEL[algorithm], levels = ALG_NIVEIS))
 
 fig_historico <- function() {
@@ -74,41 +73,77 @@ fig_historico <- function() {
     labels = paste0(esc(camp_plot$campanha), "\n", camp_plot$dia)
   )
   topo <- ggplot(camp_plot, aes(idx, observacoes, fill = estado)) +
-    geom_col(width = 0.6, colour = "grey20", linewidth = 0.2) +
+    geom_col(width = 0.58, colour = "grey20", linewidth = 0.2) +
     geom_text(aes(label = observacoes), vjust = -0.35, size = fs(0.72)) +
     eixo_x +
-    scale_y_continuous(expand = expansion(mult = c(0, 0.18)), labels = rotulo_br(0)) +
-    scale_fill_manual(values = c(
-      "Exploratória UART (pré-PA0)" = "#56B4E9",
-      "Exploratória PA0 (pré-correções)" = "#E69F00",
-      "Validada (blocos sorteados + 100% cripto OK)" = "#009E73"
-    )) +
-    labs(x = NULL, y = "Ensaios na matriz (12 cfgs)")
+    scale_y_continuous(expand = expansion(mult = c(0, 0.20)), labels = rotulo_br(0)) +
+    scale_fill_manual(
+      values = c(
+        uart = "#56B4E9",
+        pa0 = "#E69F00",
+        validada = "#009E73"
+      ),
+      labels = c(
+        uart = "Tempo via UART (exploratória)",
+        pa0 = "Pino PA0 (pré-correções)",
+        validada = tx("Validada (blocos sorteados, 100\\% OK)",
+                      "Validada (blocos sorteados, 100% OK)")
+      )
+    ) +
+    labs(x = NULL, y = "Medições na sessão")
   base <- ggplot(encaps_camp, aes(idx, mediana, colour = alg, shape = alg)) +
     geom_line(linewidth = 0.4) +
-    geom_errorbar(aes(ymin = q25, ymax = q75), width = 0.2, linewidth = 0.3) +
-    geom_point(size = 1.5) +
+    geom_errorbar(aes(ymin = q25, ymax = q75), width = 0.18, linewidth = 0.3) +
+    geom_point(size = 1.6) +
     eixo_x +
     scale_y_log10(breaks = c(60, 100, 300, 1000, 3000, 10000),
                   labels = c("60 ms", "100 ms", "300 ms", "1 s", "3 s", "10 s")) +
     scale_colour_manual(values = PAL) +
-    labs(x = "Campanhas com matriz fatorial completa (ordem cronológica)",
-         y = "Mediana Encaps (asm -O3)")
+    labs(x = "Campanhas com matriz completa (ordem cronológica)",
+         y = "Mediana de Encaps (asm -O3)")
   topo / base + plot_layout(heights = c(1, 1.3))
 }
+fig_historico_slide <- function() {
+  eixo_x <- scale_x_continuous(
+    breaks = camp_plot$idx, expand = expansion(add = 0.5),
+    labels = esc(camp_plot$campanha)
+  )
+  topo <- ggplot(camp_plot, aes(idx, observacoes, fill = estado)) +
+    geom_col(width = 0.62, colour = "grey20", linewidth = 0.35) +
+    geom_text(aes(label = observacoes), vjust = -0.3, size = fs(0.76), fontface = "bold") +
+    eixo_x +
+    scale_y_continuous(expand = expansion(mult = c(0, 0.24)), breaks = c(0, 4000, 8000),
+                       labels = rotulo_br(0)) +
+    scale_fill_manual(
+      values = c(uart = "#56B4E9", pa0 = "#E69F00", validada = "#009E73"),
+      labels = c(uart = "UART", pa0 = "PA0 pré-correções", validada = "Validada (100% OK)")
+    ) +
+    labs(x = NULL, y = "Obs.")
+  base <- ggplot(encaps_camp, aes(idx, mediana, colour = alg, shape = alg)) +
+    geom_line(linewidth = 0.95) +
+    geom_point(size = 3.2) +
+    eixo_x +
+    scale_y_log10(breaks = c(60, 300, 1000, 6000),
+                  labels = c("60 ms", "300 ms", "1 s", "6 s")) +
+    scale_colour_manual(values = PAL) +
+    labs(x = "Campanha (ordem cronológica)", y = "Mediana Encaps")
+  topo / base + plot_layout(heights = c(0.85, 1.35))
+}
+
 mostrar(salvar(fig_historico, "historico_todos_experimentos", alt = 3.8,
-               slide = "historico_todos_experimentos.png", slide_larg = 11.5,
-               slide_alt = 6.2, slide_corpo = 13))
+               slide = "historico_todos_experimentos.png",
+               slide_fazer = fig_historico_slide,
+               slide_larg = 6.8, slide_alt = 4.6, slide_corpo = 14))
 ```
 
-## 2. Isolamento do atraso serial (pino `PA0` vs. UART na campanha principal)
+## 2. Por que medir no pino físico em vez da porta serial
 
-Na campanha principal (`r LA_EXP`), comparamos o tempo medido fisicamente no
-pino `PA0` (`t_osc_ms` no Keysight MSO-X 3014T) com o tempo completo percebido
-pelo host na UART (`t_uart_ms`, ponte SAMD11 a 115.200 bps). A diferença
-(+16,5 a +41,4 ms por operação devido à serialização de chaves e mensagens)
-representa **26%–41%** do tempo aparente do CTRU-Light e mais de **99,9%** em
-`MsgCrypt`, tornando inviável medir latência pelo host.
+Comparando o pulso no pino `PA0` com o tempo de ida e volta observado pelo
+computador na interface serial a 115.200 bps, vê-se que o tráfego de chaves
+públicas e textos cifrados acrescenta entre 16 e 41 ms por chamada. Em algoritmos
+rápidos como o CTRU-Light, esse custo de comunicação representa até dois quintos
+do tempo total percebido pelo computador; na cifra simétrica `MsgCrypt`, supera
+99,9% da duração medida no host.
 
 ```{r overhead}
 ler("la_vs_uart_overhead.csv") |>
@@ -117,17 +152,13 @@ ler("la_vs_uart_overhead.csv") |>
   pivot_wider(names_from = metrica, values_from = ms)
 ```
 
-A forma de onda abaixo valida visualmente o protocolo de marcação no pino `PA0`
-em hardware: antes de cada operação criptográfica, o firmware emite um código de
-pulsos curtos de identificação (`1` pulso para `KeyGen`, `2` para `Encaps`, `3`
-para `Decaps`), seguido de um intervalo em nível baixo e da janela principal em
-nível alto (`5 V`) com interrupções desabilitadas (`cli()`). Essa mesma
-sinalização no pino `PA0` é a que dispara o `CH2` do osciloscópio Keysight
-MSO-X 3014T na Fase 4 para sincronizar latência e integração de energia.
+O oscilograma lógico abaixo ilustra o protocolo físico implementado no pino `PA0`:
+pulsos curtos iniciais identificam a operação (`1` para `KeyGen`, `2` para
+`Encaps`, `3` para `Decaps`) e servem como referência do oscilador interno do
+microcontrolador, seguidos pela janela principal em nível alto durante a execução
+criptográfica sem interrupções.
 
 ```{r oscilograma}
-# Em campanhas com blocos (--blocks > 1) há um CSV por bloco (_b01, _b02, ...);
-# a forma de onda usa o primeiro bloco disponível (LA da campanha principal ou fallback #17/#19).
 la_arq <- list.files(file.path(DIRS$exp, LA_EXP, "raw"),
                      pattern = "^la_kyber512_asm_O3_20MHz(_b\\d+)?\\.csv$", full.names = TRUE)
 if (length(la_arq) == 0) {
@@ -139,7 +170,6 @@ la <- read_csv(tail(sort(la_arq), 1),
   filter(t_s <= 1.35) |>
   mutate(t_ms = t_s * 1000)
 
-# Só as transições (e as pontas) são necessárias para desenhar o degrau.
 onda <- la |> filter(D0 != lag(D0, default = -1L) | row_number() == n())
 subidas <- onda |> filter(D0 == 1) |> pull(t_ms)
 descidas <- onda |> filter(D0 == 0, t_ms > min(subidas)) |> pull(t_ms)
@@ -154,50 +184,50 @@ ids_la <- pulsos |> filter(dur <= 50) |>
 ops_la |> transmute(operação = nome, inicio_ms = t0, fim_ms = t1, duração_ms = dur)
 
 VERMELHO <- "#c8102e"
-fig_oscilograma <- function() {
+fig_oscilograma_base <- function(lw = 0.45, sz_txt = 0.85, sz_id = 0.7) {
   ggplot(onda, aes(t_ms, D0)) +
     annotate("rect", xmin = ops_la$t0, xmax = ops_la$t1, ymin = -Inf, ymax = Inf,
-             fill = VERMELHO, alpha = 0.08) +
-    geom_step(direction = "hv", linewidth = 0.45) +
+             fill = VERMELHO, alpha = 0.09) +
+    geom_step(direction = "hv", linewidth = lw) +
     annotate("segment", x = ops_la$t0, xend = ops_la$t1, y = 1.25, yend = 1.25,
-             colour = VERMELHO, linewidth = 0.35,
-             arrow = arrow(ends = "both", length = unit(2, "pt"), type = "closed")) +
-    annotate("text", x = ops_la$meio, y = 1.42, colour = VERMELHO, fontface = "bold",
-             label = paste0(ops_la$nome, ": ", tx("$\\Delta t$", "\u0394t"), " = ",
-                            br(ops_la$dur), " ms"),
-             size = fs(0.85)) +
+             colour = VERMELHO, linewidth = lw * 0.85,
+             arrow = arrow(ends = "both", length = unit(2.5, "pt"), type = "closed")) +
+    annotate("text", x = ops_la$meio, y = 1.43, colour = VERMELHO, fontface = "bold",
+             label = paste0(ops_la$nome, ": ", br(ops_la$dur), " ms"),
+             size = fs(sz_txt)) +
     annotate("text", x = ids_la$t, y = 1.1, label = paste0("ID (", ids_la$n, ")"),
-             colour = "grey35", fontface = "italic", size = fs(0.7)) +
-    scale_x_continuous(limits = c(40, 1340), breaks = seq(100, 1300, 200),
+             colour = "grey30", fontface = "italic", size = fs(sz_id)) +
+    scale_x_continuous(limits = c(40, 1340), breaks = seq(100, 1300, 300),
                        labels = rotulo_br(0)) +
-    scale_y_continuous(limits = c(-0.15, 1.55), breaks = c(0, 1),
-                       labels = c("0 (0 V)", "1 (5 V)")) +
-    labs(x = "Tempo (ms), captura do analisador lógico",
-         y = "GPIO PA0 (D2)")
+    scale_y_continuous(limits = c(-0.15, 1.58), breaks = c(0, 1),
+                       labels = c("0 V", "5 V")) +
+    labs(x = "Tempo na captura (ms)", y = "Pino PA0")
 }
+fig_oscilograma <- function() fig_oscilograma_base(0.45, 0.85, 0.70)
+fig_oscilograma_slide <- function() fig_oscilograma_base(0.85, 1.05, 0.82)
+
 mostrar(salvar(fig_oscilograma, "oscillogram", alt = 1.8,
                ajuste = theme(panel.grid.major.y = element_blank()),
-               slide = "slide_oscillogram.png", slide_larg = 14, slide_alt = 4.2,
-               slide_corpo = 15))
+               slide = "slide_oscillogram.png", slide_fazer = fig_oscilograma_slide,
+               slide_larg = 12, slide_alt = 4.2, slide_corpo = 16))
 ```
 
 ```{r bancada-slide}
-# Composição dos slides: foto da bancada + forma de onda (vetorial, mesma fonte).
 foto_arq <- file.path(DIRS$root, "docs", "slides", "assets", "bench.jpg")
 if (file.exists(foto_arq)) {
   foto <- jpeg::readJPEG(foto_arq)
   asp <- dim(foto)[2] / dim(foto)[1]
-  legenda <- theme(plot.caption = element_text(hjust = 0.5, face = "bold"))
+  legenda <- theme(plot.caption = element_text(hjust = 0.5, face = "bold", size = rel(0.88)))
   p_foto <- wrap_elements(full = grid::rasterGrob(foto)) +
-    labs(caption = "Bancada: Arduino Nano Every (ATmega4809 @ 20 MHz) + analisador lógico (24 MHz)") &
-    theme_artigo(15, getOption("cmp223.fonte_slide")) + legenda
-  p_onda <- versao_slide(fig_oscilograma, 15, theme(panel.grid.major.y = element_blank())) +
-    labs(caption = "Forma de onda no pino PA0: pulsos de ID e janelas de execução") + legenda
-  alt <- 5.8
+    labs(caption = "Bancada: ATmega4809 @ 20 MHz") &
+    theme_slide(16, getOption("cmp223.fonte_slide")) + legenda
+  p_onda <- versao_slide(fig_oscilograma_slide, 16, theme(panel.grid.major.y = element_blank())) +
+    labs(caption = "Pino PA0: pulsos de ID e janelas KEM") + legenda
+  alt <- 5.4
   larg_foto <- (alt - 0.4) * asp
   ragg::agg_png(file.path(DIRS$slide, "slide_bancada_setup.png"),
-                width = larg_foto + 12, height = alt, units = "in", res = 200)
-  print(p_foto + p_onda + plot_layout(widths = c(larg_foto, 12)))
+                width = larg_foto + 11.2, height = alt, units = "in", res = 220)
+  print(p_foto + p_onda + plot_layout(widths = c(larg_foto, 11.2)))
   invisible(dev.off())
   mostrar(file.path(DIRS$slide, "slide_bancada_setup.png"))
 }

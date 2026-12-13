@@ -96,6 +96,24 @@ snakemake -j1 experiment_final # Campanha final arquival (git limpo + code/ + .e
 snakemake -j1 experiment_O0    # Campanha complementar sem otimização (-O0 vs. controles -O3)
 ```
 
+### Alternativa local via Docker / Podman (sem instalar Nix no host)
+
+O [`Dockerfile`](Dockerfile) e o wrapper [`docker/run.sh`](docker/run.sh) materializam exatamente o mesmo ambiente de [`src/flake.nix`](src/flake.nix) + [`src/flake.lock`](src/flake.lock) (com Chromium + Fontconfig e cache `npm` pré-instalados para os slides Marp):
+
+```bash
+# Construir a imagem (ou rodar diretamente qualquer alvo, que constrói se faltar)
+./docker/run.sh build
+
+# Rodar exatamente a pipeline completa do CI (firmwares, análise HTML, slides PDF/HTML e papers EN/PT)
+./docker/run.sh ci
+
+# Exemplos pontuais ou shell interativo
+./docker/run.sh snakemake -j1 analysis
+./docker/run.sh snakemake -j1 paper paper_pt
+./docker/run.sh                              # abre bash interativo em /work
+./docker/run.sh --usb snakemake -j1 osc_check # repassa dispositivos USB/serial da bancada
+```
+
 ### Passo a passo da execução na bancada (sempre dentro do Nix)
 
 O **roteiro experimental completo em português** (com checklist físico da 18650 + MT3608 em 5,30 V + 10× 1 Ω + Keysight MSOX3014T com 3 canais e todos os comandos via `Snakefile`) está em [`docs/notes/roteiro-experimental.md`](docs/notes/roteiro-experimental.md) (versão técnica em inglês em [`docs/notes/bench-runbook.md`](docs/notes/bench-runbook.md)). Resumo operacional:
@@ -150,6 +168,7 @@ O **roteiro experimental completo em português** (com checklist físico da 1865
 | Caminho | Conteúdo |
 | :--- | :--- |
 | `Snakefile` | Orquestrador fino na raiz: importa `analysis/Snakefile` (via `module`) e delega para `src/Makefile` e `docs/Makefile` |
+| `Dockerfile`, `.dockerignore`, `docker/` | Container reproduzível (Docker/Podman) pré-carregando o devShell de `src/flake.nix`, cache `npm` e Chromium/Fontconfig para Marp ([`docker/run.sh`](docker/run.sh)) |
 | `.github/workflows/build.yml` | CI reprodutível no GitHub Actions via `nix develop ./src` (gera firmwares, análise HTML, slides e `docs/build/paper/main.pdf`) |
 | `src/flake.nix`, `src/flake.lock` | Ambiente declarativo Nix (`nix develop ./src`): `avr-gcc 13.2.0`, `avrdude`, `sigrok-cli`, Snakemake, Python (`numpy`, `pandas`, `pyyaml`, `matplotlib`, `pillow`, `pyDOE3`), R (`tidyverse`, `patchwork`, `ggdist`, `car`, `emmeans`, `tikzDevice`), Quarto, TeX Live e Node.js |
 | `src/Makefile`, `src/config.yaml` | Orquestração do experimento (firmwares, DoE e coleta física) e matriz de fatores |
