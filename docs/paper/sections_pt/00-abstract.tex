@@ -1,12 +1,12 @@
 \begin{abstract}
 A padronização dos mecanismos pós-quânticos de encapsulamento de chaves (KEMs)
 mirou processadores de 32 e 64~bits, deixando microcontroladores de 8~bits com
-pouca memória e orçamento estrito de bateria pouco caracterizados. Avaliamos o
-padrão Kyber-512 (ML-KEM) e o esquema leve CTRU-Light frente ao ECDH clássico
+pouca memória e orçamento estrito de bateria pouco caracterizados. Este trabalho
+avalia o padrão Kyber-512 (ML-KEM) e o esquema leve CTRU-Light frente ao ECDH clássico
 (curva P-256) em um Microchip ATmega4809 a 20~MHz (48~KB de Flash e 6~KB de
-SRAM) por meio de um experimento fatorial em blocos aleatorizados alimentado por
-bateria isolada e medido sobre resistor \emph{shunt} de $10\,\Omega$ em
-osciloscópio de três canais. Ambos os esquemas em reticulados superam o ECDH por
+SRAM) por meio de um experimento fatorial em blocos aleatorizados no qual a placa
+opera em bateria isolada sob medição em resistor \emph{shunt} de $10\,\Omega$
+com osciloscópio de bancada. Ambos os esquemas em reticulados superam o ECDH por
 uma a duas ordens de grandeza em velocidade e energia: uma troca completa em
 assembly com \texttt{$-$O3} leva 0{,}24~s (44{,}6~mJ) no CTRU-Light e 0{,}84~s
 (157{,}0~mJ) no Kyber-512, contra 13{,}06~s (2{,}43~J) no ECDH. Como a potência

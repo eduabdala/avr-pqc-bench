@@ -201,6 +201,7 @@ fig_latencia_slide <- function() {
   esq <- position_dodge(width = 0.54)
   ggplot(d, aes(op, mean_ms, colour = alg, shape = alg)) +
     geom_vline(xintercept = c(1.5, 2.5), colour = "grey92", linewidth = 0.45) +
+    geom_errorbar(aes(ymin = ymin, ymax = ymax), position = esq, width = 0.22, linewidth = 0.55) +
     geom_point(position = esq, size = 3.8) +
     facet_wrap(~painel_s, nrow = 2) +
     ESCALA_LOG_MS +

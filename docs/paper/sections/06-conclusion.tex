@@ -1,17 +1,18 @@
 \section{Conclusion}
 \label{sec:concl}
 
-Physical benchtop measurements prove that post-quantum key exchange on an 8-bit
-ATmega4809 at 20~MHz is practical and beats classical ECDH (P-256) by one to
-two orders of magnitude in latency and energy. Because active board power holds
-nearly constant across primitives, pairing AVR assembly with \texttt{$-$Os}
-maximizes battery life while saving tens of kilobytes of Flash for application
-logic.
+Within the evaluated 20~MHz ATmega4809 setup, benchtop measurements indicate
+that post-quantum key exchange is feasible on an 8-bit microcontroller and
+outperforms the classical ECDH (P-256) baseline by one to two orders of
+magnitude in latency and energy. Because active board power remained nearly
+constant across the tested primitives, pairing AVR assembly with \texttt{$-$Os}
+emerged as an effective choice for battery longevity while preserving tens of
+kilobytes of Flash.
 
-Once execution drops below one second, volatile RAM replaces CPU speed as the
-decisive bottleneck. For nodes with tight battery and SRAM budgets, CTRU-Light
-delivers the highest efficiency and operational headroom; when applications
-require NIST FIPS~203 compliance or a 256-bit secret, Kyber-512 runs reliably
-inside 6~KB of SRAM if firmware shares its static buffers. Future work should
-measure 10 and 5~MHz clock scaling, isolate MCU current from the USB bridge,
-and pair post-quantum handshakes with authenticated ciphers such as Ascon-AEAD.
+Once execution falls below one second, volatile RAM becomes the primary
+architectural constraint in the tested builds. Under tight battery and SRAM
+budgets, CTRU-Light offered higher efficiency and memory headroom in these runs;
+when NIST FIPS~203 interoperability or a 256-bit secret is required, Kyber-512
+remains viable within 6~KB of SRAM provided firmware shares its static buffers.
+Natural extensions include 10 and 5~MHz clock scaling, isolating MCU current from
+the USB bridge, and pairing with Ascon-AEAD.

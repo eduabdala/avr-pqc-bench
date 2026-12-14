@@ -1,33 +1,55 @@
 \section{Metodologia}
 \label{sec:met}
 
-\subsection{Plataforma Alvo e Isolamento Elétrico}
-Nossa bancada usa um Arduino Nano Every com microcontrolador Microchip
-ATmega4809 (núcleo AVRxt de 8~bits, 48~KB de Flash, 6~KB de SRAM, multiplicador
-$8\times 8$~bits e nenhum divisor ou FPU em hardware), executando firmware
-\emph{bare-metal} a 20~MHz sobre seu oscilador RC interno. Para eliminar fugas de
-corrente e laços de terra com o computador, uma célula Li-Ion 18650 isolada
-(3{,}6~V, 2.600~mAh) alimenta um conversor MT3608 ajustado para 5{,}28~V e um
-resistor \emph{shunt} de $10{,}0\,\Omega$ (dez resistores de filme metálico de
-$1\,\Omega$ e 1\% em série), entregando 4{,}90~V ao pino de entrada da placa. O
-cabo USB conduz apenas dados e terra, forçando toda a corrente da placa
-(microcontrolador, ponte SAMD11 e regulador auxiliar) a passar pelo
-\emph{shunt}.
+\subsection{Sistema Alvo, Hospedeiro e Isolamento Elétrico}
+O sistema sob teste é um Arduino Nano Every equipado com Microchip ATmega4809
+(núcleo AVRxt de 8~bits, 48~KB de Flash, 6~KB de SRAM, 256~B de EEPROM,
+multiplicador $8\times 8$~bits e sem divisor ou FPU em hardware). O
+microcontrolador roda firmware \emph{bare-metal} a 20~MHz no oscilador RC
+interno (\texttt{fuse2=0x02}). Os binários são compilados no ambiente Nix fixado
+(\texttt{nixpkgs/nixos-24.05}, \texttt{flake.lock} \texttt{f9c5e91d...}) com
+\texttt{avr-gcc}~13.2.0 (padrão \texttt{-std=gnu11}, \texttt{-mrelax},
+\texttt{-mcall-prologues} e remoção de código morto via
+\texttt{--gc-sections}) sob \texttt{$-$O3} e \texttt{$-$Os}, e gravados com \texttt{avrdude}~7.3 (\texttt{jtag2updi}) pela
+ponte serial SAMD11 em 115.200~baud (\texttt{8N1}, pausa de 50~ms entre comandos).
+Um hospedeiro x86\_64 (Linux kernel 6.8.0-151-generic, glibc~2.39) com Python~3.11.10 e Snakemake orquestra a gravação, injeta
+32~bytes de entropia via \texttt{os.urandom} fora da janela cronometrada e
+coleta a telemetria.
 
-Cada operação criptográfica executa com interrupções globais desabilitadas entre
-bordas de ciclo único no pino digital \texttt{PA0}. Antes da janela principal, o
-firmware emite um a quatro pulsos curtos de ciclo fixo que identificam a
-operação e acompanham a deriva térmica do oscilador interno. Leituras de
-temperatura, injeção de entropia e envios pela UART ocorrem fora do pulso
-\texttt{PA0}.
+Somente a placa Arduino Nano Every recebe energia da célula Li-Ion 18650 isolada
+(3{,}6~V, 2.600~mAh) ligada a um conversor \emph{boost} MT3608 regulado em
+5{,}28--5{,}30~V e a um \emph{shunt} de $10{,}0\,\Omega$ (dez resistores de
+filme metálico de $1\,\Omega$ e 1\% em série), entregando 4{,}90~V ao pino
+\texttt{+5V} da placa. O cabo USB conduz apenas dados e terra comum, forçando
+toda a corrente da placa (MCU, ponte SAMD11 e regulador auxiliar) a cruzar o
+\emph{shunt}. Cada operação executa com interrupções desabilitadas entre
+bordas de ciclo único no pino \texttt{PA0} após pulsos identificadores que
+rastreiam o passo e a deriva térmica do oscilador; leitura de temperatura,
+injeção de entropia e UART ocorrem fora dessa janela.
 
 \subsection{Instrumentação e Classificação de Serviços}
-Um osciloscópio Keysight MSO-X~3014T coleta as formas de onda via USBTMC em modo
-de alta resolução de 16~bits (disparo único de 20.000 pontos por canal) com
-terra comum: o canal~3 lê a tensão pré-\emph{shunt} ($V_{S^+}$), o canal~1 lê a
-tensão na placa ($V_{S^-}$) e o canal~2 monitora \texttt{PA0}. Um analisador
-lógico de 24~MHz validou os quadros nos pilotos iniciais antes da coleta de
-energia.
+Um osciloscópio de bancada Keysight InfiniiVision MSO-X~3014T
+(\texttt{MY57250661}, firmware~07.60.\allowbreak 2023080430), alimentado pela rede
+elétrica, conecta-se ao hospedeiro diretamente por \texttt{/dev/usbtmc0} via SCPI
+sem bibliotecas VISA externas. Compartilhando apenas o terra das pontas de prova
+com o sistema alvo, ele opera três canais acoplados em DC com pontas passivas
+\texttt{10:1} (canal~4 desligado): o canal~3 lê a tensão pré-\emph{shunt}
+($V_{S^+}$, \texttt{0,10~V/div}, \emph{offset} 5{,}10~V), o canal~1 lê a tensão
+pós-\emph{shunt} na placa ($V_{S^-}$, \texttt{0,10~V/div}, \emph{offset}
+5{,}10~V) e o canal~2 monitora \texttt{PA0} (\texttt{2,0~V/div}, \emph{offset}
+2{,}5~V) com disparo \texttt{NORMal} em borda de subida a 2{,}5~V armado 150~ms
+antes de cada comando. As capturas usam modo de alta resolução de 16~bits
+(\texttt{:ACQuire:TYPE HRESolution}) com transferência binária sem sinal
+(\texttt{WORD}, \texttt{MAXimum} = 20.000 amostras por canal) e referência
+horizontal à esquerda deslocada em $+10\%$ para iniciar em $t=0$ na primeira
+borda. A base horizontal por operação ajusta-se por
+$\max(0{,}01, (1{,}35\,t_{\text{esp,ms}} + 45)/1000)$, atingindo intervalos de
+amostragem de $2{,}66\,\mu\text{s}$ ($\approx 376\text{ kSa/s}$) na cifra
+simétrica até $0{,}52\text{ ms}$ ($\approx 1{,}92\text{ kSa/s}$) nas operações
+multissegmento de ECDH em C, com \emph{offset} de \emph{shunt} calibrado em
+zero e sem saturação de ADC. Nos pilotos iniciais, um analisador lógico
+\texttt{fx2lafw} de 24~MHz via \texttt{sigrok-cli} validou o enquadramento
+serial.
 
 O arranjo funciona como monitor híbrido orientado a eventos e em
 lote~\citep{jain1991}. Interpolação linear sub-amostra das bordas em \texttt{PA0}
@@ -61,7 +83,7 @@ válida (códigos corretos, igualdade de segredo e conferência externa do ECDH)
 falha criptográfica ou quadro serial truncado.
 
 \subsection{Projeto Experimental, Depuração e Tratamento de Dados}
-Com o pacote \texttt{pyDOE3}~\citep{pydoe3}, geramos um projeto fatorial completo
+Com o pacote \texttt{pyDOE3}~\citep{pydoe3}, gera-se um projeto fatorial completo
 em blocos aleatorizados~\citep{jain1991,millani2017}: 3 algoritmos (Kyber-512,
 CTRU-Light, ECDH P-256) $\times$ 2 implementações (\texttt{ref}, \texttt{asm})
 $\times$ 2 flags (\texttt{$-$O3}, \texttt{$-$Os}) $\times$ 3 fases KEM, em três
@@ -88,10 +110,10 @@ da coleta final:
         com o sorteio dos blocos.
 \end{enumerate}
 
-Antes da modelagem paramétrica, aplicamos três regras explícitas de saneamento:
-descartamos os 5 quadros truncados após a janela; isolamos em análise própria as
-6 rodadas do Kyber-512 (18 operações) em que a semente pública disparou uma
-permutação extra de \texttt{KeccakF1600} no SHAKE-128; e aplicamos um filtro de
-Hampel por célula sobre a potência média para isolar dois surtos breves na linha
-DC (+1{,}2~mA) que mantiveram a latência inalterada. Nix e Snakemake automatizam
+Antes da modelagem paramétrica, aplicam-se três regras explícitas de saneamento:
+o descarte dos 5 quadros truncados após a janela; o isolamento em análise própria
+das 6 rodadas do Kyber-512 (18 operações) em que a semente pública disparou uma
+permutação extra de \texttt{KeccakF1600} no SHAKE-128; e um filtro de Hampel por
+célula sobre a potência média para isolar dois surtos breves na linha DC
+(+1{,}2~mA) que mantiveram a latência inalterada. Nix e Snakemake automatizam
 todo o fluxo~\citep{expascode}.

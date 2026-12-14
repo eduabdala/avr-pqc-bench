@@ -8,14 +8,15 @@ operations into long chains of bytewise multiply-accumulates and carries. By
 contrast, ring arithmetic with 12- to 16-bit coefficients fits narrow registers
 and exploits compact modular reductions such as K-RED in CTRU-Light.
 
-Flat active board power confirms that 8-bit battery optimization obeys
-race-to-sleep: cutting cycle counts cuts energy draw in lockstep. Hand-tuned
-AVR assembly halves both latency and energy, and production firmware should
-compile with \texttt{$-$Os} to reclaim 5 to 16~KB of Flash for less than a
-7\% runtime cost. Raw oscilloscope traces also show that UART transmission of
-640- to 800-byte public keys draws slightly higher instantaneous current than
-cryptography itself; low-power radio designs must therefore budget transmission
-alongside CPU work.
+Across these 20~MHz measurements, nearly flat active board power suggests that
+8-bit battery optimization aligns closely with race-to-sleep: cutting cycle
+counts reduces energy draw in lockstep. Hand-tuned AVR assembly halves both
+latency and energy, and compiling with \texttt{$-$Os} offers an attractive
+trade-off for Flash-constrained deployments by reclaiming 5 to 16~KB of ROM
+for under 7\% runtime cost. Raw oscilloscope traces also indicate that UART
+transmission of 640- to 800-byte public keys draws slightly higher
+instantaneous current than cryptography itself; low-power radio designs should
+therefore budget communication alongside computation.
 
 Between the two lattice schemes, engineering trade-offs split cleanly across
 headroom and standardization. In assembly, CTRU-Light finishes a handshake 3.5
@@ -28,11 +29,11 @@ from deterministic SHAKE-128 sampling of the public seed and leave secret keys
 unexposed.
 
 \subsection{Limitations and Threats to Validity}
-Five limits bound the scope of our measurements:
+Five limits bound the scope of these measurements:
 \begin{enumerate}
   \item \emph{Early termination of three blocks:} a USBTMC timeout stopped the
         main campaign before block 34 of 36, leaving three builds with 20
-        repetitions instead of 30. Type-II ANOVA, our fourfold sampling margin,
+        repetitions instead of 30. Type-II ANOVA, a fourfold sampling margin,
         and confirmation of the missing blocks in the follow-up session kept
         all estimates unbiased.
   \item \emph{Partial scope capture for reference ECDH:} reference C

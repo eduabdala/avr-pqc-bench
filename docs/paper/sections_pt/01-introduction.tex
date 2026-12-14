@@ -11,24 +11,23 @@ dispositivos impõem uma questão empírica direta: onde rompem os limites de
 tempo, energia e memória quando um núcleo de 8~bits executa troca de chaves
 pós-quântica?
 
-Respondemos a essa pergunta por medições diretas em hardware em um Microchip
-ATmega4809 (Arduino Nano Every a 20~MHz, 6~KB de SRAM e 48~KB de Flash).
-Avaliamos dois KEMs de segurança equivalente a 128~bits --- o padrão
-Kyber-512~\citep{fips203} e o esquema leve CTRU-Light~\citep{ctrulight2026} ---
-contra a linha de base clássica ECDH P-256~\citep{microecc}. Simuladores de
-ciclos e cronômetros seriais no hospedeiro misturam comunicação ao custo
-criptográfico; nossa bancada isola cada primitiva em um pino digital dedicado
-enquanto um osciloscópio Keysight MSO-X~3014T registra tempo, corrente e tensão
-sobre bateria isolada.
+Responde-se a essa questão por medições físicas em um Microchip ATmega4809
+(Arduino Nano Every a 20~MHz, 6~KB de SRAM e 48~KB de Flash), avaliando dois
+KEMs de segurança equivalente a 128~bits --- o padrão Kyber-512~\citep{fips203}
+e o esquema leve CTRU-Light~\citep{ctrulight2026} --- contra a linha de base
+clássica ECDH P-256~\citep{microecc}. Enquanto simuladores de ciclos e
+cronômetros seriais misturam comunicação ao custo criptográfico, esta bancada
+isola cada primitiva em um pino digital dedicado, alimenta a placa do
+microcontrolador por bateria isolada e captura tensão e corrente no \emph{shunt}
+com um osciloscópio Keysight MSO-X~3014T alimentado pela rede elétrica.
 
-Um projeto fatorial completo em blocos aleatorizados~\citep{jain1991}
-combinando algoritmo, implementação em C ou assembly AVR, flag de compilação e
-fase do protocolo revela três achados. Primeiro, os KEMs em reticulados superam o
-ECDH clássico por uma a duas ordens de grandeza em velocidade e energia,
-batendo inclusive contagens de ciclos publicadas para Curve25519 em assembly
-AVR. Segundo, como a potência ativa da placa pouco varia entre primitivas,
-vale o princípio \emph{race-to-sleep}: rotinas em assembly cortam latência e
-energia pela metade, e \texttt{$-$Os} recupera dezenas de kilobytes de Flash a
-custo marginal de velocidade. Terceiro, somar buffers estáticos e pico de pilha
-desloca o gargalo da CPU para a memória RAM, com o Kyber-512 ocupando quase
-todos os 6~KB do ATmega4809.
+Um projeto fatorial completo em blocos aleatorizados~\citep{jain1991} combinando
+algoritmo, implementação em C ou assembly AVR, flag de compilação e fase do
+protocolo revela três achados principais. Primeiro, os KEMs em reticulados
+superam o ECDH clássico por uma a duas ordens de grandeza em velocidade e
+energia, batendo inclusive contagens de ciclos publicadas para Curve25519 em
+assembly AVR. Segundo, como a potência ativa da placa pouco varia entre
+primitivas, observa-se o comportamento \emph{race-to-sleep}: rotinas em assembly
+cortam latência e energia pela metade, e \texttt{$-$Os} recupera dezenas de
+kilobytes de Flash a custo marginal. Terceiro, somar buffers estáticos e pico de pilha desloca o gargalo da CPU para
+a memória RAM, levando o Kyber-512 perto dos 6~KB.

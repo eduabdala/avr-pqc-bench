@@ -299,6 +299,127 @@ if (TEM_ENERGIA && exists("en_ops") && nrow(en_ops) > 0) {
 }
 ```
 
+A figura a seguir detalha a **distribuição individual do consumo energético** na
+configuração `asm -O3` (`clean_energy`), combinando histograma em classes
+amplas (`bins = 7`) com os pontos observados, a média amostral e a barra do
+intervalo de confiança de 95% em escala livre por operação e algoritmo.
+
+```{r histograma-energia}
+if (TEM_ENERGIA && nrow(en_kem_all) > 0) {
+  set.seed(224)
+  en_micro <- en_kem_all |>
+    filter(variant == "asm", optimization == "-O3") |>
+    mutate(
+      alg = factor(LABEL[algorithm], levels = ALG_NIVEIS),
+      op = factor(OP_ROTULO[operation], levels = OP_ROTULO[1:3]),
+      chave_p = paste0(alg, ": ", op)
+    )
+
+  ord_en <- en_micro |>
+    distinct(alg, op, chave_p) |>
+    arrange(op, alg) |>
+    pull(chave_p)
+
+  en_micro <- en_micro |>
+    mutate(
+      painel = factor(chave_p, levels = ord_en),
+      y_jit = runif(n(), -0.11, 0.19)
+    )
+
+  resumo_en_micro <- en_micro |>
+    summarise(
+      media = mean(energy_mj),
+      dp_mj = sd(energy_mj),
+      ic95 = if (n() > 1) qt(0.975, n() - 1) * sd(energy_mj) / sqrt(n()) else NA_real_,
+      n = n(),
+      .by = c(painel, alg, op)
+    )
+
+  bins_en_df <- en_micro |>
+    summarise(h = list({
+      v <- energy_mj
+      brks <- seq(min(v), max(v), length.out = 8)
+      hs <- hist(v, breaks = brks, plot = FALSE)
+      mx <- max(hs$counts, 1)
+      tibble(xmin = head(hs$breaks, -1), xmax = tail(hs$breaks, -1),
+             ymin = -0.16, ymax = -0.16 + 0.42 * hs$counts / mx)
+    }), .by = c(painel, alg)) |>
+    unnest(h) |>
+    filter(ymax > ymin)
+
+  fig_hist_en_lang <- function(lang = "pt") {
+    is_en <- identical(lang, "en")
+    unid_uj <- tx(" $\\mu$J", " \u00b5J")
+    simb_pm <- tx(" $\\pm$ ", " \u00b1 ")
+    lbl_m <- if (is_en) "mean: " else "média: "
+    lbl_ic <- if (is_en) " | CI: " else " | IC: "
+    rm <- resumo_en_micro |>
+      mutate(
+        rot = if_else(
+          ic95 >= 0.1,
+          paste0(lbl_m, fmt_num(media, 1, lang), simb_pm, fmt_num(ic95, 2, lang), " mJ (n = ", n, ")"),
+          paste0(lbl_m, fmt_num(media, 2, lang), " mJ", lbl_ic, simb_pm, fmt_num(ic95 * 1000, 0, lang), unid_uj, " (n = ", n, ")")
+        )
+      )
+    breaks_centro_en <- function(lims) {
+      span <- diff(lims)
+      lo <- lims[1] + 0.14 * span
+      hi <- lims[2] - 0.14 * span
+      b <- scales::breaks_pretty(n = 3)(c(lo, hi))
+      b <- b[b >= lo - 0.04 * span & b <= hi + 0.04 * span]
+      if (length(b) < 2) b <- signif(c(lo + 0.15 * (hi - lo), hi - 0.15 * (hi - lo)), 5)
+      b
+    }
+    fmt_en_hist_x <- function(x) {
+      ok <- x[is.finite(x)]
+      nd <- if (length(ok) > 0 && max(ok) >= 500) 1 else 2
+      rotulo_lang(nd, "", lang)(x)
+    }
+    ggplot(en_micro, aes(energy_mj, y_jit, colour = alg)) +
+      geom_rect(
+        data = bins_en_df,
+        aes(xmin = xmin, xmax = xmax, ymin = ymin, ymax = ymax, fill = alg),
+        inherit.aes = FALSE, alpha = 0.24, colour = "grey35", linewidth = 0.22
+      ) +
+      geom_vline(data = rm, aes(xintercept = media), linetype = "dashed",
+                 colour = "grey30", linewidth = 0.35) +
+      geom_point(size = 1.2, alpha = 0.72) +
+      geom_errorbarh(data = rm, inherit.aes = FALSE,
+                     aes(xmin = media - ic95, xmax = media + ic95, y = -0.34),
+                     height = 0.10, linewidth = 0.55, colour = "grey15") +
+      geom_point(data = rm, inherit.aes = FALSE,
+                 aes(x = media, y = -0.34), size = 1.65, colour = "grey15") +
+      geom_text(data = rm, inherit.aes = FALSE,
+                aes(x = -Inf, y = 0.45, label = rot),
+                hjust = -0.04, vjust = 1, size = fs(0.62), colour = "grey15") +
+      facet_wrap(~painel, ncol = 3, scales = "free_x") +
+      scale_colour_manual(values = PAL, guide = "none") +
+      scale_fill_manual(values = PAL, guide = "none") +
+      scale_x_continuous(breaks = breaks_centro_en,
+                         labels = fmt_en_hist_x,
+                         expand = expansion(mult = c(0.16, 0.18))) +
+      scale_y_continuous(limits = c(-0.52, 0.52), breaks = NULL) +
+      labs(
+        x = if (is_en) tx("Energy per operation (mJ): histogram, observations, mean and 95\\% CI",
+                          "Energy per operation (mJ): histogram, observations, mean and 95% CI")
+            else tx("Consumo energético por operação (mJ): histograma, pontos, média e IC 95\\%",
+                    "Consumo energético por operação (mJ): histograma, pontos, média e IC 95%"),
+        y = NULL
+      )
+  }
+
+  aj_hist_en <- theme(panel.grid.major.y = element_blank(),
+                      axis.ticks.y = element_blank(),
+                      panel.spacing.x = unit(10, "pt"),
+                      plot.margin = margin(3, 10, 3, 6))
+  mostrar(salvar(\() fig_hist_en_lang("pt"), "histogram_energy", alt = 3.55,
+                 ajuste = aj_hist_en,
+                 slide = "slide_histogram_energy.png", slide_larg = 13, slide_alt = 6.6))
+  invisible(salvar(\() fig_hist_en_lang("en"), "histogram_energy_en", alt = 3.55,
+                   ajuste = aj_hist_en))
+}
+```
+
 ### 11.3 Linearidade energia-tempo e potência ativa na placa
 
 Como a potência total da placa varia apenas entre 185,5 e 187,5 mW (3,9 a 5,9 mW
@@ -354,8 +475,29 @@ if (TEM_ENERGIA && nrow(en_kem_all) > 0) {
 
     a + b + plot_layout(guides = "collect") & theme(legend.position = "top")
   }
+  fig_potencia_slide <- function() {
+    pts_cfg <- en_kem_all |>
+      summarise(t_s = mean(t_exec_ms) / 1000, e_mj = mean(energy_mj),
+                .by = c(alg, variant, optimization, operation))
+    ggplot(pts_cfg, aes(t_s, e_mj, colour = alg, shape = variant)) +
+      geom_smooth(aes(group = 1), method = "lm", formula = y ~ x, se = FALSE,
+                  colour = "grey25", linetype = "dashed", linewidth = 0.9) +
+      geom_point(size = 3.6, alpha = 0.92, stroke = 1.0, fill = "white") +
+      annotate("text", x = 0.075, y = 950,
+               label = paste0("R² > 0,99999\nPotência ativa: ~186–188 mW\n(Espera: ",
+                              fmt_num(P_IDLE_MW, 1, "pt"), " mW)"),
+               hjust = 0, vjust = 1, size = fs(0.84), fontface = "bold", colour = "grey15") +
+      scale_x_log10(breaks = c(0.1, 1, 10), labels = c("0,1 s", "1 s", "10 s")) +
+      scale_y_log10(breaks = c(10, 100, 1000), labels = c("10 mJ", "100 mJ", "1.000 mJ")) +
+      scale_colour_manual(values = PAL, name = NULL) +
+      scale_shape_manual(values = c(asm = 16, ref = 21), labels = c(asm = "asm", ref = "C"), name = NULL) +
+      labs(title = "Linearidade Energia × Tempo (race-to-sleep)",
+           x = "Tempo de execução (log)", y = "Energia por operação (log)")
+  }
+
   mostrar(salvar(\() fig_potencia_lang("pt"), "energy_power_decomp", alt = 2.4,
-                 slide = "slide_power_decomp.png", slide_larg = 10, slide_alt = 4.8))
+                 slide = "slide_power_decomp.png", slide_fazer = fig_potencia_slide,
+                 slide_larg = 6.6, slide_alt = 4.4, slide_corpo = 15))
   invisible(salvar(\() fig_potencia_lang("en"), "energy_power_decomp_en", alt = 2.4))
 }
 ```
@@ -586,5 +728,239 @@ if (TEM_ENERGIA && nrow(en_kem_all) > 0) {
   write_csv(resumo_welch_e, file.path(DIRS$out, "cmp_energy_welch_summary.csv"))
   resumo_welch_e |> mutate(across(c(razao_min, razao_mediana, razao_max), \(x) round(x, 3)),
                            p_max = signif(p_max, 3))
+}
+```
+
+### 11.7 Contraste direto Kyber-512 vs. CTRU-Light com intervalos de confiança de 95%
+
+Nos gráficos em barra ou escala logarítmica completa, os intervalos de confiança
+de 95% ficam menores que a espessura da borda porque a dispersão relativa é de
+apenas centésimos de por cento. Para trabalhar diretamente a precisão inferencial
+da diferença entre **Kyber-512** e **CTRU-Light** (Aula 22), aplicamos o teste
+$t$ de Welch célula a célula tanto para a razão multiplicativa quanto para a
+diferença absoluta $\Delta = \text{Kyber-512} - \text{CTRU-Light}$ em tempo
+(`clean_lat`) e energia (`clean_energy`): o painel esquerdo mostra a razão
+($2{,}4\times$ a $5{,}7\times$) e o painel direito amplia a meia-largura do
+IC 95% centrada na diferença estimada ($\pm 0{,}007\%$ a $\pm 0{,}018\%$ em
+latência contra $\pm 0{,}032\%$ a $\pm 0{,}110\%$ em energia).
+
+```{r kyber-vs-ctru-ci}
+if (TEM_ENERGIA && nrow(en_kem_all) > 0) {
+  kctru_celulas <- en_raw |>
+    filter(algorithm %in% c("kyber512", "ctru-light"),
+           operation %in% c("keygen", "encaps", "decaps")) |>
+    distinct(variant, optimization, operation) |>
+    arrange(operation, variant, optimization)
+
+  cmp_kctru <- pmap_dfr(kctru_celulas, function(variant, optimization, operation) {
+    sub_lat <- en_raw |>
+      filter(.data$variant == .env$variant,
+             .data$optimization == .env$optimization,
+             .data$operation == .env$operation,
+             clean_lat)
+    kl <- sub_lat$t_exec_ms[sub_lat$algorithm == "kyber512"]
+    cl <- sub_lat$t_exec_ms[sub_lat$algorithm == "ctru-light"]
+    tl_diff <- t.test(kl, cl, var.equal = FALSE)
+    tl_log  <- t.test(log(kl), log(cl), var.equal = FALSE)
+
+    sub_en <- en_raw |>
+      filter(.data$variant == .env$variant,
+             .data$optimization == .env$optimization,
+             .data$operation == .env$operation,
+             clean_energy)
+    ke <- sub_en$energy_uj[sub_en$algorithm == "kyber512"] / 1000
+    ce <- sub_en$energy_uj[sub_en$algorithm == "ctru-light"] / 1000
+    te_diff <- t.test(ke, ce, var.equal = FALSE)
+    te_log  <- t.test(log(ke), log(ce), var.equal = FALSE)
+
+    bind_rows(
+      tibble(
+        variant = variant, optimization = optimization, operation = operation,
+        metric = "latency",
+        diff_est = unname(tl_diff$estimate[1] - tl_diff$estimate[2]),
+        diff_ci_lo = tl_diff$conf.int[1],
+        diff_ci_hi = tl_diff$conf.int[2],
+        diff_half_ci = 0.5 * (tl_diff$conf.int[2] - tl_diff$conf.int[1]),
+        rel_ci_pct = 100 * 0.5 * (tl_diff$conf.int[2] - tl_diff$conf.int[1]) /
+          abs(unname(tl_diff$estimate[1] - tl_diff$estimate[2])),
+        ratio = exp(unname(tl_log$estimate[1] - tl_log$estimate[2])),
+        ratio_lo = exp(tl_log$conf.int[1]),
+        ratio_hi = exp(tl_log$conf.int[2]),
+        p_welch = tl_log$p.value
+      ),
+      tibble(
+        variant = variant, optimization = optimization, operation = operation,
+        metric = "energy",
+        diff_est = unname(te_diff$estimate[1] - te_diff$estimate[2]),
+        diff_ci_lo = te_diff$conf.int[1],
+        diff_ci_hi = te_diff$conf.int[2],
+        diff_half_ci = 0.5 * (te_diff$conf.int[2] - te_diff$conf.int[1]),
+        rel_ci_pct = 100 * 0.5 * (te_diff$conf.int[2] - te_diff$conf.int[1]) /
+          abs(unname(te_diff$estimate[1] - te_diff$estimate[2])),
+        ratio = exp(unname(te_log$estimate[1] - te_log$estimate[2])),
+        ratio_lo = exp(te_log$conf.int[1]),
+        ratio_hi = exp(te_log$conf.int[2]),
+        p_welch = te_log$p.value
+      )
+    )
+  })
+  write_csv(cmp_kctru, file.path(DIRS$out, "cmp_kyber_ctru_ci.csv"))
+
+  prep_kctru <- function(lang = "pt") {
+    is_en <- identical(lang, "en")
+    lat_lbl <- if (is_en) "Latency (T)" else "Latência (T)"
+    en_lbl  <- if (is_en) "Energy (E)" else "Energia (E)"
+    cmp_kctru |>
+      mutate(
+        op = factor(OP_ROTULO[operation], levels = c("KeyGen", "Encaps", "Decaps")),
+        cfg = factor(paste(variant, optimization),
+                     levels = c("ref -Os", "ref -O3", "asm -Os", "asm -O3")),
+        metrica = factor(if_else(metric == "latency", lat_lbl, en_lbl),
+                         levels = c(lat_lbl, en_lbl))
+      )
+  }
+
+  fig_kyber_ctru_ci_lang <- function(lang = "pt") {
+    is_en <- identical(lang, "en")
+    lat_lbl <- if (is_en) "Latency (T)" else "Latência (T)"
+    en_lbl  <- if (is_en) "Energy (E)" else "Energia (E)"
+    pal_m <- setNames(c("#0072B2", "#D55E00"), c(lat_lbl, en_lbl))
+    d <- prep_kctru(lang)
+    pd <- position_dodge(width = 0.56)
+
+    times_sym <- tx("$\\times$", "×")
+    lbl_df <- d |>
+      filter(metric == "latency") |>
+      left_join(
+        d |> summarise(rmax = max(ratio_hi), .by = c(op, cfg)),
+        by = c("op", "cfg")
+      ) |>
+      mutate(txt = paste0(fmt_num(ratio, 2, lang), times_sym))
+
+    p_ratio <- ggplot(d, aes(ratio, cfg, colour = metrica, shape = metrica)) +
+      geom_vline(xintercept = 1, linetype = "dashed", colour = "grey45", linewidth = 0.35) +
+      geom_errorbarh(aes(xmin = ratio_lo, xmax = ratio_hi),
+                     position = pd, height = 0.25, linewidth = 0.45) +
+      geom_point(position = pd, size = 1.45) +
+      geom_text(data = lbl_df, inherit.aes = FALSE,
+                aes(x = rmax + 0.14, y = cfg, label = txt),
+                hjust = 0, vjust = 0.5, size = fs(0.64), colour = "grey20") +
+      facet_grid(op ~ ., switch = "y") +
+      scale_colour_manual(values = pal_m) +
+      scale_shape_manual(values = c(16, 17)) +
+      scale_x_continuous(limits = c(0.85, 6.85), breaks = 1:6,
+                         labels = paste0(1:6, times_sym)) +
+      labs(
+        title = if (is_en) "Kyber-512 / CTRU-Light ratio" else "Razão Kyber-512 / CTRU-Light",
+        x = if (is_en) "Factor (1 = parity)" else "Fator (1 = equivalência)",
+        y = NULL
+      ) +
+      theme(strip.placement = "outside",
+            strip.text.y.left = element_text(angle = 0, face = "bold", hjust = 1,
+                                             margin = margin(r = 3)))
+
+    lim_pct <- 0.135
+    nota_ci <- if (is_en) {
+      paste0(
+        tx("Time CI: $\\pm$17--50 $\\mu$s", "Time CI: ±17–50 µs"),
+        "\n",
+        tx("Energy CI: $\\pm$16--55 $\\mu$J", "Energy CI: ±16–55 µJ")
+      )
+    } else {
+      paste0(
+        tx("IC tempo: $\\pm$17--50 $\\mu$s", "IC tempo: ±17–50 µs"),
+        "\n",
+        tx("IC energia: $\\pm$16--55 $\\mu$J", "IC energia: ±16–55 µJ")
+      )
+    }
+    nota_df <- tibble(op = factor("Encaps", levels = c("KeyGen", "Encaps", "Decaps")),
+                      x = 0.130, y = 0.68, label = nota_ci)
+
+    p_ci <- ggplot(d, aes(x = 0, y = cfg, colour = metrica, shape = metrica)) +
+      geom_vline(xintercept = 0, linetype = "dashed", colour = "grey45", linewidth = 0.35) +
+      geom_errorbarh(aes(xmin = -rel_ci_pct, xmax = rel_ci_pct),
+                     position = pd, height = 0.34, linewidth = 0.62) +
+      geom_point(position = pd, size = 1.15) +
+      geom_text(data = nota_df, inherit.aes = FALSE,
+                aes(x = x, y = y, label = label),
+                hjust = 1, vjust = 0, size = fs(0.55), lineheight = 0.95, colour = "grey25") +
+      facet_grid(op ~ .) +
+      scale_colour_manual(values = pal_m) +
+      scale_shape_manual(values = c(16, 17)) +
+      scale_x_continuous(
+        limits = c(-lim_pct, lim_pct),
+        breaks = c(-0.10, -0.05, 0, 0.05, 0.10),
+        labels = function(v) ifelse(v == 0, "0", paste0(ifelse(v > 0, "+", ""), fmt_num(v, 2, lang)))
+      ) +
+      labs(
+        title = if (is_en) tx("Zoomed 95\\% CI around $\\hat{\\Delta}$", "Zoomed 95% CI around Δ")
+                else tx("IC 95\\% ampliado em torno de $\\hat{\\Delta}$", "IC 95% ampliado em torno de Δ"),
+        x = if (is_en) tx("Half-width around $\\hat{\\Delta}$ (\\%)", "Half-width around Δ (%)")
+            else tx("Meia-largura sobre $\\hat{\\Delta}$ (\\%)", "Meia-largura sobre Δ (%)"),
+        y = NULL
+      ) +
+      theme(axis.text.y = element_blank(), axis.ticks.y = element_blank(),
+            strip.text.y = element_blank())
+
+    (p_ratio + p_ci) + plot_layout(widths = c(1.12, 1.0), guides = "collect") &
+      theme(legend.position = "top")
+  }
+
+  fig_kyber_ctru_ci_slide <- function() {
+    pal_m <- c(`Latência (T)` = "#0072B2", `Energia (E)` = "#D55E00")
+    d <- prep_kctru("pt")
+    pd <- position_dodge(width = 0.56)
+
+    lbl_df <- d |>
+      filter(metric == "latency") |>
+      left_join(
+        d |> summarise(rmax = max(ratio_hi), .by = c(op, cfg)),
+        by = c("op", "cfg")
+      ) |>
+      mutate(txt = paste0(fmt_num(ratio, 2, "pt"), "×"))
+
+    p_ratio <- ggplot(d, aes(ratio, cfg, colour = metrica, shape = metrica)) +
+      geom_vline(xintercept = 1, linetype = "dashed", colour = "grey45", linewidth = 0.65) +
+      geom_errorbarh(aes(xmin = ratio_lo, xmax = ratio_hi),
+                     position = pd, height = 0.25, linewidth = 0.90) +
+      geom_point(position = pd, size = 2.7) +
+      geom_text(data = lbl_df, inherit.aes = FALSE,
+                aes(x = rmax + 0.16, y = cfg, label = txt),
+                hjust = 0, vjust = 0.5, size = fs(0.70), fontface = "bold", colour = "grey15") +
+      facet_grid(op ~ ., switch = "y") +
+      scale_colour_manual(values = pal_m) +
+      scale_shape_manual(values = c(16, 17)) +
+      scale_x_continuous(limits = c(0.85, 7.0), breaks = 1:6,
+                         labels = paste0(1:6, "×")) +
+      labs(title = "Razão Kyber / CTRU", x = "Fator (1× = igual)", y = NULL) +
+      theme(strip.placement = "outside",
+            strip.text.y.left = element_text(angle = 0, face = "bold", hjust = 1))
+
+    lim_pct <- 0.135
+    p_ci <- ggplot(d, aes(x = 0, y = cfg, colour = metrica, shape = metrica)) +
+      geom_vline(xintercept = 0, linetype = "dashed", colour = "grey45", linewidth = 0.65) +
+      geom_errorbarh(aes(xmin = -rel_ci_pct, xmax = rel_ci_pct),
+                     position = pd, height = 0.34, linewidth = 1.15) +
+      geom_point(position = pd, size = 2.1) +
+      facet_grid(op ~ .) +
+      scale_colour_manual(values = pal_m) +
+      scale_shape_manual(values = c(16, 17)) +
+      scale_x_continuous(
+        limits = c(-lim_pct, lim_pct),
+        breaks = c(-0.10, 0, 0.10),
+        labels = function(v) ifelse(v == 0, "0", paste0(ifelse(v > 0, "+", ""), fmt_num(v, 2, "pt")))
+      ) +
+      labs(title = "IC 95% da diferença Δ", x = "Meia-largura (% sobre Δ)", y = NULL) +
+      theme(axis.text.y = element_blank(), axis.ticks.y = element_blank(),
+            strip.text.y = element_blank())
+
+    (p_ratio + p_ci) + plot_layout(widths = c(1.12, 1.0), guides = "collect") &
+      theme(legend.position = "top")
+  }
+
+  mostrar(salvar(\() fig_kyber_ctru_ci_lang("pt"), "kyber_vs_ctru_ci", alt = 3.05,
+                 slide = "slide_kyber_vs_ctru_ci.png", slide_fazer = fig_kyber_ctru_ci_slide,
+                 slide_larg = 6.8, slide_alt = 4.6, slide_corpo = 14))
+  invisible(salvar(\() fig_kyber_ctru_ci_lang("en"), "kyber_vs_ctru_ci_en", alt = 3.05))
 }
 ```

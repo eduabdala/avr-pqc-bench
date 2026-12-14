@@ -1,9 +1,32 @@
+\newpage
 \section{Reprodutibilidade}
 \label{app:repro}
 
-Arquivamos fontes, dados brutos, formas de onda, cadernos de análise e
-manuscritos em \url{https://github.com/eduabdala/avr-pqc-bench} e no pacote
-submetido. O ambiente exato reproduz-se via container
-(\texttt{./docker/run.sh ci}) ou Nix (\texttt{nix develop ./src}) executando
-\texttt{snakemake -j1} para regerar estatísticas, tabelas, figuras, artigos e
-slides, conferidos pelos respectivos resumos \texttt{SHA256SUMS}.
+Os códigos-fonte dos firmwares, scripts de coleta, dados brutos, formas de onda,
+cadernos de análise e manuscritos estão arquivados em
+\url{https://github.com/eduabdala/avr-pqc-bench} e no pacote submetido. O fluxo
+permite reproduzir tanto a execução experimental em bancada quanto a reconstrução
+analítica dos artefatos:
+
+\begin{enumerate}
+  \item \emph{Reexecução do experimento em hardware:} Com o Arduino Nano Every
+        ligado à bateria 18650 isolada via conversor MT3608 e \emph{shunt} de
+        $10\,\Omega$ (cabo USB conduzindo apenas dados e terra) e o osciloscópio
+        Keysight MSO-X~3014T acessível em \texttt{/dev/usbtmc0}, o operador
+        entra no ambiente reprodutível com repasse USB
+        (\texttt{./docker/run.sh --usb}) ou Nix (\texttt{nix develop ./src}). Os
+        alvos \texttt{snakemake -j1 firmware} e \texttt{snakemake -j1 design}
+        compilam os doze binários e geram a matriz sorteada em \texttt{pyDOE3};
+        \texttt{osc\_check}, \texttt{osc\_offset} e \texttt{osc\_test} verificam
+        a comunicação e a calibração das pontas; e \texttt{snakemake -j1
+        experiment\_final} aciona \texttt{src/bench/run\_experiment.py} para
+        gravar os blocos em ordem aleatorizada, coletar as ondas e registrar
+        \texttt{metadata.csv}, instantâneos em \texttt{code/} e somas
+        \texttt{SHA256SUMS}.
+  \item \emph{Reconstrução analítica sem hardware:} Sem instrumentos conectados,
+        \texttt{./docker/run.sh ci} (ou \texttt{snakemake -j1} seguido de
+        \texttt{slides}, \texttt{paper} e \texttt{paper\_pt}) reconstrói de modo
+        determinístico tabelas, diagnósticos R/Quarto, figuras, slides e PDFs a
+        partir dos dados arquivados, validados contra \texttt{SHA256SUMS} e
+        \texttt{code/REBUILD.txt}.
+\end{enumerate}

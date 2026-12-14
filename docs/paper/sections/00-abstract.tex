@@ -1,11 +1,12 @@
 \begin{abstract}
 Standardization bodies tailored post-quantum key encapsulation mechanisms
 (KEMs) for 32- and 64-bit processors, leaving 8-bit sensor nodes with tight
-memory and battery budgets underexplored. We evaluate NIST-standardized
+memory and battery budgets underexplored. This study evaluates NIST-standardized
 Kyber-512 (ML-KEM) and AVR-oriented CTRU-Light against classical ECDH (P-256)
 on a 20~MHz Microchip ATmega4809 (48~KB Flash, 6~KB SRAM) using a
-randomized-block factorial experiment powered by an isolated battery and
-monitored across a $10\,\Omega$ shunt with a three-channel oscilloscope. Both
+randomized-block factorial experiment where the target board runs on an
+isolated battery and is monitored across a $10\,\Omega$ shunt by a benchtop
+oscilloscope. Both
 lattice schemes outperform ECDH by one to two orders of magnitude in speed and
 energy: an assembly \texttt{$-$O3} handshake finishes in 0.24~s (44.6~mJ) for
 CTRU-Light and 0.84~s (157.0~mJ) for Kyber-512, versus 13.06~s (2.43~J) for

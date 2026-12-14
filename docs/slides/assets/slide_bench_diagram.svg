@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 310" width="640" height="310" font-family="Inter, Liberation Sans, Arial, sans-serif">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#222"/>
+    </marker>
+    <marker id="arr-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#b51f1f"/>
+    </marker>
+    <marker id="arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0072B2"/>
+    </marker>
+  </defs>
+
+  <rect x="2" y="2" width="636" height="306" rx="10" fill="#ffffff" stroke="#d0d0d0" stroke-width="1.5"/>
+
+  <!-- Top power chain -->
+  <rect x="20" y="34" width="160" height="86" rx="8" fill="#f3f8f4" stroke="#009E73" stroke-width="2.2"/>
+  <text x="100" y="64" text-anchor="middle" font-size="16" font-weight="700" fill="#111">Bateria 18650</text>
+  <text x="100" y="86" text-anchor="middle" font-size="14" fill="#333">Li-Ion 3,6 V</text>
+  <text x="100" y="106" text-anchor="middle" font-size="14" font-weight="600" fill="#007a58">+ Boost 5,28 V</text>
+
+  <line x1="180" y1="77" x2="232" y2="77" stroke="#222" stroke-width="2.5" marker-end="url(#arr)"/>
+
+  <rect x="236" y="34" width="150" height="86" rx="8" fill="#fff8eb" stroke="#D55E00" stroke-width="2.2"/>
+  <text x="311" y="64" text-anchor="middle" font-size="16" font-weight="700" fill="#111">Shunt 10,0 Ω</text>
+  <text x="311" y="86" text-anchor="middle" font-size="14" fill="#333">10 × 1 Ω (1%)</text>
+  <text x="311" y="106" text-anchor="middle" font-size="13.5" font-weight="700" fill="#b51f1f">CH3 (+)  |  CH1 (−)</text>
+
+  <line x1="386" y1="77" x2="438" y2="77" stroke="#222" stroke-width="2.5" marker-end="url(#arr)"/>
+
+  <rect x="442" y="34" width="178" height="86" rx="8" fill="#eef5fb" stroke="#0072B2" stroke-width="2.2"/>
+  <text x="531" y="62" text-anchor="middle" font-size="16" font-weight="700" fill="#111">Arduino Nano Every</text>
+  <text x="531" y="84" text-anchor="middle" font-size="14" font-weight="600" fill="#0072B2">ATmega4809 @ 20 MHz</text>
+  <text x="531" y="105" text-anchor="middle" font-size="13.5" fill="#333">Entrada ~4,90 V (VIN)</text>
+
+  <!-- Probes / Scope -->
+  <rect x="196" y="178" width="230" height="106" rx="8" fill="#fdf2f2" stroke="#b51f1f" stroke-width="2.2"/>
+  <text x="311" y="205" text-anchor="middle" font-size="16" font-weight="700" fill="#b51f1f">Osciloscópio 3 Canais</text>
+  <text x="311" y="227" text-anchor="middle" font-size="13.5" fill="#222">Keysight MSO-X 3014T (16 bits)</text>
+  <text x="311" y="249" text-anchor="middle" font-size="13.5" font-weight="600" fill="#111">CH3 &amp; CH1: tensão no shunt</text>
+  <text x="311" y="270" text-anchor="middle" font-size="13.5" font-weight="600" fill="#111">CH2: janela digital no pino PA0</text>
+
+  <line x1="311" y1="120" x2="311" y2="173" stroke="#b51f1f" stroke-width="2.2" stroke-dasharray="5,3" marker-end="url(#arr-red)"/>
+  <polyline points="500,120 500,232 431,232" fill="none" stroke="#b51f1f" stroke-width="2.2" stroke-dasharray="5,3" marker-end="url(#arr-red)"/>
+  <text x="466" y="223" text-anchor="middle" font-size="13" font-weight="700" fill="#b51f1f">PA0</text>
+
+  <!-- USB data only -->
+  <rect x="442" y="178" width="178" height="106" rx="8" fill="#f7f7f7" stroke="#555" stroke-width="2"/>
+  <text x="531" y="205" text-anchor="middle" font-size="15.5" font-weight="700" fill="#111">PC Host (USB)</text>
+  <text x="531" y="228" text-anchor="middle" font-size="14" font-weight="700" fill="#b51f1f">Fio +5 V CORTADO</text>
+  <text x="531" y="249" text-anchor="middle" font-size="13.5" fill="#333">Apenas dados + terra</text>
+  <text x="531" y="270" text-anchor="middle" font-size="13" fill="#444">(sem fuga de corrente)</text>
+
+  <line x1="560" y1="178" x2="560" y2="125" stroke="#0072B2" stroke-width="2.2" marker-end="url(#arr-blue)" marker-start="url(#arr-blue)"/>
+</svg>

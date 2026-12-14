@@ -9,7 +9,6 @@
 \usepackage[brazil]{babel}
 \addto\captionsbrazil{%
   \renewcommand\keywordsname{Palavras-chave}%
-  \renewcommand\acksname{Agradecimentos}%
 }
 \usepackage{booktabs}
 \usepackage{tikz}
@@ -24,7 +23,14 @@
 
 \graphicspath{{figures/}}
 
-\citestyle{acmauthoryear}
+\renewcommand{\topfraction}{0.88}
+\renewcommand{\bottomfraction}{0.85}
+\renewcommand{\textfraction}{0.10}
+\renewcommand{\floatpagefraction}{0.75}
+\setcounter{topnumber}{2}
+\setcounter{totalnumber}{4}
+
+\citestyle{acmnumeric}
 
 \begin{document}
 
@@ -79,12 +85,6 @@ ATmega4809, AVR, sistemas embarcados, consumo energético, análise de desempenh
 \input{sections_pt/05-discussion}
 \input{sections_pt/06-conclusion}
 \input{sections_pt/07-ai-usage}
-
-\begin{acks}
-Ao Prof.\ Lucas Mello Schnorr, pela disciplina CMP223 (Análise de Desempenho de
-Sistemas Computacionais) no INF/UFRGS, e ao laboratório de hardware do
-Instituto de Informática pelo acesso ao osciloscópio Keysight MSO-X~3014T.
-\end{acks}
 
 \bibliographystyle{ACM-Reference-Format}
 \bibliography{references}

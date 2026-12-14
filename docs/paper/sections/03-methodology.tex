@@ -1,31 +1,55 @@
 \section{Methodology}
 \label{sec:met}
 
-\subsection{Target Hardware and Power Isolation}
-Our testbed uses an Arduino Nano Every carrying a Microchip ATmega4809 (8-bit
-AVRxt core, 48~KB Flash, 6~KB SRAM, an $8\times 8$-bit hardware multiplier, and
-neither a hardware divider nor an FPU) running bare-metal firmware at 20~MHz on
-its internal RC oscillator. To block USB power leakage and host ground loops, an
-isolated 18650 Li-Ion cell (3.6~V, 2,600~mAh) feeds an MT3608 boost converter
-set to 5.28~V followed by a precision $10.0\,\Omega$ high-side shunt (ten
-$1\,\Omega$, 1\% metal-film resistors in series), delivering 4.90~V to the board
-supply pin. The USB cable carries only data and ground lines, routing 100\% of
-board current (MCU, SAMD11 USB-UART bridge, and auxiliary regulator/LED) across
-the shunt.
+\subsection{System Under Test, Host Platform, and Power Isolation}
+The system under test (SUT) is an Arduino Nano Every built around a Microchip
+ATmega4809 (8-bit AVRxt core, 48~KB Flash, 6~KB SRAM, 256~B EEPROM, an $8\times
+8$-bit hardware multiplier, and neither a hardware divider nor an FPU). The MCU
+executes bare-metal firmware at 20~MHz on its internal RC oscillator
+(\texttt{fuse2=0x02}). All builds use a pinned Nix environment (\texttt{nixpkgs/nixos-24.05},
+\texttt{flake.lock} \texttt{f9c5e91d...}) with \texttt{avr-gcc}~13.2.0
+(flags \texttt{-std=gnu11}, \texttt{-mrelax}, \texttt{-mcall-prologues},
+and dead-code elimination), compiled under \texttt{$-$O3} and \texttt{$-$Os}
+and flashed via \texttt{avrdude}~7.3 (\texttt{jtag2updi}) over the SAMD11
+USB-UART bridge at 115,200~baud (\texttt{8N1}, 50~ms command pause). An
+\texttt{x86\_64} host running Linux \texttt{6.8.0-151-generic}
+(\texttt{glibc}~2.39), Python~3.11.10, and Snakemake orchestrates flashing,
+injects 32-byte \texttt{os.urandom} entropy outside timed windows, and collects
+all telemetry.
 
-Every cryptographic primitive runs with global interrupts disabled between
-single-cycle edges on GPIO pin \texttt{PA0}. Before each window, the firmware
-emits one to four fixed-cycle identifier pulses that tag the active protocol
-step and track internal-oscillator drift. Temperature reads, entropy injection,
-and UART telemetry occur outside the \texttt{PA0} window.
+Only the Arduino Nano Every draws power from an isolated 18650 Li-Ion battery
+cell (3.6~V, 2,600~mAh) feeding an MT3608 boost converter trimmed to
+5.28--5.30~V and a precision $10.0\,\Omega$ high-side shunt (ten $1\,\Omega$,
+1\% metal-film resistors in series), which delivers 4.90~V to the board
+\texttt{+5V} pin. The USB link supplies only data and common ground, forcing
+100\% of board current (MCU, SAMD11 bridge, and onboard LED/regulator) across
+the shunt. Cryptographic primitives execute with interrupts disabled between
+single-cycle edges on \texttt{PA0} after emitting short identifier pulses that
+tag the step and monitor clock drift; temperature reads, entropy injection,
+and UART transfers occur outside that window.
 
 \subsection{Instrumentation and Service Classification}
-A four-channel Keysight MSO-X~3014T oscilloscope captures waveforms over USBTMC
-in 16-bit High-Resolution single-shot mode (20,000 samples per channel) with
-common probe ground: channel~3 senses the pre-shunt rail ($V_{S^+}$),
-channel~1 senses the post-shunt board voltage ($V_{S^-}$), and channel~2
-monitors \texttt{PA0}. A 24~MHz logic analyzer validated protocol framing in
-pilot campaigns before energy instrumentation.
+A benchtop, mains-powered four-channel Keysight InfiniiVision MSO-X~3014T
+oscilloscope (\texttt{MY57250661}, firmware~07.60.\allowbreak 2023080430) connects
+to the Linux host directly via \texttt{/dev/usbtmc0} over SCPI without
+external VISA libraries. Sharing only common probe ground with the SUT, it
+configures three DC-coupled channels with \texttt{10:1} passive probes (channel~4
+off): channel~3 reads pre-shunt supply voltage ($V_{S^+}$, \texttt{0.10~V/div},
+offset 5.10~V), channel~1 reads post-shunt board voltage ($V_{S^-}$,
+\texttt{0.10~V/div}, offset 5.10~V), and channel~2 monitors \texttt{PA0}
+(\texttt{2.0~V/div}, offset 2.5~V) with a \texttt{NORMal} rising-edge trigger at
+2.5~V armed 150~ms before each command. Acquisitions run in 16-bit
+High-Resolution single-shot mode (\texttt{:ACQuire:TYPE HRESolution}) and
+transfer unsigned little-endian \texttt{WORD} traces (\texttt{MAXimum} =
+20,000 samples per channel) using \texttt{:TIMebase:REFerence LEFT} shifted by
+$+10\%$ so $t=0$ starts on the first edge without pre-trigger overhead.
+Operation-specific spans sized via $\max(0.01, (1.35\,t_{\text{exp,ms}} +
+45)/1000)$ achieve sampling intervals from $2.66\,\mu\text{s}$
+($\approx 376\text{ kSa/s}$) on symmetric encryption to $0.52\text{ ms}$
+($\approx 1.92\text{ kSa/s}$) on multi-second reference ECDH, with zero calibrated
+shunt offset and zero ADC clipping. Pilot campaigns also employed a 24~MHz
+\texttt{fx2lafw} USB logic analyzer via \texttt{sigrok-cli} to validate
+serial framing.
 
 The setup acts as a hybrid event-driven batch monitor~\citep{jain1991}. Sub-sample
 linear interpolation of \texttt{PA0} edges yields execution time
@@ -59,7 +83,7 @@ execution (matching shared secrets plus host verification for ECDH),
 cryptographic failure, or truncated serial telemetry.
 
 \subsection{Experimental Design, Bug Fixes, and Data Treatment}
-Using \texttt{pyDOE3}~\citep{pydoe3}, we generate a randomized-block full
+Using \texttt{pyDOE3}~\citep{pydoe3}, the experiment uses a randomized-block full
 factorial design~\citep{jain1991,millani2017}: 3 algorithms (Kyber-512,
 CTRU-Light, ECDH P-256) $\times$ 2 implementations (\texttt{ref}, \texttt{asm})
 $\times$ 2 compiler flags (\texttt{$-$O3}, \texttt{$-$Os}) $\times$ 3 KEM
@@ -86,11 +110,11 @@ before final collection:
         and order confounding.
 \end{enumerate}
 
-Before parametric modeling, we apply three explicit data-treatment rules to the
-main campaign: we discard five frames truncated over serial after the timing
-window; we separate the six Kyber-512 rounds (18 operations) in which
+Before parametric modeling, three explicit data-treatment rules sanitize the
+main campaign: discarding five frames truncated over serial after the timing
+window; separating the six Kyber-512 rounds (18 operations) in which
 public-seed rejection sampling triggered an extra \texttt{KeccakF1600}
-permutation in SHAKE-128, plotting that regime on its own; and we apply a
+permutation in SHAKE-128 so that regime is analyzed on its own; and applying a
 cell-wise Hampel filter to mean board power to isolate two brief DC-rail shifts
 that raised quiescent current by 1.2~mA while leaving runtime untouched. Nix and
 Snakemake automate the full workflow~\citep{expascode}.

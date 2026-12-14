@@ -1,17 +1,19 @@
 \section{Conclusão}
 \label{sec:concl}
 
-As medições em bancada demonstram que a troca de chaves pós-quântica no
-ATmega4809 a 20~MHz é viável e supera o ECDH clássico (P-256) por uma a duas
-ordens de grandeza em velocidade e consumo energético. Como a potência ativa da
-placa varia pouco entre primitivas, combinar assembly AVR com \texttt{$-$Os}
-maximiza a autonomia de bateria e preserva dezenas de kilobytes de Flash para a
-aplicação.
+Nos limites da bancada avaliada a 20~MHz sobre o ATmega4809, as medições indicam
+que a troca de chaves pós-quântica em um microcontrolador de 8~bits é exequível
+e supera a linha de base ECDH (P-256) por uma a duas ordens de grandeza em
+velocidade e consumo energético. Como a potência ativa da placa pouco variou entre
+as primitivas testadas, combinar assembly AVR com \texttt{$-$Os} mostrou-se uma
+estratégia favorável para estender a bateria preservando dezenas de kilobytes de
+Flash.
 
-Com a latência abaixo de um segundo, a memória SRAM torna-se o fator limitante.
-Para nós sensores com bateria e RAM críticas, o CTRU-Light oferece a maior
-eficiência global e margem operacional; quando o projeto exigir interoperabilidade
-FIPS~203 ou segredo de 256~bits, o Kyber-512 cabe nos 6~KB de SRAM desde que o
-firmware compartilhe seus buffers estáticos. Trabalhos futuros devem medir
-escalonamento em 10 e 5~MHz, isolar a corrente exclusiva do microcontrolador e
-integrar o estabelecimento de chaves a cifras autenticadas como Ascon-AEAD.
+Quando a latência cai abaixo de um segundo, a memória SRAM passa a impor o
+limite dominante nas configurações avaliadas. Sob restrições severas de bateria
+e RAM, o CTRU-Light apresentou melhor compromisso de eficiência e folga
+operacional; quando a interoperabilidade FIPS~203 ou o segredo de 256~bits são
+requisitos, o Kyber-512 permanece utilizável nos 6~KB de SRAM desde que a
+aplicação reutilize seus buffers estáticos. Extensões naturais incluem avaliar
+escalonamento a 10 e 5~MHz, isolar a corrente exclusiva do microcontrolador e
+integrar a troca de chaves a cifras autenticadas como Ascon-AEAD.

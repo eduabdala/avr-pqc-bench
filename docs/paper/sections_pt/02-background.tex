@@ -28,7 +28,7 @@ função hash.
 
 \paragraph{Linha de Base Clássica e Estado da Arte em AVR}
 Para preservar equivalência funcional de serviço~\citep{jain1991} frente à
-criptografia clássica embarcada, encapsulamos a biblioteca
+criptografia clássica embarcada, encapsula-se a biblioteca
 \texttt{micro-ecc}~\citep{microecc} sobre NIST P-256 na mesma interface de KEM:
 \textsf{KeyGen} cria um par efêmero, \textsf{Encaps} executa duas multiplicações
 escalares de 256~bits e \textsf{Decaps} executa uma.
@@ -39,7 +39,6 @@ mapearam ciclos e pilha para Curve25519~\citep{duell2015},
 Kyber-512~\citep{kim2025mqtt} e CTRU-Light~\citep{ctrulight2026}, mas apoiaram-se
 em simuladores ou contadores internos de ciclos, sem integração física de
 energia em bateria, soma de buffers estáticos com pilha nem diagnósticos
-fatoriais~\citep{jain1991,millani2017}. Nossas medições a 20~MHz ampliam essa
-literatura ao provar em bancada que ambos os reticulados completam uma troca de
-chaves mais rápido do que a referência clássica mais enxuta para X25519 em
-assembly AVR.
+fatoriais~\citep{jain1991,millani2017}. Essas medições a 20~MHz ampliam tal
+literatura ao indicar em bancada que ambos os reticulados completam uma troca de
+chaves mais rápido do que a referência X25519 em assembly AVR.

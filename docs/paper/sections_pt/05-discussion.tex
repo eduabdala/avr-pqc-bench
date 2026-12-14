@@ -9,14 +9,15 @@ longas cadeias de multiplicações e acarretos byte a byte. Já anéis com
 coeficientes de 12 a 16~bits cabem em registradores curtos e exploram reduções
 compactas como a K-RED do CTRU-Light.
 
-A potência ativa estável confirma que a economia de bateria em 8~bits obedece ao
-princípio \emph{race-to-sleep}: reduzir ciclos reduz energia na mesma razão.
-Rotinas em assembly cortam latência e consumo pela metade, e aplicações em
-produção devem compilar com \texttt{$-$Os} para economizar de 5 a 16~KB de Flash
-por menos de 7\% de penalidade temporal. Os oscilogramas mostram ainda que a
-transmissão serial das chaves públicas de 640 a 800~bytes consome corrente
-instantânea ligeiramente maior que a computação criptográfica, exigindo orçamento
-conjunto de rádio e CPU em redes de baixo consumo.
+Nas medições a 20~MHz, a potência ativa praticamente invariante indica que a
+eficiência energética em 8~bits segue de perto o princípio \emph{race-to-sleep}:
+reduzir ciclos reduz a energia consumida em proporção direta. Rotinas em
+assembly cortam latência e consumo pela metade, e compilar com \texttt{$-$Os}
+representa um compromisso favorável em nós restritos em Flash ao recuperar de 5
+a 16~KB de ROM por menos de 7\% de custo temporal. Os oscilogramas indicam ainda
+que o envio serial de chaves públicas de 640 a 800~bytes consome corrente
+instantânea ligeiramente maior que a computação criptográfica, reforçando a
+importância de orçar comunicação e CPU em conjunto.
 
 Entre os dois KEMs pós-quânticos, a escolha divide-se entre folga de recursos e
 padronização. Em assembly, o CTRU-Light completa uma troca 3{,}5 vezes mais
@@ -33,8 +34,8 @@ Cinco limites delimitam o alcance do estudo:
 \begin{enumerate}
   \item \emph{Interrupção nos últimos três blocos:} um \emph{timeout} de USBTMC
         encerrou a campanha principal antes do bloco 34 de 36, deixando três
-        configurações com 20 repetições em vez de 30. A ANOVA tipo~II, nossa
-        folga amostral quádrupla e a sessão complementar mantiveram todas as
+        configurações com 20 repetições em vez de 30. A ANOVA tipo~II, a folga
+        amostral quádrupla e a sessão complementar mantiveram todas as
         estimativas livres de viés.
   \item \emph{Captura parcial do ECDH de referência:} o encapsulamento em C do
         ECDH superou a janela fixa do osciloscópio, exigindo medição serial no

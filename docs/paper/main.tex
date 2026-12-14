@@ -29,7 +29,14 @@
 % Figures resolved from RESULTS_DIR via TEXINPUTS (see docs/Makefile).
 \graphicspath{{figures/}}
 
-\citestyle{acmauthoryear}
+\renewcommand{\topfraction}{0.88}
+\renewcommand{\bottomfraction}{0.85}
+\renewcommand{\textfraction}{0.10}
+\renewcommand{\floatpagefraction}{0.75}
+\setcounter{topnumber}{2}
+\setcounter{totalnumber}{4}
+
+\citestyle{acmnumeric}
 
 \begin{document}
 
@@ -85,13 +92,6 @@ ATmega4809, AVR, embedded systems, energy consumption, performance analysis}
 \input{sections/05-discussion}
 \input{sections/06-conclusion}
 \input{sections/07-ai-usage}
-
-%% Acknowledgments: acks environment per acmart sample.
-\begin{acks}
-To Prof.\ Lucas Mello Schnorr, for the CMP223 (Computer System Performance
-Analysis) course at INF/UFRGS, and to the Institute of Informatics hardware
-laboratory for access to the Keysight MSO-X~3014T oscilloscope.
-\end{acks}
 
 \bibliographystyle{ACM-Reference-Format}
 \bibliography{references}

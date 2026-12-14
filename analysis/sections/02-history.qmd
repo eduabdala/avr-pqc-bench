@@ -104,36 +104,52 @@ fig_historico <- function() {
   topo / base + plot_layout(heights = c(1, 1.3))
 }
 fig_historico_slide <- function() {
-  eixo_x <- scale_x_continuous(
-    breaks = camp_plot$idx, expand = expansion(add = 0.5),
-    labels = esc(camp_plot$campanha)
-  )
-  topo <- ggplot(camp_plot, aes(idx, observacoes, fill = estado)) +
-    geom_col(width = 0.62, colour = "grey20", linewidth = 0.35) +
-    geom_text(aes(label = observacoes), vjust = -0.3, size = fs(0.76), fontface = "bold") +
-    eixo_x +
-    scale_y_continuous(expand = expansion(mult = c(0, 0.24)), breaks = c(0, 4000, 8000),
-                       labels = rotulo_br(0)) +
-    scale_fill_manual(
-      values = c(uart = "#56B4E9", pa0 = "#E69F00", validada = "#009E73"),
-      labels = c(uart = "UART", pa0 = "PA0 pré-correções", validada = "Validada (100% OK)")
-    ) +
-    labs(x = NULL, y = "Obs.")
-  base <- ggplot(encaps_camp, aes(idx, mediana, colour = alg, shape = alg)) +
-    geom_line(linewidth = 0.95) +
-    geom_point(size = 3.2) +
-    eixo_x +
-    scale_y_log10(breaks = c(60, 300, 1000, 6000),
+  cp_lbl <- camp_plot |>
+    mutate(seq_fase = row_number(), .by = estado) |>
+    mutate(
+      fase_curta = case_when(
+        estado == "uart"     ~ paste0("UART ", seq_fase),
+        estado == "pa0"      ~ paste0("PA0 ", seq_fase),
+        TRUE                 ~ paste0("Final ", seq_fase)
+      )
+    )
+  faixas <- cp_lbl |>
+    summarise(xmin = min(idx) - 0.45, xmax = max(idx) + 0.45, xmid = mean(idx), .by = estado) |>
+    mutate(
+      rot = case_when(
+        estado == "uart"     ~ "1. Pilotos UART",
+        estado == "pa0"      ~ "2. PA0 pré-correção",
+        TRUE                 ~ "3. Coleta Final (100% OK)"
+      ),
+      cor = c(uart = "#56B4E9", pa0 = "#E69F00", validada = "#009E73")[as.character(estado)]
+    )
+  ctru_antes  <- encaps_camp |> filter(algorithm == "ctru-light", idx == 3) |> pull(mediana)
+  ctru_depois <- encaps_camp |> filter(algorithm == "ctru-light", idx == 4) |> pull(mediana)
+
+  ggplot(encaps_camp, aes(idx, mediana, colour = alg, shape = alg)) +
+    geom_rect(data = faixas, aes(xmin = xmin, xmax = xmax, ymin = 42, ymax = 12000, fill = estado),
+              inherit.aes = FALSE, alpha = 0.13) +
+    geom_text(data = faixas, aes(x = xmid, y = 10800, label = rot, colour = NULL),
+              inherit.aes = FALSE, fontface = "bold", size = fs(0.78), colour = "grey20") +
+    geom_line(linewidth = 1.05) +
+    geom_point(size = 3.5) +
+    annotate("curve", x = 3.1, y = ctru_antes * 1.15, xend = 4.0, yend = ctru_depois * 1.12,
+             curvature = -0.22, colour = "#c8102e", linewidth = 0.75,
+             arrow = arrow(length = unit(5, "pt"), type = "closed")) +
+    annotate("text", x = 4.15, y = 155, label = "PRNG isolado (-10 ms)\n+ blocos sorteados",
+             hjust = 0, size = fs(0.76), fontface = "bold", colour = "#c8102e") +
+    scale_x_continuous(breaks = cp_lbl$idx, labels = cp_lbl$fase_curta, expand = expansion(add = 0.45)) +
+    scale_y_log10(breaks = c(60, 300, 1000, 6000), limits = c(42, 13000),
                   labels = c("60 ms", "300 ms", "1 s", "6 s")) +
     scale_colour_manual(values = PAL) +
-    labs(x = "Campanha (ordem cronológica)", y = "Mediana Encaps")
-  topo / base + plot_layout(heights = c(0.85, 1.35))
+    scale_fill_manual(values = c(uart = "#56B4E9", pa0 = "#E69F00", validada = "#009E73"), guide = "none") +
+    labs(x = "Evolução das sessões com matriz completa", y = "Mediana Encaps (asm -O3)")
 }
 
 mostrar(salvar(fig_historico, "historico_todos_experimentos", alt = 3.8,
                slide = "historico_todos_experimentos.png",
                slide_fazer = fig_historico_slide,
-               slide_larg = 6.8, slide_alt = 4.6, slide_corpo = 14))
+               slide_larg = 6.9, slide_alt = 4.5, slide_corpo = 14))
 ```
 
 ## 2. Por que medir no pino físico em vez da porta serial

@@ -72,6 +72,7 @@ cd avr-pqc-bench
 nix develop ./src --extra-experimental-features "nix-command flakes"
 
 # 3. Inspecionar ou executar o pipeline completo (sem precisar da placa)
+snakemake -j1 experiment_final # Campanha final arquival (git limpo + code/ + .elf/.map + SHA256SUMS) + análise
 snakemake -n                # Dry-run: exibe o grafo de dependências (DAG)
 snakemake -j1               # Compila os 12 firmwares + design + catálogo + prepare + analise.qmd
 snakemake -j1 clean         # Remove todos os artefatos gerados (preserva código e dados brutos)

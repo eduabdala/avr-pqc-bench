@@ -256,6 +256,43 @@ mostrar(salvar(\() fig_residuos_lang("pt"), "residuals", alt = 2.45, tikz = FALS
                slide = "slide_residuals.png", slide_fazer = fig_residuos_slide,
                slide_larg = 7.2, slide_alt = 4.4, slide_corpo = 14))
 invisible(salvar(\() fig_residuos_lang("en"), "residuals_en", alt = 2.45, tikz = FALSE))
+
+# Gráfico dedicado aos slides: decomposição ANOVA (eta²) da regressão linear múltipla
+aov_slide_df <- aov_tab |>
+  mutate(
+    grupo = case_when(
+      term == "algorithm" ~ "Algoritmo",
+      term == "variant" ~ "Assembly vs. C",
+      term == "algorithm:operation" ~ "Algoritmo × Operação",
+      term == "operation" ~ "Operação (K/E/D)",
+      term == "optimization" ~ "Flag -O3 vs. -Os",
+      TRUE ~ "Outras interações / Erro"
+    )
+  ) |>
+  summarise(pct = 100 * sum(eta2), .by = grupo) |>
+  mutate(
+    grupo = fct_reorder(grupo, pct),
+    rot_pct = if_else(pct >= 1, paste0(br(pct, 1), "%"), paste0(br(pct, 2), "%"))
+  )
+
+fig_anova_slide <- function() {
+  ggplot(aov_slide_df, aes(pct, grupo, fill = pct > 10)) +
+    geom_col(width = 0.62, colour = "grey20", linewidth = 0.35, show.legend = FALSE) +
+    geom_text(aes(label = rot_pct), hjust = -0.12, size = fs(0.88), fontface = "bold", colour = "grey10") +
+    scale_fill_manual(values = c(`TRUE` = "#0072B2", `FALSE` = "#D55E00")) +
+    scale_x_continuous(limits = c(0, 114), breaks = c(0, 25, 50, 75, 100),
+                       labels = rotulo_br(0, "%"), expand = expansion(mult = c(0, 0))) +
+    labs(
+      title = "ANOVA (lm em log T): o que domina o tempo",
+      subtitle = "Regressão de 2ª ordem: R² ajustado = 0,9995 (σ̂ = 0,02%)",
+      x = "Variância explicada (η² %)",
+      y = NULL
+    )
+}
+ragg::agg_png(file.path(DIRS$slide, "slide_anova.png"), width = 6.8, height = 4.3, units = "in", res = 220)
+print(versao_slide(fig_anova_slide, 14, theme(panel.grid.major.y = element_blank())))
+invisible(dev.off())
+mostrar(file.path(DIRS$slide, "slide_anova.png"))
 ```
 
 ### 8.1 Regressão linear simples ($E \sim T$) e fatorial do consumo energético
@@ -674,212 +711,4 @@ if (any(!is.na(summ$energy_uj))) {
 
 cat(linhas_pt, sep = "\n")
 cat(alinhas_pt, sep = "\n")
-```
-
-### 8.2 Predição fora da amostra e extrapolação linear
-
-Seguindo a Aula 24 sobre predição com intervalos de confiança e predição,
-avaliamos dois usos preditivos diretos das regressões ajustadas:
-
-1. **Predição fora da amostra (*Leave-One-Build-Out* sobre $\log T$):**
-   retiramos integralmente uma das 12 configurações compiladas (`algorithm ×
-   variant × optimization`), ajustamos tanto a regressão aditiva (7 parâmetros)
-   quanto a regressão com interações de 2ª ordem (20 parâmetros) apenas nas
-   outras 11, e medimos o erro percentual absoluto médio (`MAPE`) nas três
-   operações da configuração inédita.
-2. **Extrapolação energética com bandas `IC 95%` e `IP 95%` ($E \sim T$):**
-   ajustamos $E = \hat{P}\,T + \hat{E}_0$ exclusivamente sobre as medições PQC
-   ($T \le 0{,}62\text{ s}$) e projetamos para o regime de ECDH ($3{,}27\text{ a }
-   14{,}34\text{ s}$, até 23 vezes fora da faixa de treino), confrontando a
-   previsão com as integrais medidas no osciloscópio e estimando o encapsulamento
-   em C que excedeu a janela de captura.
-
-```{r predicao-modelos}
-# 1) Leave-One-Build-Out sobre log T
-cfgs_lobo <- distinct(kem, algorithm, alg, variant, optimization)
-lobo_df <- pmap_dfr(cfgs_lobo, function(algorithm, alg, variant, optimization) {
-  tr <- filter(kem, !(algorithm == !!algorithm & variant == !!variant & optimization == !!optimization))
-  te <- filter(kem,   algorithm == !!algorithm & variant == !!variant & optimization == !!optimization)
-  m_ad <- lm(logT ~ algorithm + variant + optimization + operation, data = tr)
-  m_2w <- lm(logT ~ (algorithm + variant + optimization + operation)^2, data = tr)
-  p_ad <- exp(predict(m_ad, newdata = te))
-  p_2w <- exp(predict(m_2w, newdata = te))
-  tibble(
-    algorithm = algorithm, alg = alg, variant = variant, optimization = optimization,
-    cfg = paste(alg, variant, optimization),
-    n_test = nrow(te),
-    mape_aditivo = mean(abs(te$t_exec_ms - p_ad) / te$t_exec_ms) * 100,
-    mape_2way    = mean(abs(te$t_exec_ms - p_2w) / te$t_exec_ms) * 100
-  )
-})
-write_csv(lobo_df, file.path(DIRS$out, "prediction_lobo.csv"))
-cat(sprintf("LOBO MAPE médio: aditivo = %.2f%% | 2ª ordem = %.2f%%\n",
-            mean(lobo_df$mape_aditivo), mean(lobo_df$mape_2way)))
-
-# 2) Extrapolação linear E ~ T treinada só em PQC (<= 0,62 s) -> ECDH (3,27..14,34 s)
-if (exists("en_kem") && nrow(en_kem) > 0) {
-  en_pqc <- filter(en_kem, algorithm != "ecdh") |> mutate(t_s = t_exec_ms / 1000)
-  fit_pred_et <- lm(energy_mj ~ t_s, data = en_pqc)
-
-  t_grid <- tibble(t_s = seq(0.05, 14.6, length.out = 220))
-  ci_et <- as_tibble(predict(fit_pred_et, newdata = t_grid, interval = "confidence", level = 0.95))
-  pi_et <- as_tibble(predict(fit_pred_et, newdata = t_grid, interval = "prediction", level = 0.95))
-  bandas_et <- tibble(
-    t_s = t_grid$t_s, fit = ci_et$fit,
-    ci_lo = ci_et$lwr, ci_hi = ci_et$upr,
-    pi_lo = pi_et$lwr, pi_hi = pi_et$upr
-  )
-
-  # Pontos reais medidos no osciloscópio (média por operação) + 2 células ECDH ref Encaps
-  obs_et <- en_kem |>
-    mutate(t_s = t_exec_ms / 1000) |>
-    summarise(t_s = mean(t_s), e_obs_mj = mean(energy_mj), n = n(),
-              .by = c(algorithm, alg, variant, optimization, operation))
-  obs_et_pred <- as_tibble(predict(fit_pred_et, newdata = obs_et, interval = "prediction", level = 0.95))
-  obs_et <- obs_et |>
-    mutate(
-      e_pred_mj = obs_et_pred$fit,
-      pi_lo = obs_et_pred$lwr,
-      pi_hi = obs_et_pred$upr,
-      err_pct = 100 * (e_pred_mj - e_obs_mj) / e_obs_mj,
-      grupo = if_else(algorithm == "ecdh", "ECDH medido (osc.)", "Treino PQC")
-    )
-
-  ecdh_enc_ref <- summ |>
-    filter(algorithm == "ecdh", variant == "ref", operation == "encaps") |>
-    transmute(
-      algorithm, alg = factor("ECDH", levels = ALG_NIVEIS),
-      variant, optimization, operation,
-      t_s = mean_ms / 1000, e_obs_mj = NA_real_, n = n
-    )
-  ext_ci <- as_tibble(predict(fit_pred_et, newdata = ecdh_enc_ref, interval = "confidence", level = 0.95))
-  ext_pi <- as_tibble(predict(fit_pred_et, newdata = ecdh_enc_ref, interval = "prediction", level = 0.95))
-  ecdh_enc_ref <- ecdh_enc_ref |>
-    mutate(
-      e_pred_mj = ext_ci$fit,
-      ci_lo = ext_ci$lwr, ci_hi = ext_ci$upr,
-      pi_lo = ext_pi$lwr, pi_hi = ext_pi$upr,
-      err_pct = NA_real_,
-      grupo = "Extrapolação ECDH ref Encaps"
-    )
-
-  pred_export <- bind_rows(obs_et, ecdh_enc_ref)
-  write_csv(pred_export, file.path(DIRS$out, "prediction_energy_extrap.csv"))
-  ecdh_only <- filter(obs_et, algorithm == "ecdh")
-  cat(sprintf(
-    "Extrapolação PQC -> ECDH medido: erro máx = %.2f%% | ECDH ref Encaps prev = %.1f–%.1f mJ\n",
-    max(abs(ecdh_only$err_pct)), min(ecdh_enc_ref$e_pred_mj), max(ecdh_enc_ref$e_pred_mj)
-  ))
-
-  fig_predicao_lang <- function(lang = "pt") {
-    is_en <- identical(lang, "en")
-    pqc_pts  <- filter(obs_et, algorithm != "ecdh")
-    ecdh_pts <- filter(obs_et, algorithm == "ecdh")
-
-    pa <- ggplot(bandas_et, aes(t_s)) +
-      annotate("rect", xmin = 0, xmax = max(en_pqc$t_s), ymin = -Inf, ymax = Inf,
-               fill = "#0072B2", alpha = 0.08) +
-      geom_ribbon(aes(ymin = pi_lo, ymax = pi_hi, fill = "pi"), alpha = 0.30) +
-      geom_ribbon(aes(ymin = ci_lo, ymax = ci_hi, fill = "ci"), alpha = 0.55) +
-      geom_line(aes(y = fit), colour = "grey20", linetype = "dashed", linewidth = 0.45) +
-      geom_point(data = pqc_pts, aes(y = e_obs_mj, colour = "pqc"), size = 1.6) +
-      geom_point(data = ecdh_pts, aes(y = e_obs_mj, colour = "ecdh"), size = 1.9, shape = 17) +
-      geom_point(data = ecdh_enc_ref, aes(y = e_pred_mj, colour = "extrap"), size = 2.3, shape = 8, stroke = 0.8) +
-      annotate("text", x = 0.8, y = 2650,
-               label = if (is_en) tx("Train: PQC only ($\\le 0.62$ s)", "Train: PQC only (<= 0.62 s)")
-                       else tx("Treino: só PQC ($\\le 0{,}62$ s)", "Treino: só PQC (<= 0,62 s)"),
-               hjust = 0, size = fs(0.64), colour = "#0072B2", fontface = "bold") +
-      annotate("text", x = 7.4, y = 1020,
-               label = if (is_en) tx("ECDH measured (err. $< 0.8\\%$)", "ECDH measured (< 0.8% err.)")
-                       else tx("ECDH medido (erro $< 0{,}8\\%$)", "ECDH medido (erro < 0,8%)"),
-               hjust = 0, size = fs(0.64), colour = "#009E73") +
-      scale_fill_manual(
-        values = c(pi = "#56B4E9", ci = "#E69F00"),
-        labels = c(pi = tx("IP 95\\%", "IP 95%"), ci = tx("IC 95\\%", "IC 95%")),
-        name = NULL
-      ) +
-      scale_colour_manual(
-        values = c(pqc = "#0072B2", ecdh = "#009E73", extrap = "#c8102e"),
-        labels = c(
-          pqc    = if (is_en) "PQC (train)" else "PQC (treino)",
-          ecdh   = if (is_en) "ECDH (test)" else "ECDH (teste)",
-          extrap = "ECDH ref Enc."
-        ),
-        name = NULL
-      ) +
-      scale_x_continuous(breaks = c(0, 4, 8, 12, 14), labels = rotulo_lang(0, " s", lang)) +
-      scale_y_continuous(breaks = c(0, 1000, 2000, 3000), labels = rotulo_lang(0, " mJ", lang)) +
-      labs(
-        title = if (is_en) tx("(a) Extrapolation $E \\sim T$", "(a) Extrapolation E ~ T")
-                else tx("(a) Extrapolação $E \\sim T$", "(a) Extrapolação E ~ T"),
-        x = if (is_en) "Execution time (s)" else "Tempo de execução (s)",
-        y = if (is_en) "Energy (mJ)" else "Energia (mJ)"
-      )
-
-    lobo_long <- lobo_df |>
-      pivot_longer(c(mape_aditivo, mape_2way), names_to = "modelo", values_to = "mape") |>
-      mutate(
-        modelo = factor(modelo, levels = c("mape_aditivo", "mape_2way"),
-                        labels = if (is_en) c("Additive (7)", "2-way (20)") else c("Aditivo (7)", "2ª ordem (20)")),
-        alg_rot = factor(LABEL[algorithm], levels = ALG_NIVEIS)
-      )
-
-    pb <- ggplot(lobo_long, aes(alg_rot, mape, fill = modelo)) +
-      geom_col(data = lobo_long |> summarise(mape = mean(mape), .by = c(alg_rot, modelo)),
-               position = position_dodge(width = 0.7), width = 0.62, colour = "grey20", linewidth = 0.25) +
-      geom_point(position = position_dodge(width = 0.7), size = 1.2, alpha = 0.75, colour = "grey15") +
-      scale_fill_manual(
-        values = c("#999999", "#D55E00") |> setNames(levels(lobo_long$modelo)),
-        name = NULL
-      ) +
-      scale_y_continuous(limits = c(0, 42), breaks = seq(0, 40, 10),
-                         labels = \(x) paste0(fmt_num(x, 0, lang), tx("\\%", "%")),
-                         expand = expansion(mult = c(0, 0.02))) +
-      labs(
-        title = if (is_en) "(b) Unseen-build prediction" else "(b) Predição build inédito",
-        x = NULL,
-        y = tx("MAPE (\\%)", "MAPE (%)")
-      )
-
-    pa + pb + plot_layout(widths = c(1.35, 1), guides = "collect") &
-      theme(legend.position = "top", legend.box = "horizontal")
-  }
-
-  fig_predicao_slide <- function() {
-    pqc_pts  <- filter(obs_et, algorithm != "ecdh")
-    ecdh_pts <- filter(obs_et, algorithm == "ecdh")
-    ggplot(bandas_et, aes(t_s)) +
-      annotate("rect", xmin = 0, xmax = max(en_pqc$t_s), ymin = -Inf, ymax = Inf,
-               fill = "#0072B2", alpha = 0.10) +
-      geom_ribbon(aes(ymin = pi_lo, ymax = pi_hi), fill = "#56B4E9", alpha = 0.32, show.legend = FALSE) +
-      geom_ribbon(aes(ymin = ci_lo, ymax = ci_hi), fill = "#E69F00", alpha = 0.60, show.legend = FALSE) +
-      geom_line(aes(y = fit), colour = "grey20", linetype = "dashed", linewidth = 0.9) +
-      geom_point(data = pqc_pts, aes(y = e_obs_mj, colour = "Treino PQC"), size = 3.2) +
-      geom_point(data = ecdh_pts, aes(y = e_obs_mj, colour = "ECDH medido (< 0,8%)"), size = 3.8, shape = 17) +
-      geom_point(data = ecdh_enc_ref, aes(y = e_pred_mj, colour = "Extrapolação (~2,6 J)"), size = 4.5, shape = 8, stroke = 1.2) +
-      annotate("text", x = 0.9, y = 2620, label = "Treino: PQC (<= 0,62 s)", hjust = 0,
-               size = fs(0.82), colour = "#0072B2", fontface = "bold") +
-      annotate("text", x = 7.4, y = 980, label = "Erro < 0,8% (IC/IP 95%)", hjust = 0,
-               size = fs(0.78), colour = "#009E73", fontface = "bold") +
-      scale_colour_manual(
-        values = c("Treino PQC" = "#0072B2",
-                   "ECDH medido (< 0,8%)" = "#009E73",
-                   "Extrapolação (~2,6 J)" = "#c8102e"),
-        name = NULL
-      ) +
-      scale_x_continuous(breaks = c(0, 4, 8, 12, 14), labels = rotulo_lang(0, " s", "pt")) +
-      scale_y_continuous(breaks = c(0, 1000, 2000, 3000), labels = rotulo_lang(0, " mJ", "pt")) +
-      guides(colour = guide_legend(nrow = 1)) +
-      labs(
-        title = "Predição linear E ~ T fora da faixa de treino",
-        x = "Tempo de execução (s)",
-        y = "Energia (mJ)"
-      )
-  }
-
-  mostrar(salvar(\() fig_predicao_lang("pt"), "prediction", alt = 2.45,
-                 slide = "slide_prediction.png", slide_fazer = fig_predicao_slide,
-                 slide_larg = 6.8, slide_alt = 4.6, slide_corpo = 14))
-  invisible(salvar(\() fig_predicao_lang("en"), "prediction_en", alt = 2.45))
-}
 ```

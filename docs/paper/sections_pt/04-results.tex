@@ -12,7 +12,7 @@ recuo gradual da bateria. Pelo critério amostral de~\citet{jain1991} para
 $\pm 1\%$ de precisão com 95\% de confiança, a célula mais variável exige no
 máximo cinco repetições, garantindo folga mínima de quatro vezes.
 
-\begin{table*}[t]
+\begin{table}[htbp]
   \caption{Latência tratada no regime principal (média $\pm$ IC 95\%), SRAM
   total ocupada (estática mais pico de pilha) e Flash ROM a 20~MHz. O
   encapsulamento de referência do ECDH utiliza temporização serial no host por
@@ -20,17 +20,17 @@ máximo cinco repetições, garantindo folga mínima de quatro vezes.
   \label{tab:res}
   \small
   \input{tables/results.tex}
-\end{table*}
+\end{table}
 
 \IfFileExists{tables/energy.tex}{%
-\begin{table*}[t]
+\begin{table}[htbp]
   \caption{Energia por operação KEM (mJ, média $\pm$ IC 95\%), corrente média
   ($I$) e potência ativa ($P$) medidas no núcleo tratado com o osciloscópio
   MSO-X~3014T. Traços indicam o encapsulamento de referência do ECDH.}
   \label{tab:energy}
   \small
   \input{tables/energy.tex}
-\end{table*}
+\end{table}
 }{}
 
 \subsection{Latência, Invariância de Potência e Consumo Energético}
@@ -45,7 +45,7 @@ a seis vezes. Uma célula Li-Ion 18650 típica a 80\% de eficiência no converso
 ($\approx 27$~kJ úteis) sustenta 604 mil trocas no CTRU-Light, 172 mil no
 Kyber-512 e apenas 11 mil no ECDH.
 
-\begin{figure}[t]
+\begin{figure}[htbp]
   \centering
   \input{figures/latency.tex}
   \caption{Latência média por operação e configuração em escala logarítmica
@@ -65,13 +65,41 @@ acessos à memória, encurtar o tempo reduz a energia na mesma razão: testes de
 Welch sobre $\log T$ e $\log E$ mostram que rotinas em assembly cortam latência e
 energia em 1{,}8 a 2{,}6 vezes frente ao código C, enquanto \texttt{$-$Os}
 custa no máximo 6{,}9\% de desempenho ao passo que libera dezenas de kilobytes
-de Flash. Na etapa simétrica \textsf{MsgCrypt}, uma segunda regressão linear
-confirma crescimento proporcional ao tamanho da mensagem ($1{,}05\,\mu\text{s}$ e
-$0{,}20\,\mu\text{J}$ por byte sob \texttt{$-$O3}), desprezível frente à troca
-de chaves.
+de Flash. Na etapa simétrica \textsf{MsgCrypt}, uma segunda regressão confirma
+crescimento proporcional ao tamanho da mensagem ($1{,}05\,\mu\text{s}$ e
+$0{,}20\,\mu\text{J}$ por byte sob \texttt{$-$O3}), desprezível frente ao KEM.
+
+Como os intervalos de confiança de 95\% na Tabela~\ref{tab:res} e na
+Figura~\ref{fig:lat} ocupam poucos centésimos de por cento e desaparecem dentro
+dos marcadores, a Figura~\ref{fig:kctru_ci} examina diretamente os contrastes de
+Welch entre Kyber-512 e CTRU-Light nas doze combinações de build e operação. O
+Kyber-512 demanda de $2{,}40\times$ a $5{,}70\times$ mais tempo e energia que o
+CTRU-Light, com razões temporais e energéticas praticamente sobrepostas. Ao
+ampliar a incerteza em torno da diferença absoluta $\Delta$, distinguem-se
+claramente os dois instrumentos: as bordas digitais em \texttt{PA0} mantêm o
+IC~95\% entre $\pm 0{,}007\%$ e $\pm 0{,}018\%$ ($\pm 17$ a $\pm 50\,\mu\text{s}$),
+ao passo que a integração analógica de energia no osciloscópio produz bandas de
+quatro a dez vezes mais largas ($\pm 0{,}032\%$ a $\pm 0{,}110\%$, ou $\pm 16$ a
+$\pm 55\,\mu\text{J}$) devido ao ruído do ADC — ainda assim dez vezes abaixo
+da meta de $\pm 1\%$ de Jain.
+
+\IfFileExists{figures/kyber_vs_ctru_ci.tex}{%
+\begin{figure}[htbp]
+  \centering
+  \input{figures/kyber_vs_ctru_ci.tex}
+  \caption{Contraste de Welch entre Kyber-512 e CTRU-Light por configuração e
+  operação KEM: (a)~razões multiplicativas de latência e energia com IC~95\%
+  frente à linha de equivalência ($1\times$); (b)~meia-largura ampliada dos
+  ICs~95\% centrados na diferença $\hat{\Delta}$ ($\%$).}
+  \Description{Gráfico em dois painéis mostrando à esquerda as razões entre
+  Kyber-512 e CTRU-Light e à direita as barras ampliadas dos intervalos de
+  confiança de 95\% de latência e energia.}
+  \label{fig:kctru_ci}
+\end{figure}
+}{}
 
 \IfFileExists{figures/energy_power_decomp.tex}{%
-\begin{figure}[t]
+\begin{figure}[htbp]
   \centering
   \input{figures/energy_power_decomp.tex}
   \caption{Proporcionalidade entre energia e latência ($R^2 > 0{,}99999$, à
@@ -84,9 +112,9 @@ de chaves.
 }{}
 
 \subsection{Regressão Linear Múltipla, Parcimônia e Diagnóstico}
-Seguindo o princípio da parcimônia~\citep{jain1991}, comparamos três modelos
-aninhados de regressão linear múltipla sobre $\log T$ na
-Tabela~\ref{tab:model_sel}. O modelo aditivo já explica quase 98\% da variação
+Seguindo o princípio da parcimônia~\citep{jain1991}, a
+Tabela~\ref{tab:model_sel} compara três modelos aninhados de regressão linear
+múltipla sobre $\log T$. O modelo aditivo já explica quase 98\% da variação
 total, e a inclusão das interações de segunda ordem eleva $R^2_{\text{adj}}$
 para 0{,}9995 ao capturar a assimetria do encapsulamento no ECDH e os ganhos do
 assembly por algoritmo. A ANOVA tipo~II (Tabela~\ref{tab:anova}) mostra que a
@@ -94,7 +122,7 @@ escolha do algoritmo responde por 93\% da variância em tempo e energia, a
 implementação em assembly por 4{,}5\% a 5\% e a interação algoritmo--operação
 por 2\%, enquanto flag de compilação e índice de bloco somam menos de 0{,}01\%.
 
-\begin{table}[t]
+\begin{table}[htbp]
   \caption{Seleção de modelos aninhados sobre $\log T$ no núcleo tratado
   ($n = 967$).}
   \label{tab:model_sel}
@@ -102,7 +130,7 @@ por 2\%, enquanto flag de compilação e índice de bloco somam menos de 0{,}01\
   \input{tables/model_selection.tex}
 \end{table}
 
-\begin{table}[t]
+\begin{table}[htbp]
   \caption{ANOVA tipo~II sobre $\log T$: fração da variância ($\eta^2$) explicada
   por fator no regime principal.}
   \label{tab:anova}
@@ -116,10 +144,10 @@ assembly e +11{,}8~ms em C, em 5\% das sementes). Separados esses eventos e duas
 breves excursões na linha DC em energia, os três painéis diagnósticos da razão
 $T/\hat{T}$ (Figura~\ref{fig:residuals}) confirmam resíduos homocedásticos,
 independentes da ordem e aderentes à normalidade ($\hat{\sigma} = 0{,}020\%$,
-livres de caudas distorcidas ou patamares artificiais).
+livres de patamares artificiais).
 
 \IfFileExists{figures/residuals.pdf}{%
-\begin{figure}[t]
+\begin{figure}[htbp]
   \centering
   \includegraphics[width=\linewidth]{residuals.pdf}
   \caption{Diagnóstico do modelo tratado para $\log T$ expresso na razão
@@ -133,33 +161,6 @@ livres de caudas distorcidas ou patamares artificiais).
 \end{figure}
 }{}
 
-Para testar a capacidade preditiva dos modelos lineares
-(Figura~\ref{fig:pred}), realizamos dois ensaios fora da amostra. Primeiro, ao
-ajustar $E \sim T$ exclusivamente sobre os dados PQC ($T \le 0{,}62$~s), a reta
-prevê todas as operações medidas de ECDH (3{,}27 a 7{,}16~s, até doze vezes
-além do treino) com erro abaixo de 0{,}8\% e projeta o encapsulamento em C
-($\approx 2{,}6$~J) acompanhado de intervalos de confiança (IC~95\%) e de
-predição (IP~95\%). Segundo, na validação cruzada deixando cada uma das doze
-configurações de fora, a regressão fatorial de segunda ordem reduz o erro médio
-de predição em builds inéditos de 22{,}9\% (modelo aditivo) para 6{,}0\%,
-enquanto o modelo saturado não generaliza por depender da interação de quarta
-ordem ausente.
-
-\IfFileExists{figures/prediction.tex}{%
-\begin{figure}[t]
-  \centering
-  \input{figures/prediction.tex}
-  \caption{Validação preditiva das regressões lineares: (a)~extrapolação de
-  $E \sim T$ treinada apenas em PQC com bandas de confiança e predição de 95\%
-  frente ao ECDH medido e projetado; (b)~erro percentual médio (MAPE) na
-  predição de builds inéditos.}
-  \Description{Dois painéis mostrando extrapolação de energia em função do tempo
-  com bandas de 95\% à esquerda e erro MAPE fora da amostra entre modelo aditivo
-  e de segunda ordem à direita.}
-  \label{fig:pred}
-\end{figure}
-}{}
-
 \subsection{Ocupação Real de Memória SRAM e Flash}
 Somar vetores estáticos e pico dinâmico de pilha inverte o ordenamento sugerido
 apenas pela pilha (Figura~\ref{fig:trade}). O Kyber-512 usa pilha moderada de
@@ -169,10 +170,10 @@ pico. O CTRU-Light usa pilha próxima de 3~KB, mas aloca menos da metade em
 memória estática, mantendo-se entre 87{,}4\% e 90{,}1\% (735 a 775~bytes livres
 em assembly), enquanto o ECDH permanece abaixo de 20\%. Na memória Flash
 (Tabela~\ref{tab:res}), versões C sob \texttt{$-$O3} atingem 45~KB perto do
-teto de 48~KB, ao passo que \texttt{asm $-$Os} encolhe todo binário para menos
-de 20~KB.
+teto de 48~KB, ao passo que \texttt{asm $-$Os} reduz todo binário para menos de
+20~KB.
 
-\begin{figure}[t]
+\begin{figure}[htbp]
   \centering
   \input{figures/tradeoff.tex}
   \caption{Compromisso entre pico total de SRAM ocupada e latência da troca

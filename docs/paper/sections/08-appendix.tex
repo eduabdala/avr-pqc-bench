@@ -1,9 +1,31 @@
 \section{Reproducibility}
 \label{app:repro}
 
-We archive all firmware sources, raw CSV captures, oscilloscope traces, analysis
-notebooks, and manuscripts at \url{https://github.com/eduabdala/avr-pqc-bench}
-and in the submitted bundle. Readers can reproduce the exact environment via
-container (\texttt{./docker/run.sh ci}) or Nix (\texttt{nix develop ./src}) by
-running \texttt{snakemake -j1} to rebuild every statistic, table, figure, paper,
-and slide deck, checked against archived \texttt{SHA256SUMS}.
+All firmware sources, hardware capture scripts, raw telemetry, oscilloscope
+waveforms, analysis notebooks, and manuscripts are archived at
+\url{https://github.com/eduabdala/avr-pqc-bench} and in the submission bundle.
+The pipeline supports reproducing both the physical bench campaign and the
+offline statistical and manuscript build:
+
+\begin{enumerate}
+  \item \emph{Hardware experiment execution:} With an Arduino Nano Every wired
+        to the isolated 18650 battery/MT3608 rail across the $10\,\Omega$ shunt
+        (USB carrying data and ground only) and a Keysight MSO-X~3014T
+        attached on \texttt{/dev/usbtmc0}, readers enter the container with USB
+        device passthrough (\texttt{./docker/run.sh --usb}) or Nix
+        (\texttt{nix develop ./src}). Targets \texttt{snakemake -j1 firmware}
+        and \texttt{snakemake -j1 design} compile all twelve builds and
+        generate the seeded \texttt{pyDOE3} schedule; \texttt{osc\_check},
+        \texttt{osc\_offset}, and \texttt{osc\_test} verify instrument
+        communication and calibration; and \texttt{snakemake -j1
+        experiment\_final} invokes \texttt{src/bench/run\_experiment.py} to
+        flash blocks in randomized order, collect waveforms, and archive
+        \texttt{metadata.csv}, \texttt{code/} snapshots, and
+        \texttt{SHA256SUMS}.
+  \item \emph{Offline analytical rebuild:} Without hardware attached,
+        \texttt{./docker/run.sh ci} (or \texttt{snakemake -j1} followed by
+        \texttt{slides}, \texttt{paper}, and \texttt{paper\_pt}) deterministically
+        regenerates every processed table, R/Quarto diagnostic, figure, slide
+        deck, and PDF manuscript from the archived raw data, verified against
+        \texttt{SHA256SUMS} and \texttt{code/REBUILD.txt}.
+\end{enumerate}

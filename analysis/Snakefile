@@ -45,8 +45,7 @@ ANALYSIS_CSVS = [
     f"{RESULTS_DIR}/processed/la_clock_corrigido.csv",
     f"{RESULTS_DIR}/processed/clock_vs_latencia.csv",
     f"{RESULTS_DIR}/processed/O0_viabilidade.csv",
-    f"{RESULTS_DIR}/processed/prediction_lobo.csv",
-    f"{RESULTS_DIR}/processed/prediction_energy_extrap.csv",
+    f"{RESULTS_DIR}/processed/cmp_kyber_ctru_ci.csv",
 ]
 
 PROCESSED_CSVS = PREPARE_CSVS + ANALYSIS_CSVS
@@ -67,9 +66,10 @@ TIKZ_FIGURE_NAMES = [
     "flash",
     "latency",
     "histogram_latency",
+    "histogram_energy",
     "bimodality",
     "tradeoff",
-    "prediction",
+    "kyber_vs_ctru_ci",
 ]
 
 RASTER_FIGURE_NAMES = [
@@ -93,11 +93,14 @@ SLIDE_FIGURES = [
     f"{RESULTS_DIR}/figures/slides/slide_flash.png",
     f"{RESULTS_DIR}/figures/slides/slide_latency.png",
     f"{RESULTS_DIR}/figures/slides/slide_histogram_latency.png",
+    f"{RESULTS_DIR}/figures/slides/slide_histogram_energy.png",
     f"{RESULTS_DIR}/figures/slides/slide_bimodality.png",
     f"{RESULTS_DIR}/figures/slides/slide_tradeoff.png",
     f"{RESULTS_DIR}/figures/slides/slide_residuals.png",
-    f"{RESULTS_DIR}/figures/slides/slide_prediction.png",
+    f"{RESULTS_DIR}/figures/slides/slide_anova.png",
     f"{RESULTS_DIR}/figures/slides/slide_energy_waveforms.png",
+    f"{RESULTS_DIR}/figures/slides/slide_power_decomp.png",
+    f"{RESULTS_DIR}/figures/slides/slide_kyber_vs_ctru_ci.png",
     f"{RESULTS_DIR}/figures/slides/slide_energy_pareto.png",
 ]
 

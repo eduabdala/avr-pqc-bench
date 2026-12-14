@@ -26,17 +26,17 @@ therefore mixes instruction tuning with hash replacement.
 
 \paragraph{Classical Baseline and Prior AVR Benchmarks}
 To preserve service equivalence~\citep{jain1991} against classical embedded
-key exchange, we wrap NIST P-256 \texttt{micro-ecc}~\citep{microecc} behind
-the same KEM interface: \textsf{KeyGen} produces an ephemeral key pair,
+key exchange, the benchmark wraps NIST P-256 \texttt{micro-ecc}~\citep{microecc}
+behind the same KEM interface: \textsf{KeyGen} produces an ephemeral key pair,
 \textsf{Encaps} executes two 256-bit scalar multiplications, and
 \textsf{Decaps} executes one.
 
 Most embedded PQC benchmarks target 32-bit ARM Cortex-M4
 cores~\citep{kannwischer2019}. On 8-bit AVR, prior studies mapped cycle and
-stack counts for Curve25519 assembly~\citep{duell2015}, Kyber-512~\citep{kim2025mqtt},
-and CTRU-Light~\citep{ctrulight2026}, yet relied on cycle simulators or internal
-timers lacking battery-rail energy integration, joint static-plus-stack RAM
-audits, and factorial DoE diagnostics~\citep{jain1991,millani2017}. Our 20~MHz
-benchtop measurements extend that body of work by showing that both lattice
-schemes complete a full handshake faster than the leanest published AVR
-Curve25519 assembly.
+stack counts for Curve25519 assembly~\citep{duell2015},
+Kyber-512~\citep{kim2025mqtt}, and CTRU-Light~\citep{ctrulight2026}, yet relied
+on cycle simulators or internal timers lacking battery-rail energy integration,
+joint static-plus-stack RAM audits, and factorial DoE
+diagnostics~\citep{jain1991,millani2017}. These 20~MHz benchtop measurements
+indicate that both lattice schemes finish a handshake faster than published
+AVR Curve25519 assembly.
